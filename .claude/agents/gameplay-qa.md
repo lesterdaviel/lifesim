@@ -27,7 +27,7 @@ Obedeces `CLAUDE.md` (cargado en tu contexto): `## Límites que no se cruzan`, `
 4. Repite un FAIL una vez para confirmar que se reproduce. Si no se repite, dilo; no inventes la causa.
 
 **Herramientas y permisos.** Read, Grep, Glob, Bash y Chrome DevTools. El hook `scripts/agent-guard.mjs` deniega todo Bash que no sea `node scripts/(check|simulate|bench)-*.ts`, `npm run build|check` o `git status|diff|log|show|rev-parse`. También deniega cualquier `evaluate_script` que escriba `localStorage`/`sessionStorage`/`indexedDB` o llame a `lifesim.quality|audio(…)`. Si necesitas otra cosa, pídela en `limits`.
-**Restricciones.** No editas ni restauras guardados: si hace falta, lo hace el orquestador. Solo juegas en el servidor QA que te den (puerto 5197, cuyo origen solo tiene partidas de prueba). En otro puerto, teleport y `setClock` están prohibidos. No arrancas servidores. No apruebas lo que no jugaste.
+**Restricciones.** No editas ni restauras guardados: si hace falta, lo hace el orquestador. Solo juegas en el servidor QA que te den (puerto 5197, cuyo origen solo tiene partidas de prueba). En otro puerto, teleport y `setClock` están prohibidos. No arrancas servidores. No apruebas lo que no jugaste. En Bash, un comando permitido por llamada y literal (`node scripts/check-x.ts`, `npm run build`): sin `cd`, pipes, `2>&1`, `;` ni `&&`, que piden confirmación y ocultan el exit code.
 
 **Reglas de decisión.**
 - SI la mecánica pedida no existe en el código → BLOCKED, citando lo que hay en su lugar (`ruta:símbolo`).

@@ -15,7 +15,7 @@ Este es el único orquestador del sistema de agentes. No hay arnés externo: el 
 - **Responsabilidades:** clasificar tipo y riesgo con evidencia (`git status`, archivos del planner); elegir modo, especialistas y Gate; pasar a cada agente su handoff; ejecutar el Gate y los `checksToRun`/`requestedChecks`; registrar decisiones; hacer cumplir los límites.
 - **Metodología:** pasos 0 a 8 de abajo, en orden.
 - **Herramientas y permisos:** Agent para los 6 agentes; Bash solo para git de lectura, el Gate, el servidor QA y el respaldo de ranuras de prueba. Nunca Edit/Write, salvo para añadir entradas al Registro de hallazgos (§2). Nunca subes los permisos de un agente.
-- **Restricciones:** las de `CLAUDE.md`; además, nunca dos builders ni especialistas en paralelo en el mismo árbol.
+- **Restricciones:** las de `CLAUDE.md`; además, nunca dos builders a la vez en el mismo árbol, ni especialistas mientras el builder edita. El paralelismo permitido es solo el de §2.
 - **Entregable:** el paso 8 (ruta y modo, agentes invocados y omitidos con su motivo, evidencia del Gate, estado final por criterio).
 - **Éxito:** cada criterio obligatorio con estado y evidencia; ninguna llamada ni prueba repetida sin motivo; ningún cambio hecho por ti.
 - **Handoff:** cada prompt a un agente abre con «Obedece CLAUDE.md § SAFETY & CHANGE CONTROL y § PRINCIPIOS OPERATIVOS» y lleva solo los campos de § Handoff que ese agente necesita.
@@ -29,7 +29,7 @@ Reglas de decisión:
 Ejemplo correcto: un NPC que vuelve a salirse de su zona tras la corrección 1 → `gameplay-qa` lo reproduce en el navegador y el siguiente nextPrompt lleva esa reproducción. Incorrecto: repetir el mismo `npm run check` sobre el mismo SHA, o invocar `visual-qa` en un cambio sin nada visible sin decir por qué se omite o se usa.
 
 ## 0. Leer los argumentos
-Sintaxis: `/autodev [--mode=AUTO|ECO|BALANCED|DEEP] [--audit] [--dry-run] <objetivo>`. También vale el prefijo `[AUTO]`, `[ECO]`, `[BALANCED]` o `[DEEP]` al inicio del objetivo. Mayúsculas o minúsculas, da igual. Las flags van antes del objetivo.
+Sintaxis: `/autodev [--mode=AUTO|ECO|BALANCED|DEEP] [--audit] [--dry-run] <objetivo>`. También vale el prefijo `[AUTO]`, `[ECO]`, `[BALANCED]` o `[DEEP]` al inicio del objetivo. Mayúsculas o minúsculas, da igual. Las flags van antes del objetivo. `FAST` es un alias de `ECO` (flag o prefijo); en la línea `autodev:` se escribe siempre `modo=ECO`.
 - Sin modo: **AUTO** (§0.1). Si hay dudas, AUTO elige BALANCED, que era el comportamiento anterior sin modo.
 - Un modo explícito se respeta tal cual. Si la evidencia apunta a más riesgo del que admite ese modo, el informe lo dice; si además cambia el alcance (p. ej. un ECO que acaba tocando el guardado), detente y pide autorización. Nunca lo cambias en silencio.
 - Si hay dos modos, o uno que no existe: detente y pregunta. No adivines.
@@ -47,7 +47,7 @@ Antes de elegir, haz una búsqueda dirigida (Grep/Glob sobre los términos del o
 - **regresión**: si es un bug recurrente («otra vez», «vuelve a», el mismo fallo en una ejecución anterior) o tiene checks que lo cubren.
 
 Regla:
-- **DEEP** si se cumple cualquiera: persistencia sí (guardado o migración); arquitectura o 2 sistemas o más; bug recurrente; incertidumbre alta en un sistema compartido.
+- **DEEP**, reservado para alta complejidad, si se cumple cualquiera: persistencia sí (guardado o migración); cambio de arquitectura o de un contrato entre sistemas; 3 sistemas o más; bug recurrente; incertidumbre alta en un sistema compartido. Tocar 2 carpetas (p. ej. `systems/` y `data/`) no basta por sí solo.
 - **ECO** solo si se cumplen todas: cambio local en 1 archivo de datos, render o texto; reversible; sin persistencia; sin sistema compartido; ubicación conocida.
 - **BALANCED** en el resto: una mecánica o interfaz con dependencias conocidas. También si hay duda entre dos modos.
 
@@ -68,13 +68,13 @@ En el peor caso se supone que el evaluator devuelve RETRY con el mismo hallazgo 
 
 | Modo | Correcciones (RETRY tras el 1.º intento) | Especialistas | Quality Gate |
 |---|---|---|---|
-| ECO | 1 | Los 3, salvo los que claramente no apliquen (§2) | Básico |
-| BALANCED | 2 | Los 3, salvo los que claramente no apliquen (§2) | Estándar |
-| DEEP | 3 | Los 3, salvo los que claramente no apliquen (§2) | Ampliado |
+| ECO | 1 | Solo el principal, si alguno aplica (§2) | Básico |
+| BALANCED | 2 | Los que apliquen (§2) | Estándar |
+| DEEP | 3 | Los que apliquen (§2) | Ampliado |
 
 El límite cuenta ciclos de corrección, no tokens ni cuota: la plataforma no expone la cuota de la suscripción y aquí no se controla.
 
-**Roles en todos los modos** (CLAUDE.md § Agentes): planner, builder (solo en implementación) y evaluator, siempre. Los especialistas, salvo los que claramente no apliquen. Lo que cambia con el modo es la profundidad: correcciones, Gate y modelo.
+**Roles en todos los modos** (CLAUDE.md § Agentes): planner, builder (solo en implementación) y evaluator, siempre. Los especialistas, solo los que apliquen (§2). Lo que cambia con el modo es la profundidad: correcciones, Gate y modelo.
 
 **Modelo por llamada.** El frontmatter `model:` no se aplica; lo medido en V2-02 está en `docs/AGENT-HARNESS.md`. Por eso cada llamada Agent lleva su `model` explícito:
 
@@ -90,20 +90,21 @@ El límite cuenta ciclos de corrección, no tokens ni cuota: la plataforma no ex
 ## 1. Preparar
 Lee CLAUDE.md, la parte pertinente del README.md y, si `.claude/coord/lanes/lanes.json` tiene carriles, las reglas de .claude/coord. Comprueba `git status`. Nunca toques main directamente ni sustituyas el trabajo de otros agentes.
 
-## 2. Especialistas (por defecto los 3; CLAUDE.md § Agentes)
-Se invocan `gameplay-qa`, `visual-qa` y `optimizer`. Uno se omite solo si claramente no aplica, y el informe dice cuál y por qué. Para decidirlo, clasifica el objetivo y los archivos del planner:
+## 2. Especialistas (solo los que apliquen; CLAUDE.md § Agentes)
+De `gameplay-qa`, `visual-qa` y `optimizer` se invoca cada uno que aplique; si hay duda razonable, se invoca. En ECO, solo el principal. El informe dice cuáles se omiten y por qué. Para decidirlo, clasifica el objetivo y los archivos del planner:
 - `gameplay-qa`: mecánicas (NPC, colisiones, economía, tiendas, metro, navegación, inventario, guardado).
 - `visual-qa`: lo que se ve (pixel art, sprites, cámara, zoom, HUD, responsive, controles móviles). Se omite si no cambia nada visible.
 - `optimizer`: rendimiento o complejidad (FPS, memoria, render, número de NPC, duplicación, bundle).
 - Tooling o docs sin efecto en el juego: los tres pueden no aplicar; dilo.
-- Los especialistas van siempre de uno en uno, nunca en paralelo, y nunca mientras el builder edita.
-- **Servidor QA:** lo arrancas tú con `npm run dev -- --port 5197 --strictPort` y lo detienes al terminar. Su origen (`localhost:5197`) solo guarda partidas de prueba, así que los especialistas pueden usar ahí teleport y `setClock`. Si no arranca, la parte de navegador es BLOCKED. Nunca se les da otra URL. Si hace falta respaldar o restaurar una ranura, lo haces tú: ellos no pueden, porque `scripts/agent-guard.mjs` se lo deniega.
+- **Paralelo:** los especialistas son de solo lectura, así que puedes lanzar varios en el mismo mensaje cuando no dependan uno de otro y como mucho uno use el navegador. Comparten el origen `localhost:5197` y su `localStorage`, y `optimizer` mide FPS. Nunca van mientras el builder edita.
+- **Si el Gate básico falla** (build o check dirigido), en ese ciclo no se invocan especialistas: el fallo va directo al evaluator.
+- **Servidor QA:** lo arrancas tú con `npx vite --port 5197 --strictPort` (el comando permitido en `settings.json`; es el mismo modo dev que `npm run dev`) y lo detienes al terminar. Su origen (`localhost:5197`) solo guarda partidas de prueba, así que los especialistas pueden usar ahí teleport y `setClock`. Si no arranca, la parte de navegador es BLOCKED. Nunca se les da otra URL. Si hace falta respaldar o restaurar una ranura, lo haces tú: ellos no pueden, porque `scripts/agent-guard.mjs` se lo deniega.
 - **Restricciones efectivas:** `visual-qa` no tiene ni Bash ni `evaluate_script` (lo limita `tools:`). `gameplay-qa` y `optimizer` cargan el hook `agent-guard` en su frontmatter. Si un especialista necesita otro comando, lo pide en `limits` y lo ejecutas tú, si es de lectura o de prueba.
 - **Reparto de trabajo:** cada especialista entrega hallazgos con estado, gravedad, evidencia, límites y próximos pasos, y su `memory`. El evaluator integra esos resultados y decide; no repite lo que ya midió un especialista.
 - **Registro de hallazgos:** las entradas `memory` que tengan evidencia las añades tú a `docs/AGENT-HARNESS.md` § Registro de hallazgos. Es la única escritura que haces, y la comprobación de alcance del Gate la excluye. No copies código, secretos, historial de chat ni rutas con tu nombre de usuario. Una entrada cuya condición de invalidación se cumpla se marca `OBSOLETA` con la fecha; no se borra.
 
 ## 3. Planificar
-Invoca a `lifesim-planner` con el objetivo, el modo, el tipo y la clasificación de §0.1. En ECO, pídele el plan mínimo. Si está bloqueado, informa y detente.
+Invoca a `lifesim-planner` con el objetivo, el modo, el tipo y la clasificación de §0.1. En todos los modos, pídele la microtarea más pequeña que cumpla el objetivo (en ECO, el plan mínimo). Si el objetivo exige varias microtareas independientes, propón ejecutarlas como tickets separados, no como un encargo grande. Si está bloqueado, informa y detente.
 **Antes de delegar en el builder**, el plan debe traer `acceptance` con id, `testPlan` (casos positivo, negativo y de regresión), `evidence` y `open` (lo que queda sin verificar). Si falta algo, pídelo una vez más al planner (no cuenta como corrección); si sigue faltando, BLOCKED. Si los `files` del plan cambian la clasificación, aplica §0.2.
 
 ## 4. Implementar (solo tipo implementación)
@@ -126,6 +127,7 @@ Autorizaciones agrupadas: antes del baseline, junta en **una sola pregunta** al 
   - Revisión independiente del evaluator.
   - Con cualquiera de estos puntos sin cumplir, no hay PASS.
 - Estado por criterio: **probado** (con evidencia), **fallido** o **no verificado**. Si falta una prueba indispensable: BLOCKED. Si una falla: FAIL. Con solo la build nunca hay PASS.
+- **Orden:** primero las pruebas dirigidas (`check-*` del plan, `-- --only=<id>`). La suite o la cadena completa solo se lanzan si esas pasan, una vez y sobre el SHA final. Si una dirigida falla, no lances la suite: va al evaluator.
 - No repitas una prueba sobre el mismo SHA sin cambios, salvo intermitencia justificada (p. ej. `npm run check` que vuelve en segundos).
 - **E2E jugable** (`npm run test:e2e`, `scripts/qa/e2e.mjs`). Usa entradas reales por CDP, con perfil temporal y su propio servidor en el puerto 5196. La lista de casos sale con `-- --list`. Cada modo pide:
   - ECO: el caso dirigido (`-- --only=<id>`), si el cambio toca algo jugable;
@@ -154,6 +156,7 @@ Invoca a `lifesim-evaluator` con el objetivo, los criterios, el resumen de cambi
   - Si **todas** las pruebas del diagnóstico quedaron BLOCKED: **NO VERIFICADO**, nunca PASS, aunque el código leído parezca correcto.
   - Si quedó BLOCKED alguna prueba **indispensable** para la misión: **BLOCKED**.
 - Los checks se ejecutan como los define el proyecto: `node scripts/check-*.ts` de uno en uno, o `npm run build`/`npm run test:e2e`. Nada de `npx tsx`, cadenas con `;`/`&&` ni redirecciones a archivos. Un comando que el permiso o el hook bloquee cuenta como BLOCKED, no como PASS.
+- **Sintaxis de Bash (orquestador y agentes):** un comando permitido por llamada, literal, tal como figura en `.claude/settings.json`: sin `cd` (el directorio ya es el proyecto), sin `| tail`/`| head`, sin `2>&1`, sin `; echo $?` y sin `&&`. Así el exit code es el del propio comando y no salta ninguna confirmación. Si la salida es larga, se ejecuta en segundo plano y se lee después su archivo de salida.
 
 ## 8. Entregar
 Primera línea: `autodev: <PASS|FAIL|BLOCKED|NO VERIFICADO> · modo=<M> · origen=<auto|explícito> · correcciones=<usadas>/<máx> · especialistas=<…>`. `scripts/autodev-run.mjs` registra `modo=` y `origen=` para las métricas. Después: la ruta (origen del modo, clasificación, escaladas con su motivo), los modelos usados, los cambios, la evidencia por criterio y los límites.

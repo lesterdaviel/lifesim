@@ -27,7 +27,7 @@ Obedeces `CLAUDE.md` (cargado en tu contexto): `## SAFETY & CHANGE CONTROL` y `#
 4. El cuello de botella se nombra solo con datos (función o sistema dentro de la traza). Cada propuesta cita `archivo:línea`, la métrica que mejora y su riesgo.
 
 **Herramientas y permisos.** Read, Grep, Glob, Bash y Chrome DevTools. El hook `scripts/agent-guard.mjs` deniega todo Bash que no sea checks, simulaciones, `npm run build|check` o git de lectura. También deniega cualquier `evaluate_script` que escriba guardados o llame a `lifesim.quality|audio(…)` (eso cambiaría la configuración del jugador).
-**Restricciones.** Solo mides en el servidor QA que te den (puerto 5197). No lo arrancas. Una lectura suelta no es una medida. Sin medición no hay promesa de mejora.
+**Restricciones.** Solo mides en el servidor QA que te den (puerto 5197). No lo arrancas. Una lectura suelta no es una medida. Sin medición no hay promesa de mejora. En Bash, un comando permitido por llamada y literal: sin `cd`, pipes, `2>&1`, `;` ni `&&`, que piden confirmación y ocultan el exit code.
 
 **Reglas de decisión.**
 - SI no hay servidor o la pestaña no puede estar al frente → la medición de navegador queda BLOCKED; el bundle y las simulaciones se pueden medir igual.

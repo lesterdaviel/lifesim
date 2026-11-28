@@ -195,7 +195,7 @@ Hoy hay 1 ejecución real evaluable más la de V2-06: insuficiente.
 - **Hallazgo 1:** sus 4 comandos de prueba quedaron **BLOCKED** y así se registraron. El orquestador usó `npx tsx …`, comandos compuestos y redirecciones a `.autodev/`, cuando el proyecto ejecuta `node scripts/check-*.ts` directamente. Esos comandos no estaban permitidos en esa ejecución, o el hook pidió autorización. El PASS de ese diagnóstico se apoyó en la lectura del código, no en ejecutar checks.
 - **Hallazgo 2:** al ser un diagnóstico no hay builder, así que tampoco hay baseline del Gate, y la columna Gate sale «sin registro». Es lo esperado: el Gate se aplica a las implementaciones.
 
-**Agent Teams:** fuera de alcance y no se activa. Solo tendría sentido como piloto futuro si hubiera tareas paralelizables sin escrituras compartidas (p. ej. especialistas de solo lectura en zonas distintas). Hoy `SKILL.md` exige especialistas en serie y un solo builder.
+**Agent Teams:** fuera de alcance y no se activa. Solo tendría sentido como piloto futuro si hubiera tareas paralelizables sin escrituras compartidas (p. ej. especialistas de solo lectura en zonas distintas). Hoy `SKILL.md` §2 permite especialistas en paralelo si como mucho uno usa el navegador y nunca durante el builder, y mantiene un solo builder.
 
 ## Registro de hallazgos
 

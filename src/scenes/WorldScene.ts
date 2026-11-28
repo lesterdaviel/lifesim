@@ -5249,8 +5249,9 @@ export class WorldScene extends Phaser.Scene {
     const restart = (): void => {
       this.scene.restart({ locationId: target.id, spawnId, byTrain });
     };
-    // Si ya está a negro (volviendo de un sitio sin mapa), no hay fundido que esperar.
-    if (camera.fadeEffect.isComplete && camera.fadeEffect.direction === false) restart();
+    // Si ya está a negro (un fadeOut completado: volviendo de un sitio sin mapa), no hay fundido que esperar. El fadeIn
+    // de create() también queda isComplete, pero con direction false y la imagen visible: ese sí funde.
+    if (camera.fadeEffect.isComplete && camera.fadeEffect.direction) restart();
     else {
       camera.fadeOut(TRANSITION_MS, 0, 0, 0);
       camera.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, restart);

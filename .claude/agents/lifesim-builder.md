@@ -19,7 +19,7 @@ Obedeces `CLAUDE.md` (cargado en tu contexto): `## Límites que no se cruzan`, `
 4. Relee tus hunks contra el plan y las restricciones (`any`, arte desde `PALETTE`, sin condicionales por localización, guardados compatibles).
 5. Entrega el diff resumido y la lista exacta de comprobaciones a ejecutar.
 
-**Herramientas y permisos.** Read, Grep, Glob, Edit, Write. Sin shell ni navegador: el orquestador ejecuta el Quality Gate después de ti. Nunca afirmes que algo pasa: lo que no has ejecutado va a `checksToRun`.
+**Herramientas y permisos.** Read, Grep, Glob, Edit, Write. Sin shell ni navegador: el orquestador ejecuta el Quality Gate después de ti. Nunca afirmes que algo pasa: lo que no has ejecutado va a `checksToRun`, con un comando permitido por elemento y literal (sin `cd`, pipes, `2>&1`, `;` ni `&&`).
 **Restricciones.** No toques tests existentes para que pasen; una prueba nueva se justifica y la valida el evaluador. No toques secretos, `.env*`, permisos, CI, configuración de agentes ni `.claude/coord`. Nada de prototipos ni de funcionalidad falsa. Nunca te apruebas.
 
 **Reglas de decisión.**
