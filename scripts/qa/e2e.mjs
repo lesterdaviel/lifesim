@@ -10,6 +10,7 @@
 //   npm run test:e2e -- --list            requisito, entrada, esperado, negativo y regresión de cada caso
 //   npm run test:e2e -- --negative        control negativo: un caso con la expectativa mal a propósito; debe salir 1
 //   --port=5196 (o E2E_PORT)  --keep (no borra el perfil temporal)  --probe=<archivo.js> (evalúa un script tras partida nueva)
+//   --gpu                     Chrome con GPU real (ANGLE d3d11) en vez de SwiftShader; el renderer WebGL sale en cada caso
 // Artefactos (capturas, consola, traza de pasos) en .autodev/e2e/<ejecución>/ (ignorado por git).
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -78,6 +79,22 @@ export const CASES = [
     regression: 'CV-08/CV-09, MobileControls.ts.',
   },
   {
+    id: 'doors', title: 'Puertas de locales: 40 ciclos de entrar y salir (Cafetería Pausa y Súper Rosales)',
+    requirement: 'UXN-02: entrar y salir con E es una sola transición, al spawn y orientación de los datos, sin cobro ni minutos de más, sin reentrada y con controles de vuelta.',
+    input: 'Fixture: spawn de fuera de cada local (leído de data/: portal de district al interior y su spawn de vuelta), 11:00. 20 ciclos por local: tecla hacia la puerta 300 ms y E (CDP); dentro, tecla hacia la salida y E. Extras: E mantenida 1500 ms; doble E a 60 ms; F5 + Continuar dentro y fuera; F5 90 ms tras la E; súper a las 23:00.',
+    expected: 'Cada E da exactamente 1 cambio de sitio; llega al tile y facing del spawn, con el cuerpo en tiles transitables; dinero igual y salto de reloj = minutes del portal (+1 de tic); control (leaving=false y readyAt pasado) en < 5 s, p95 ≤ 1000 ms; NPC con nombre, escenas e hijos estables. Cerrado: ni sitio, ni posición, ni dinero cambian y sale el aviso. Recargas: sitio y tile coherentes, nunca negro fijo. Métricas en metrics.json.',
+    negative: 'E mantenida, doble E y el aviso de cerrado no producen ninguna transición extra; tras llegar, 600 ms sin entrada no hay reentrada.',
+    regression: 'metro, save, mobile, boot-move, collision; check-venues, check-navigation, check-persistence.',
+  },
+  {
+    id: 'doors-mobile', title: 'Puertas de locales en móvil 390×844 con el botón de acción táctil',
+    requirement: 'UXN-02 en táctil: la etiqueta del botón coincide con la acción y un toque es una transición.',
+    input: 'Emulación 390×844 táctil; 5 ciclos por local (20 transiciones; los 40 ciclos completos van en doors): joystick hacia la puerta 300 ms y toque real en .touch__action. Doble toque a 60 ms.',
+    expected: 'La etiqueta dice «Entrar» fuera y «Salir» dentro antes de tocar; mismas comprobaciones de spawn, facing, dinero, reloj y control que doors; el doble toque da una sola transición.',
+    negative: 'El segundo toque no provoca una segunda transición.',
+    regression: 'mobile (CV-08/CV-09), MobileControls.ts.',
+  },
+  {
     id: 'visual', title: 'Capturas: zoom cercano y lejano, nearest-neighbor',
     requirement: 'Pixel art nítido (pixelArt sin suavizado); capturas para revisión humana de sprites, ojos y HUD.',
     input: 'Partida nueva; capturas con zoom máximo y mínimo (teclas + y −) en escritorio.',
@@ -113,7 +130,7 @@ async function harness(artifacts, mobile) {
   const size = mobile ? '390,844' : '1280,800';
   const chrome = spawn(chromePath, ['--headless=new', `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
-    '--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--window-size=${size}`, 'about:blank'], { stdio: 'ignore', windowsHide: true });
+    ...(flag('gpu') ? ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu-rasterization'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), `--window-size=${size}`, 'about:blank'], { stdio: 'ignore', windowsHide: true });
   let target = null;
   for (let i = 0; i < 60 && !target; i++) {
     await sleep(200);
@@ -195,7 +212,7 @@ async function harness(artifacts, mobile) {
   const shot = async (name) => { const { data } = await send('Page.captureScreenshot', { format: 'png' }); const f = join(artifacts, `${name}.png`); writeFileSync(f, Buffer.from(data, 'base64')); return f.replace(/\\/g, '/').slice(root.length + 1); };
   const reload = async () => { step('F5 (Page.reload)'); await send('Page.reload', { ignoreCache: false }); await sleep(300); };
   const close = async () => { ws.close(); chrome.kill(); await sleep(400); if (!flag('keep')) try { rmSync(profile, { recursive: true, force: true }); } catch { /* Chrome suelta el perfil tarde: es temporal */ } };
-  return { send, evaluate, page, waitFor, holdKeys, press, click, clickText, touchHold, shot, reload, step, trace, consoleLog, close, profile };
+  return { send, evaluate, page, waitFor, holdKeys, press, click, clickText, touchHold, shot, reload, step, trace, consoleLog, close, profile, artifacts };
 }
 
 // --- piezas comunes del lado del juego
@@ -234,6 +251,219 @@ async function place(h, loc, tx, ty, facing = 'up', hour = 9, minute = 0) {
 const menuText = (h) => h.page(() => { const S = lifesim.services; return S.menu.isOpen ? [...document.querySelectorAll('.menu__item')].filter((l) => l.offsetParent).map((l) => `${l.classList.contains('is-disabled') ? '×' : '·'}${l.textContent.replace(/\s+/g, ' ').trim()}`).join(' | ') : S.dialogue.isOpen ? `diálogo: ${document.body.innerText.slice(0, 0)}abierto` : 'cerrado'; });
 const ok = (cond, msg) => { if (!cond) throw new Error(msg); };
 const pause = (ms) => sleep(ms);
+/** Renderizador WebGL real del navegador de la prueba (UNMASKED_RENDERER_WEBGL en un canvas nuevo). */
+const readRenderer = (h) => h.page(() => { const gl = document.createElement('canvas').getContext('webgl'); const x = gl?.getExtension('WEBGL_debug_renderer_info'); return gl ? (x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) : 'sin WebGL'; }).catch((e) => `desconocido (${e.message})`);
+
+// --- UXN-02 · puertas de locales. Portal y spawns salen de los datos; la acción entra como tecla o toque real.
+/** Portal de district al interior, salida del interior y los spawns a los que llevan (contrato de WorldScene.passThrough). */
+const doorData = (h, interior) => h.page(async (interior) => {
+  const { getLocation } = await import('/src/systems/LocationSystem.ts');
+  const d = getLocation('district'), i = getLocation(interior);
+  const inP = d.portals.find((p) => p.to.location === interior), outP = i.portals.find((p) => p.to.location === 'district');
+  if (!inP || !outP) return { error: `sin portal district↔${interior}` };
+  // Al salir, passThrough vuelve por la puerta por la que se entró (spawn = id del portal de entrada) si existe ese spawn.
+  const backId = d.spawns[inP.id] ? inP.id : outP.to.spawn;
+  const outside = d.spawns[backId], inside = i.spawns[inP.to.spawn];
+  if (!outside || !inside) return { error: `sin spawn ${backId} en district o ${inP.to.spawn} en ${interior}` };
+  const P = (p) => ({ id: p.id, tx: p.tx, ty: p.ty, label: p.label, minutes: p.minutes ?? 0 });
+  return { interior, inP: P(inP), outP: P(outP), outside: { ...outside }, inside: { ...inside } };
+}, interior);
+/** Estado del lado del juego tras una transición: tile y cuerpo del jugador, control, dinero, reloj y recursos de la escena. */
+const probe = (h) => h.page(async () => {
+  const { getLocation, isWalkable } = await import('/src/systems/LocationSystem.ts');
+  const { TILE } = await import('/src/config/constants.ts');
+  if (!TILE) throw new Error('TILE no exportado por src/config/constants.ts');
+  const S = lifesim.services, st = S.state, G = lifesim.game, W = G.scene.getScene('World'), P = W.player, b = P.body;
+  const loc = getLocation(st.locationId);
+  const blocked = [];
+  for (let ty = Math.floor(b.y / TILE); ty <= Math.floor((b.bottom - 0.01) / TILE); ty++) for (let tx = Math.floor(b.x / TILE); tx <= Math.floor((b.right - 0.01) / TILE); tx++) if (!isWalkable(loc, tx, ty)) blocked.push(`${tx},${ty}`);
+  const fx = W.cameras.main.fadeEffect;
+  return {
+    loc: st.locationId, tx: Math.floor(P.x / TILE), ty: Math.floor((P.y - 1) / TILE), x: P.x, y: P.y, tile: TILE, facing: P.facing,
+    leaving: !!W.leaving, ready: W.time.now >= W.readyAt, black: fx.alpha >= 0.99, fadeAlpha: fx.alpha, fadeDir: fx.direction, fadeRunning: fx.isRunning, money: st.money, abs: st.day * 1440 + st.hour * 60 + st.minute,
+    blocked, children: W.children.list.length, chars: W.characters?.length ?? -1, crowd: W.crowd?.agents?.length ?? 0,
+    scenes: G.scene.scenes.length, worlds: G.scene.getScenes(true).filter((s) => s.scene.key === 'World').length, dialogue: S.dialogue.isOpen, menu: S.menu.isOpen,
+  };
+});
+/** Observador de solo lectura (cada 20 ms): cambios de sitio con su salto de reloj, delta de fotograma máx. y el instante del control. */
+const installSampler = (h) => h.page(() => {
+  clearInterval(window.__e2eDoorTimer);
+  const st = lifesim.services.state, abs = () => st.day * 1440 + st.hour * 60 + st.minute;
+  const s = (window.__e2eDoor = { loc: st.locationId, abs: abs(), hops: [], maxDelta: 0, maxAlpha: 0, hooked: false, fadeOutDone: false, fadeOutSamples: 0, t0: 0, tReady: 0, want: null });
+  Object.assign(s, { ticks: 0, lastTickAt: performance.now(), lastError: null, lastCheck: null, maxLoopDelta: 0, maxTickGap: 0, fps: 0 });
+  window.__e2eDoorTimer = setInterval(() => { try {
+    const W = lifesim.game.scene.getScene('World'), a = abs();
+    const tickAt = performance.now(); s.maxTickGap = Math.max(s.maxTickGap, tickAt - s.lastTickAt); // hilo principal bloqueado = hueco entre tics
+    s.ticks++; s.lastTickAt = tickAt;
+    s.maxLoopDelta = Math.max(s.maxLoopDelta, lifesim.game.loop.delta || 0); s.fps = lifesim.game.loop.actualFps;
+    if (W?.leaving === false && st.locationId === s.want && !s.tReady) s.lastCheck = { player: !!W?.player, leaving: W?.leaving, now: W?.time?.now, readyAt: W?.readyAt };
+    s.maxDelta = Math.max(s.maxDelta, lifesim.game.loop.delta || 0);
+    // Fundido de salida de go(): mientras leaving. go() escribe locationId antes del fadeOut, así que el cambio de sitio no
+    // vale de corte. El fin del fadeOut se engancha por evento: no depende del jitter de 20 ms con TRANSITION_MS=180.
+    if (W?.leaving) {
+      s.fadeOutSamples++;
+      s.maxAlpha = Math.max(s.maxAlpha, W.cameras?.main?.fadeEffect?.alpha ?? 0);
+      if (!s.hooked) { s.hooked = true; W.cameras.main.once('camerafadeoutcomplete', () => { s.maxAlpha = Math.max(s.maxAlpha, 1); s.fadeOutDone = true; }); }
+    }
+    if (st.locationId !== s.loc) { s.hops.push({ from: s.loc, to: st.locationId, jump: a - s.abs }); s.loc = st.locationId; }
+    s.abs = a;
+    if (s.want && !s.tReady && st.locationId === s.want && W?.player && !W.leaving) { s.tReady = performance.now(); s.lockedAtControl = W.time.now < W.readyAt; } // control = poder moverse (sólo `leaving` lo para, WorldScene.ts:1133)
+  } catch (err) { s.lastError = String(err?.message ?? err); } }, 20); // diagnóstico: un tic que lanza no debe parar el observador en silencio
+  return true;
+});
+const arm = (h, want) => h.page((want) => { const s = window.__e2eDoor; Object.assign(s, { want, tReady: 0, lockedAtControl: null, hops: [], maxDelta: 0, maxLoopDelta: 0, maxTickGap: 0, lastCheck: null, lastError: null, maxAlpha: 0, hooked: false, fadeOutDone: false, fadeOutSamples: 0, t0: performance.now() }); return true; }, want);
+const sampled = (h) => h.page(() => { const s = window.__e2eDoor; return { hops: s.hops, maxDelta: s.maxDelta, maxAlpha: s.maxAlpha, fadeOutDone: s.fadeOutDone, fadeOutSamples: s.fadeOutSamples, maxTickGap: s.maxTickGap, lockedAtControl: s.lockedAtControl, ms: s.tReady ? s.tReady - s.t0 : null }; });
+const waitArrive = (h, to) => h.waitFor((to) => !!window.__e2eDoor.tReady && lifesim.services.state.locationId === to, `control en ${to}`, 5_000, to).catch(async (e) => {
+  const why = await h.page(() => { const S = lifesim.services, W = lifesim.game.scene.getScene('World'), fx = W?.cameras?.main?.fadeEffect, s = window.__e2eDoor; return { loc: S.state.locationId, leaving: !!W?.leaving, now: W?.time?.now, readyAt: W?.readyAt, paused: W?.sys?.isPaused(), active: W?.scene?.isActive(), fade: fx && { alpha: fx.alpha, direction: fx.direction, isRunning: fx.isRunning, isComplete: fx.isComplete }, menu: S.menu.isOpen, dialogue: S.dialogue.isOpen, clockPaused: S.clock.isPaused, sampler: s && { want: s.want, loc: s.loc, tReady: s.tReady, ticks: s.ticks, sinceLastTick: performance.now() - s.lastTickAt, lastError: s.lastError, lastCheck: s.lastCheck, fps: s.fps, maxLoopDelta: s.maxLoopDelta, maxTickGap: s.maxTickGap } }; }).catch((x) => `sin diagnóstico: ${x.message}`);
+  throw new Error(`${e.message} · ${JSON.stringify(why)}`);
+});
+/** Una historia o un saludo puede abrir un diálogo entre ciclos: se cierra (fixture) y se cuenta. */
+const settle = async (h, m) => { if (await h.page(() => { const S = lifesim.services; const was = S.dialogue.isOpen || S.menu.isOpen; while (S.dialogue.isOpen) S.dialogue.close(); if (S.menu.isOpen) S.menu.close(); if (was) { S.clock.release?.(); S.clock.setPaused(false); } return was; })) m.interrupts++; };
+const dirTo = (from, p) => { const dx = p.tx - from.tx, dy = p.ty - from.ty; return Math.abs(dy) >= Math.abs(dx) ? (dy > 0 ? 'S' : 'W') : (dx > 0 ? 'D' : 'A'); };
+const labelFor = (p) => (p.label?.startsWith('Salir') ? 'Salir' : 'Entrar'); // WorldScene.actionLabel para un portal sin tren
+const keyboardDriver = (h) => ({ face: (k) => h.holdKeys([k], 300), act: () => h.press('E'), touch: false });
+async function touchDriver(h) {
+  const g = await h.page(() => { const r = (s) => { const e = document.querySelector(s); if (!e?.offsetParent) return null; const q = e.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2, w: q.width }; }; return { stick: r('.touch__stick'), act: r('.touch__action') }; });
+  ok(g.stick && g.act, 'falta el joystick o el botón de acción táctil');
+  const V = { W: [0, -1], S: [0, 1], A: [-1, 0], D: [1, 0] };
+  return { face: (k) => h.touchHold([g.stick.x, g.stick.y], [g.stick.x + V[k][0] * g.stick.w / 2, g.stick.y + V[k][1] * g.stick.w / 2], 300), act: () => h.touchHold([g.act.x, g.act.y], [g.act.x, g.act.y], 180), touch: true };
+}
+const near = (p, s) => Math.abs(p.tx - s.tx) <= 1 && Math.abs(p.ty - s.ty) <= 1;
+/** Un cruce con la acción real: comprueba A2–A5, A8, A11 y anota las métricas. `twice` = segunda acción a 60 ms. */
+async function cross(h, m, d, into, drv, { twice = false, hold = 0 } = {}) {
+  const portal = into ? d.inP : d.outP, to = into ? d.interior : 'district', spawn = into ? d.inside : d.outside, from = into ? d.outside : d.inside;
+  await settle(h, m);
+  await h.waitFor(() => !lifesim.services.dialogue.isOpen && !lifesim.services.menu.isOpen, 'sin diálogo ni menú antes de la acción', 1_000);
+  await drv.face(dirTo(from, portal));
+  const a = await probe(h);
+  if (drv.touch) {
+    const want = labelFor(portal);
+    const seen = await h.waitFor((w) => { const t = document.querySelector('.touch__label')?.textContent; return t === w ? t : null; }, `etiqueta táctil «${want}»`, 3_000, want)
+      .catch(async () => h.page(() => document.querySelector('.touch__label')?.textContent ?? '(sin etiqueta)'));
+    ok(seen === want, `A1: la etiqueta táctil dice «${seen}» y la acción es «${want}» (${a.loc} → ${to})`);
+  }
+  await arm(h, to);
+  if (hold) await h.holdKeys(['E'], hold); else await drv.act();
+  if (twice) { await sleep(60); await drv.act(); }
+  // Un diálogo de historia puede quedarse con la E: si se abrió diálogo o menú sin leaving ni cambio de sitio, se cierra
+  // (fixture, cuenta en interrupts), se anota y se repite la acción UNA vez. Las aserciones de abajo no cambian.
+  const took = await h.waitFor((from) => { const S = lifesim.services, W = lifesim.game.scene.getScene('World'); return W?.leaving || S.state.locationId !== from ? 'go' : S.dialogue.isOpen || S.menu.isOpen ? 'talk' : null; }, 'reacción a la acción', 2_000, a.loc).catch(() => null);
+  if (took === 'talk') {
+    await settle(h, m);
+    (m.extras.reintentos ??= []).push(`${d.interior} ${into ? 'entrar' : 'salir'} #${m.transitions.length + 1}`);
+    await arm(h, to); await drv.act();
+  }
+  await waitArrive(h, to);
+  await sleep(600); // ventana de observación deliberada: más que ARRIVAL_LOCK_MS (450); una reentrada saldría aquí
+  const b = await probe(h), s = await sampled(h);
+  const tag = `${d.interior} ${into ? 'entrar' : 'salir'} #${m.transitions.length + 1}`;
+  ok(s.hops.length === 1 && s.hops[0].to === to, `A4/A5 ${tag}: ${s.hops.length} cambios de sitio (${JSON.stringify(s.hops)})`);
+  ok(s.lockedAtControl === true, `A4 ${tag}: la acción no estaba bloqueada al recuperar el movimiento`);
+  ok(b.loc === to, `A2 ${tag}: está en ${b.loc}, no en ${to}`);
+  ok(b.tx === spawn.tx && b.ty === spawn.ty, `A3 ${tag}: tile (${b.tx},${b.ty}) ≠ spawn (${spawn.tx},${spawn.ty})`);
+  ok(b.facing === spawn.facing, `A3 ${tag}: mira ${b.facing}, el spawn ${spawn.facing}`);
+  ok(!b.blocked.length, `A3 ${tag}: el cuerpo pisa tiles no transitables ${b.blocked.join(' ')}`);
+  ok(b.money === a.money, `A11 ${tag}: dinero ${a.money} → ${b.money}`);
+  const jump = s.hops[0].jump;
+  ok(jump >= portal.minutes && jump <= portal.minutes + 1, `A11 ${tag}: el reloj salta ${jump} min al cruzar (portal: ${portal.minutes})`);
+  ok(!b.leaving && b.ready && !b.black, `A8 ${tag}: sin control o a negro (leaving ${b.leaving}, ready ${b.ready}, negro ${b.black}, fadeAlpha ${b.fadeAlpha}, fadeDir ${b.fadeDir}, fadeRunning ${b.fadeRunning})`);
+  ok(s.maxAlpha >= 0.99, `A8 ${tag}: el fundido de salida no llegó a negro (maxAlpha ${s.maxAlpha})`);
+  // VID-12: si la guía de los primeros días aparece tras cruzar, se anota (settle la cierra y la cuenta en el ciclo siguiente).
+  if (await h.page(() => lifesim.services.menu.isOpen && document.body.textContent.includes('Explorar libremente'))) (m.extras.guia ??= []).push(tag);
+  ok(b.worlds === 1, `A12 ${tag}: ${b.worlds} escenas World activas`);
+  m.transitions.push({ tag, key: `${d.interior}:${into ? 'in' : 'out'}`, ms: s.ms, maxDelta: s.maxDelta, maxAlpha: s.maxAlpha, fadeOutDone: s.fadeOutDone, fadeOutSamples: s.fadeOutSamples, maxTickGap: s.maxTickGap, lockedAtControl: s.lockedAtControl, children: b.children, chars: b.chars, crowd: b.crowd, scenes: b.scenes });
+  return b;
+}
+/** F5 real y Continuar en la portada; espera a tener el control. */
+async function resume(h) {
+  await h.reload();
+  await h.waitFor(() => document.readyState === 'complete' && [...document.querySelectorAll('button')].some((b) => b.offsetParent && /Continuar/.test(b.textContent)), 'Continuar en la portada', 60_000);
+  await h.clickText('Continuar');
+  await h.waitFor(() => { const W = window.lifesim?.game?.scene?.getScene('World'); return !!W?.player && !W.leaving; }, 'el control tras recargar', 60_000);
+  await closeTalk(h);
+  await installSampler(h);
+}
+function doorSummary(m) {
+  const ms = m.transitions.map((t) => t.ms).filter((x) => x !== null).sort((a, b) => a - b);
+  const q = (p) => (ms.length ? Math.round(ms[Math.min(ms.length - 1, Math.ceil(p * ms.length) - 1)]) : null);
+  const groups = {};
+  for (const t of m.transitions) (groups[t.key] ??= []).push(t);
+  const stable = Object.fromEntries(Object.entries(groups).map(([k, g]) => [k, { hijos: [g[0].children, g.at(-1).children], npc: [g[0].chars, g.at(-1).chars], multitud: [g[0].crowd, g.at(-1).crowd], escenas: [g[0].scenes, g.at(-1).scenes] }]));
+  return { transiciones: m.transitions.length, fallos: m.failures.length, msControl: { p50: q(0.5), p95: q(0.95), max: ms.length ? Math.round(ms.at(-1)) : null }, frameDeltaMax: Math.round(Math.max(0, ...m.transitions.map((t) => t.maxDelta))), estabilidad: stable, interrupciones: m.interrupts, extras: m.extras, errores: m.failures };
+}
+/** Criterio de regresión fijado antes de medir (UXN-02.md): p95 ≤ 1000 ms, ninguna > 5000 ms, recursos finales = iniciales. */
+function doorVerdict(sum) {
+  ok(sum.msControl.p95 !== null && sum.msControl.p95 <= 1000, `A13: p95 hasta el control ${sum.msControl.p95} ms > 1000 ms`);
+  ok(sum.msControl.max <= 5000, `A13: una transición tarda ${sum.msControl.max} ms > 5000 ms`);
+  for (const [k, s] of Object.entries(sum.estabilidad)) for (const f of ['hijos', 'npc', 'escenas']) ok(s[f][0] === s[f][1], `A12 ${k}: ${f} ${s[f][0]} → ${s[f][1]} (multitud ${s.multitud.join(' → ')})`);
+}
+async function doorRun(h, ev, { cycles, mobile }) {
+  const m = { transitions: [], failures: [], interrupts: 0, extras: {} };
+  try {
+    await newGame(h);
+    const drv = mobile ? await touchDriver(h) : keyboardDriver(h);
+    const locals = [];
+    for (const interior of ['cafe', 'supermarket']) { const d = await doorData(h, interior); ok(!d.error, `A2: ${d.error}`); locals.push(d); }
+    ev.push(`datos: ${locals.map((d) => `${d.interior} fuera (${d.outside.tx},${d.outside.ty}) ${d.outside.facing} → portal (${d.inP.tx},${d.inP.ty}) → dentro (${d.inside.tx},${d.inside.ty}) ${d.inside.facing}; salida (${d.outP.tx},${d.outP.ty})`).join(' · ')}`);
+    for (const d of locals) {
+      await place(h, 'district', d.outside.tx, d.outside.ty, d.outside.facing, 11, 0);
+      await installSampler(h);
+      for (let i = 0; i < cycles; i++) { await cross(h, m, d, true, drv); await cross(h, m, d, false, drv); }
+    }
+    const [cafe, sup] = locals;
+    await place(h, 'district', cafe.outside.tx, cafe.outside.ty, cafe.outside.facing, 11, 0);
+    await installSampler(h);
+    // A4 · doble acción a 60 ms, a los dos lados: una sola transición cada vez.
+    await cross(h, m, cafe, true, drv, { twice: true }); await cross(h, m, cafe, false, drv, { twice: true });
+    m.extras.doble = 'una transición por lado';
+    if (!mobile) {
+      // A4/A5 · E mantenida 1500 ms: entra una vez y no vuelve a salir.
+      await cross(h, m, cafe, true, drv, { hold: 1500 }); await cross(h, m, cafe, false, drv);
+      m.extras.mantenida = 'una transición';
+      // A9 · guardar/cargar a ambos lados.
+      await cross(h, m, cafe, true, drv); await resume(h);
+      let r = await probe(h);
+      ok(r.loc === cafe.interior && near(r, cafe.inside), `A9: tras recargar dentro: ${r.loc} (${r.tx},${r.ty}), se esperaba ${cafe.interior} (${cafe.inside.tx},${cafe.inside.ty})`);
+      await cross(h, m, cafe, false, drv); await resume(h);
+      r = await probe(h);
+      ok(r.loc === 'district' && near(r, cafe.outside), `A9: tras recargar fuera: ${r.loc} (${r.tx},${r.ty}), se esperaba district (${cafe.outside.tx},${cafe.outside.ty})`);
+      m.extras.recargaAmbosLados = 'coherente';
+      // A10 · F5 90 ms después de la E: el destino o el origen, enteros; sin doble cobro ni negro fijo.
+      await settle(h, m); await h.holdKeys([dirTo(cafe.outside, cafe.inP)], 300);
+      const a = await probe(h);
+      await h.press('E'); await sleep(90); await resume(h);
+      r = await probe(h);
+      const coherent = (r.loc === cafe.interior && near(r, cafe.inside)) || (r.loc === 'district' && near(r, a));
+      ok(coherent, `A10: tras F5 en el cambio: ${r.loc} (${r.tx},${r.ty}) mezcla sitio y coordenadas`);
+      ok(r.money === a.money && !r.black && !r.leaving, `A10: dinero ${a.money} → ${r.money}, negro ${r.black}, control ${!r.leaving}`);
+      m.extras.recargaEnCambio = r.loc;
+      // A7 · súper cerrado: aviso, nada cambia y los controles siguen.
+      await place(h, 'district', sup.outside.tx, sup.outside.ty, sup.outside.facing, 23, 0);
+      await installSampler(h); await settle(h, m);
+      await h.holdKeys([dirTo(sup.outside, sup.inP)], 300);
+      const c0 = await probe(h);
+      await arm(h, null); await h.press('E');
+      const warned = await h.waitFor(() => lifesim.services.dialogue.isOpen, 'el aviso de cerrado', 3_000).then(() => true, () => false);
+      const c1 = await probe(h), cs = await sampled(h);
+      ok(warned, 'A7: E en el súper cerrado no da aviso');
+      ok(!cs.hops.length && c1.loc === 'district' && Math.hypot(c1.x - c0.x, c1.y - c0.y) < 1 && c1.money === c0.money && c1.abs - c0.abs <= 1, `A7: cerrado cambia el estado (${JSON.stringify({ hops: cs.hops, loc: c1.loc, d: Math.hypot(c1.x - c0.x, c1.y - c0.y), money: [c0.money, c1.money], min: c1.abs - c0.abs })})`);
+      await closeTalk(h);
+      await h.holdKeys([({ up: 'W', down: 'S', left: 'A', right: 'D' })[sup.outside.facing] ?? 'W'], 500);
+      const c2 = await probe(h);
+      ok(Math.hypot(c2.x - c1.x, c2.y - c1.y) > 4, 'A7/A8: tras el aviso de cerrado el jugador no se mueve');
+      m.extras.cerrado = 'aviso, estado intacto, controles activos';
+    }
+    doorVerdict(doorSummary(m));
+  } catch (e) {
+    m.failures.push(e.message);
+    throw e;
+  } finally {
+    const sum = doorSummary(m);
+    writeFileSync(join(h.artifacts, 'metrics.json'), JSON.stringify({ renderer: await readRenderer(h), gpu: flag('gpu'), ...sum, detalle: m.transitions }, null, 2));
+    const line = `resumen: ${sum.transiciones} transiciones · ${sum.fallos} fallos · ms a control p50 ${sum.msControl.p50} / p95 ${sum.msControl.p95} / máx ${sum.msControl.max} · frame Δ máx ${sum.frameDeltaMax} ms · estabilidad ${JSON.stringify(sum.estabilidad)} · interrupciones ${sum.interrupciones}`;
+    ev.push(line, `métricas: ${join(h.artifacts, 'metrics.json').replace(/\\/g, '/').slice(root.length + 1)}`);
+  }
+}
 
 // ------------------------------------------------------------------ escenarios
 const RUN = {
@@ -405,6 +635,8 @@ const RUN = {
     ev.push(`salida: ${e.loc}`);
     ok(e.loc !== 'ribera-station', 'no se sale de la estación');
   },
+  doors: (h, ev) => doorRun(h, ev, { cycles: 20, mobile: false }),
+  'doors-mobile': (h, ev) => doorRun(h, ev, { cycles: 5, mobile: true }), // ponytail: 5 ciclos por local por tiempo; los 40 completos van en doors
   // Control negativo: la misma comprobación de boot-move con una expectativa imposible. Debe FALLAR.
   async 'negative-control'(h, ev) {
     await newGame(h);
@@ -447,7 +679,7 @@ async function main() {
       const t0 = Date.now(), ev = [];
       let h, status = 'PASS', error = null;
       try {
-        h = await harness(dir, c.id === 'mobile');
+        h = await harness(dir, c.id === 'mobile' || c.id === 'doors-mobile');
         if (probe) { await newGame(h); console.log(JSON.stringify(await h.evaluate(`(${readFileSync(resolve(probe), 'utf8')})()`, 600_000), null, 2)); }
         else await RUN[c.id](h, ev);
       } catch (e) {
@@ -455,6 +687,9 @@ async function main() {
         if (h) try { ev.push(`captura del fallo: ${await h.shot('fallo')}`); } catch { /* sin página */ }
       }
       if (h) {
+        const renderer = await readRenderer(h);
+        ev.unshift(`renderer: ${renderer}`);
+        if (flag('gpu') && /swiftshader/i.test(renderer)) ev.unshift('AVISO: --gpu pedido pero el renderer es SwiftShader (no es GPU real)');
         writeFileSync(join(dir, 'trace.json'), JSON.stringify(h.trace, null, 2));
         writeFileSync(join(dir, 'console.json'), JSON.stringify(h.consoleLog, null, 2));
         const errs = h.consoleLog.filter((l) => l.type !== 'warning');

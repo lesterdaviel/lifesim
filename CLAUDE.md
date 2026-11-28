@@ -63,13 +63,13 @@ recuadros alternos.
 
 `/autodev [--mode=AUTO|ECO|BALANCED|DEEP] [--audit] [--dry-run] <objetivo>` (o prefijo
 `[ECO]`…) es el único orquestador: `.claude/skills/autodev/SKILL.md`. Sin modo, AUTO:
-clasifica con evidencia y elige ECO, BALANCED o DEEP; si hay duda, BALANCED. Correcciones
-máximas 1/2/3, con 3 como techo absoluto aunque se escale. Por defecto se invocan los 6 agentes: `lifesim-planner`,
-`lifesim-builder`, `lifesim-evaluator` y los especialistas de solo lectura
-`gameplay-qa`, `visual-qa` y `optimizer` (`.claude/agents/`). Un especialista se
-omite sólo si claramente no aplica a la tarea (p. ej. `visual-qa` en un cambio sin
-nada visible), y se dice cuál y por qué en el informe. Planner, builder y
-evaluator no se omiten nunca.
+clasifica con evidencia y elige ECO (alias `FAST`), BALANCED o DEEP; si hay duda, BALANCED.
+DEEP queda para alta complejidad. Correcciones máximas 1/2/3, con 3 como techo absoluto
+aunque se escale. Hay 6 agentes (`.claude/agents/`): `lifesim-planner`, `lifesim-builder`
+y `lifesim-evaluator` no se omiten nunca. Los especialistas de solo lectura
+`gameplay-qa`, `visual-qa` y `optimizer` se invocan cuando aplican a la tarea (si hay
+duda, se invocan; en ECO, sólo el principal), y el informe dice cuáles se omiten y por
+qué. Pueden ir en paralelo entre sí según `SKILL.md` §2, nunca mientras el builder edita.
 
 Contratos por rol: el frontmatter y el cuerpo de cada `.claude/agents/*.md` y
 `SKILL.md`. Hallazgos verificables y regresiones pendientes: `docs/AGENT-HARNESS.md`

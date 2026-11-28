@@ -195,7 +195,7 @@ Hoy hay 1 ejecución real evaluable más la de V2-06: insuficiente.
 - **Hallazgo 1:** sus 4 comandos de prueba quedaron **BLOCKED** y así se registraron. El orquestador usó `npx tsx …`, comandos compuestos y redirecciones a `.autodev/`, cuando el proyecto ejecuta `node scripts/check-*.ts` directamente. Esos comandos no estaban permitidos en esa ejecución, o el hook pidió autorización. El PASS de ese diagnóstico se apoyó en la lectura del código, no en ejecutar checks.
 - **Hallazgo 2:** al ser un diagnóstico no hay builder, así que tampoco hay baseline del Gate, y la columna Gate sale «sin registro». Es lo esperado: el Gate se aplica a las implementaciones.
 
-**Agent Teams:** fuera de alcance y no se activa. Solo tendría sentido como piloto futuro si hubiera tareas paralelizables sin escrituras compartidas (p. ej. especialistas de solo lectura en zonas distintas). Hoy `SKILL.md` exige especialistas en serie y un solo builder.
+**Agent Teams:** fuera de alcance y no se activa. Solo tendría sentido como piloto futuro si hubiera tareas paralelizables sin escrituras compartidas (p. ej. especialistas de solo lectura en zonas distintas). Hoy `SKILL.md` §2 permite especialistas en paralelo si como mucho uno usa el navegador y nunca durante el builder, y mantiene un solo builder.
 
 ## Registro de hallazgos
 
@@ -246,6 +246,14 @@ Formato: hallazgo · dónde (`ruta:símbolo`) · prueba (comando→resultado) ·
 - Estado: **reproducido**. Pendiente de corregir en `SKILL.md` §2 o con una comprobación del Gate.
 
 **V2-07 · cierre (2026-11-26): NOT READY.** B2 PASS; C (DEEP) BLOCKED (Gate `QA-09-2` FAIL, evaluator BLOCKED, optimizer sin salir del menú de título, visual-qa sin verificar el andén en el embarque); **prueba A (ECO) NO VERIFICADA, pendiente**. QA-10 corregido (H-002). Evidencias: `.autodev/v207-evidence/`.
+
+**H-007 · UXN-01: primera E del metro con y sin el cambio** (2026-11-28, amplía H-004)
+- Prueba: `npm run test:e2e -- --only=metro` alternado. Árbol UXN-01 (d25a122): primera E falla 4/7, caso FAIL 2/7 (1 doble E, 1 H-005). Base e3a2d88: primera E falla 1/6, caso FAIL 4/6 (todos H-005). p≈0,27: no concluyente.
+- El diff de la calle sólo cambia `prompt.setVisible(comfortNow().hints==='visible')` (WorldScene), que con valores predeterminados equivale a `setVisible(true)`.
+- Invalida si: cambian `Walker.ts`, el portal de la boca, el caso `metro` o `config/comfort.ts`.
+- Estado: **reproducido, no atribuido**. Necesita ticket propio junto con H-004.
+
+**H-006 · repetido en UXN-01 (2026-11-28):** tras `TaskStop` del servidor de 5197, vite siguió escuchando dos veces (PID 1804 y 17152); se cerró comprobando la línea de órdenes. Los especialistas con Chrome de DevTools agotan su límite de turnos antes de entregar: hay que darles encargos de ≤12 llamadas.
 
 **Regresiones conocidas: pendientes de verificar, no son arreglos confirmados**
 - **R-01 · NPC que camina sobre el fondo negro o las vías del metro. REPRODUCIDO, INTERMITENTE.** `npm run test:e2e -- --only=npc-tracks` en el andén de Vallesco, 3 ciclos de tren por ejecución. De 2 ejecuciones, 1 PASS y 1 **FAIL**. En el FAIL, un pasajero quedó en la vía en la fase BOARDING/BOARDING (`y=78`, borde `80`), con `onTrackAfterPhysics: 1` y `diag: invasion 1, guard 1`. Es decir, la guarda lo devolvió, pero llegó a pisar la vía tras un paso de física. Artefactos en `.autodev/e2e/2026-11-26T01-25-08-489Z/npc-tracks/`. SHA `1b148e4`, 2026-11-26. No se ha corregido: es gameplay fuera de esta misión. Ticket: **`QA-09.md`**. Alcance: solo vallesco-station. Invalida si cambian `PassengerAI.ts`, `MetroSystem.ts` o `data/zones.ts`.

@@ -255,7 +255,7 @@ export function readGates(dir = join(ROOT, '.autodev', 'gate')) {
 export function newRun(task, runId) {
   return {
     schema: 2, kind: kindOf(task), ticket: ticketOf(task), origin: null, regressions: [],
-    run_id: runId ?? randomUUID(), task: sanitize(task, 160), mode: task.match(/--mode=(\w+)|^\s*\[(\w+)\]/i)?.slice(1).find(Boolean)?.toUpperCase() ?? 'BALANCED',
+    run_id: runId ?? randomUUID(), task: sanitize(task, 160), mode: task.match(/--mode=(\w+)|^\s*\[(\w+)\]/i)?.slice(1).find(Boolean)?.toUpperCase().replace(/^FAST$/, 'ECO') ?? 'BALANCED',
     started_at: now(), finished_at: null, duration_ms: null, status: 'running', phases: [], agents: [], retries: null, tests: [],
     git_head_before: gitHead(), git_commit: '', result: null, tokens_measured: null, api_cost_estimated: null, subscription_cost_real: null, notes: null,
   };
@@ -318,6 +318,7 @@ function selftest() {
   const run = newRun('--mode=ECO --audit tarea', 'fijo');
   assert(run.mode === 'ECO', 'modo por flag');
   assert(newRun('[deep] x').mode === 'DEEP' && newRun('x').mode === 'BALANCED', 'modo por prefijo y por defecto');
+  assert(newRun('--mode=fast x').mode === 'ECO' && newRun('[FAST] x').mode === 'ECO', 'FAST es alias de ECO');
   const st = { phaseByTool: new Map(), testByTool: new Map(), retryReasons: [] };
   const t = (n) => new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString();
   run.started_at = t(0);
