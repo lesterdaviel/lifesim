@@ -18,8 +18,9 @@ import { levelAt, profileFor, stride, type Agent, type Clock } from './Crowd.ts'
 import { DOG_LOOKS } from '../data/wildlife.ts';
 import { lookWeights, profileAt } from './Districts.ts';
 import { zoneAt, zonePull } from './Zones.ts';
-import { StreetPickpocket } from './Pickpocket.ts';
-import { incidentById, isPolice, POLICE, recordIncident } from './Police.ts';
+import { STREET_PICKPOCKET, StreetPickpocket, WITNESS, type WitnessOffer } from './Pickpocket.ts';
+import { pickBystanders, REACT } from './Bystanders.ts';
+import { incidentById, isPolice, POLICE, reachLimit, recordIncident, type IncidentRecord, type WitnessChoice } from './Police.ts';
 import { activePopUp, popUpCrowd } from './PopUps.ts';
 import { byPhase, matchPhase } from './Match.ts';
 import { bondMates, IDENTITIES, OUTFIT_CLASH, outfitOf, outfitsOf, paceOf, relationLine, roleAffinity } from './People.ts';
@@ -269,7 +270,7 @@ export interface Walker extends Agent {
    * comisaría o sale por un borde. Una sola respuesta a la vez; su viaje espera hasta que acabe.
    */
   /** CHASE: corre detrás de `thief` (POLICE.chaseMs); DETAIN: lo ha alcanzado y lo retiene; luego, GO con la víctima. `pace`: su paso de antes. */
-  respond?: { incident: number; victim: Walker | 'player'; phase: 'GO' | 'ATTEND' | 'CHASE' | 'DETAIN'; ms: number; timer: number; thief?: Walker; pace?: number; hold?: boolean };
+  respond?: { incident: number; victim: Walker | 'player'; phase: 'GO' | 'ATTEND' | 'CHASE' | 'DETAIN'; ms: number; timer: number; thief?: Walker; pace?: number; hold?: boolean; limit?: number };
   /** Espera un taxi/VTC o está subiendo a él (StreetLife, recogidas): su viaje lo lleva la recogida hasta que acabe. */
   riding?: Ride;
 }
@@ -311,6 +312,12 @@ export class StreetLife {
   readonly watch = new StuckWatch();
   /** Obstáculos temporales (un tile cortado): nadie entra en ellos y los rodeos los esquivan. */
   readonly blocked = new Set<string>();
+  /** Tramo vallado por obras (systems/Works.footprint): lo pone la escena; los rodeos y la espera lo esquivan. */
+  private works: ReadonlySet<string> = new Set();
+  /** Rutas rehechas por las obras (al cambiar la huella o al toparse con una valla): se mide, no crece por frame. */
+  worksReroutes = 0;
+  /** Rutas que ya intentaron rodear la valla sin éxito: no se reintenta cada frame (lo sigue el vigía de atascos). */
+  private readonly worksTried = new WeakSet<TilePoint[]>();
   private player: TilePoint = { tx: -999, ty: -999 };
   /** Minuto absoluto de juego (systems/Handoff.absMinute). */
   private now = 0;
@@ -391,6 +398,17 @@ export class StreetLife {
 
   /** Los robos de la calle (systems/Pickpocket): raros, sólo con mucha gente alrededor y en zonas que lo permiten. */
   readonly pickpocket: StreetPickpocket;
+  /** Gritos de la calle (el de la víctima de un robo): efímeros, hasta `until` (ms de StreetLife); los pinta world/ShoutView. */
+  private readonly shouts: { who: Walker; text: string; until: number }[] = [];
+  /**
+   * CRIME-01: lo que hizo el jugador al ver un robo y cuenta ya: aviso entregado (`warned`) o patrulla que llegó y atendió
+   * a quien él llamó (`attended`). La escena aplica la reputación con la clave `witness:<denuncia>` (una vez por robo).
+   */
+  onWitness: ((e: { kind: 'warned' | 'attended'; record: number; foiled: boolean }) => void) | null = null;
+  /** La víctima avisada vuelve la vista hacia quien la avisó a media espera. */
+  private lookBack: { who: Walker; at: number; to: TilePoint } | null = null;
+  /** CITY-02: las tiradas de quién se para a mirar (react), aparte de las de la calle para no mover sus simulaciones. */
+  private readonly reactRng: Rng;
   /** La basura de la calle (systems/Litter): la limpieza viaria la recoge. */
   readonly litter: Litter;
 
@@ -438,13 +456,28 @@ export class StreetLife {
         return true;
       },
       responders: () => this.agents.filter((a) => a.respond).map((a) => `#${a.id}`),
-      report: (victim, amount) => this.report(victim as Walker | 'player', amount),
+      report: (victim, amount, record) => this.report(victim as Walker | 'player', amount, record),
+      shout: (who, text) => this.say(who as Walker, text, STREET_PICKPOCKET.noticeMs),
+      noticed: (victim, thief) => {
+        const v = victim as Walker;
+        const here = { tx: v.x, ty: v.y };
+        v.dir = facingTo(here, { tx: thief.x, ty: thief.y });
+        // Un curioso libre cerca (CITY-02): se para y mira a la víctima; su camino espera intacto (Walker.delay).
+        for (const w of pickBystanders(this.agents, v, STREET_PICKPOCKET.witnessRange, 1)) {
+          w.delay = STREET_PICKPOCKET.witnessMs;
+          w.moving = false;
+          w.dir = facingTo({ tx: w.x, ty: w.y }, here);
+        }
+        // Y el resto de cerca, a su manera: unos se paran un momento a mirar, otros siguen (REACT).
+        this.react(v, STREET_PICKPOCKET.witnessRange);
+      },
       // Su propia secuencia: con semilla en las simulaciones (reproducible) sin gastar tiradas de la calle.
     }, rng === Math.random ? Math.random : seededRng(hashSeed('street-pickpocket', loc.id)));
     this.loc = loc;
     this.profile = profile;
     this.rng = rng;
     this.baseRng = rng;
+    this.reactRng = rng === Math.random ? Math.random : seededRng(hashSeed('street-react', loc.id));
     this.graph = new Set((loc.links ?? []).flat());
     this.signals = loc.signals ?? [];
     this.waves = (profile.bursts ?? []).map(() => ({ pending: 0, release: 0, train: -1 }));
@@ -631,6 +664,13 @@ export class StreetLife {
 
   update(deltaMs: number, clock: Clock, player: TilePoint): void {
     this.pickpocket.update(deltaMs, player);
+    // CRIME-01: un aviso pendiente se entrega al tocar a la víctima; a media espera, mira a quien le avisó.
+    this.tickWitness(player);
+    const lb = this.lookBack;
+    if (lb && this.elapsed >= lb.at) {
+      if (this.agents.includes(lb.who)) lb.who.dir = facingTo({ tx: lb.who.x, ty: lb.who.y }, lb.to);
+      this.lookBack = null;
+    }
     this.weather = weatherAt(clock.day, clock.hour + clock.minute / 60);
     this.tickSignals(clock, deltaMs);
     this.metroWaves(deltaMs, clock, player);
@@ -1015,9 +1055,11 @@ export class StreetLife {
 
   private walk(a: Walker, deltaMs: number): void {
     if (this.atCrossing(a)) return;
+    // Una valla de obra delante (una ruta del grafo hecha antes de cerrar): rodea una vez; si no puede, espera.
+    if (this.works.size && !this.worksTried.has(a.path) && aheadBlocked(this.works, { tx: a.x, ty: a.y }, a.path[0])) this.rerouteWorks(a);
     const target = a.path[0];
     // Un obstáculo temporal justo delante: espera (y el vigía de atascos decide).
-    if (aheadBlocked(this.blocked, { tx: a.x, ty: a.y }, target)) {
+    if (aheadBlocked(this.blocked, { tx: a.x, ty: a.y }, target) || aheadBlocked(this.works, { tx: a.x, ty: a.y }, target)) {
       a.moving = false;
       return;
     }
@@ -1488,19 +1530,133 @@ export class StreetLife {
     return victim === 'player' ? { tx: Math.round(this.player.tx), ty: Math.round(this.player.ty) } : { tx: Math.round(victim.x), ty: Math.round(victim.y) };
   }
 
-  /** Alguien ha visto un robo (systems/Pickpocket.report): se apunta (systems/Police) y se manda a quien pueda ir. */
-  private report(victim: Walker | 'player', amount: number): void {
+  /**
+   * Alguien ha visto un robo (systems/Pickpocket.report): se apunta (systems/Police) y se manda a quien pueda ir. Con
+   * `record` (ya avisado), se actualiza lo robado y sólo se manda a alguien si aún no va nadie. Devuelve la denuncia.
+   */
+  private report(victim: Walker | 'player', amount: number, record?: number): number {
     const at = this.victimTile(victim);
-    const rec = recordIncident({
+    const known = record !== undefined ? incidentById(record) : undefined;
+    if (known) known.amount = amount;
+    const rec = known ?? recordIncident({
       location: this.loc.id, zone: zoneAt(this.loc.id, at.tx, at.ty)?.name ?? this.loc.name, at: this.now,
       victim: victim === 'player' ? 'player' : 'npc', amount,
     });
     this.dispatch(victim, rec.id);
-    // Y el coche patrulla, si pasa uno por aquí o puede entrar (Traffic: uno por calle como mucho).
+    this.callPatrolCar(at);
+    return rec.id;
+  }
+
+  /** El coche patrulla, si pasa uno por aquí o puede entrar (Traffic: uno por calle como mucho). */
+  private callPatrolCar(at: TilePoint): void {
     if (this.traffic && !this.patrolCar) {
       const car = this.traffic.callTo(at.tx, at.ty, ['police'], { day: Math.floor(this.now / 1440), minuteOfDay: this.signalMinute });
       if (car) this.patrolCar = { car, ms: 0 };
     }
+  }
+
+  // ------------------------------------------ CRIME-01: el jugador ve un robo a otra persona
+  /** Lo que el jugador puede atender ahora (Pickpocket.witnessable). */
+  witnessOffer(player: TilePoint): WitnessOffer | null {
+    return this.pickpocket.witnessable(player);
+  }
+
+  /** La denuncia de ese robo: la que ya tiene o una nueva (lo ha visto el jugador), con lo robado hasta ahora. */
+  private recordFor(offer: WitnessOffer, witness: WitnessChoice): IncidentRecord {
+    const known = offer.record !== undefined ? incidentById(offer.record) : undefined;
+    const at = this.victimTile(offer.victim as Walker);
+    const rec = known ?? recordIncident({ location: this.loc.id, zone: zoneAt(this.loc.id, at.tx, at.ty)?.name ?? this.loc.name, at: this.now, victim: 'npc', amount: offer.amount });
+    rec.witness = witness;
+    this.pickpocket.setRecord(offer.victim, rec.id);
+    return rec;
+  }
+
+  /**
+   * La decisión del jugador ante un robo (una por robo; se revalida aquí: fuera de rango, caducado o sin víctima, nada).
+   * - warn: queda pendiente hasta que el jugador llega a la víctima (tickWitness); sólo entonces cuenta.
+   * - police: se apunta la denuncia y se manda una patrulla de verdad (dispatch; persecución si el carterista sigue cerca).
+   *   Sin patrulla libre, la denuncia queda apuntada sin simular nada. La reputación, al atender (onWitness 'attended').
+   * - ignore: sólo se apunta (en la denuncia, si la hay) para no volver a ofrecerlo.
+   */
+  intervene(choice: WitnessChoice, player: TilePoint): { ok: boolean; sent?: boolean; record?: number } {
+    const offer = this.pickpocket.witnessable(player);
+    if (!offer || !this.pickpocket.decide(choice)) return { ok: false };
+    if (choice === 'ignore') {
+      const rec = offer.record !== undefined ? incidentById(offer.record) : undefined;
+      if (rec) rec.witness ??= 'ignore';
+      return { ok: true, record: rec?.id };
+    }
+    if (choice === 'warn') {
+      this.tickWitness(player);
+      return { ok: true };
+    }
+    const rec = this.recordFor(offer, 'police');
+    const victim = offer.victim as Walker;
+    const sent = this.dispatch(victim, rec.id) || this.agents.some((a) => a.respond?.incident === rec.id);
+    // El carterista sigue en la calle: la persecución de siempre (sólo si un agente que va está a su alcance).
+    if (sent && offer.thief) this.chase(offer.thief as Walker);
+    if (sent) this.callPatrolCar(this.victimTile(victim));
+    return { ok: true, sent, record: rec.id };
+  }
+
+  /**
+   * Cada frame (barato: nada sin aviso pendiente): el aviso llega cuando el jugador toca a la víctima. Se para, mira
+   * alrededor y da las gracias; antes del tirón, el carterista lo deja y se va. Si la víctima se va o pasa la ventana, se pierde.
+   */
+  tickWitness(player: TilePoint): void {
+    const offer = this.pickpocket.decidedVictim('warn');
+    if (!offer) return;
+    const v = offer.victim as Walker;
+    if (Math.hypot(v.x - player.tx, v.y - player.ty) > WITNESS.contact) return;
+    const foiled = this.pickpocket.foil(v);
+    this.pickpocket.delivered(v);
+    const rec = this.recordFor(offer, 'warn');
+    v.delay = Math.max(v.delay, WITNESS.thanksMs);
+    v.moving = false;
+    // Mira alrededor: hacia donde se fue el carterista (o al otro lado) y, a media espera, hacia quien le avisa (update).
+    v.dir = offer.thief ? facingTo({ tx: v.x, ty: v.y }, { tx: offer.thief.x, ty: offer.thief.y }) : v.dir === 'left' ? 'right' : 'left';
+    this.lookBack = { who: v, at: this.elapsed + WITNESS.thanksMs / 2, to: { tx: player.tx, ty: player.ty } };
+    v.line = 'Gracias por avisarme.';
+    this.say(v, 'Gracias por avisarme.', WITNESS.thanksMs + 500);
+    this.onWitness?.({ kind: 'warned', record: rec.id, foiled });
+  }
+
+  /** Un texto corto sobre alguien `ms` ms (world/ShoutView). Uno por persona y tres a la vez: el nuevo sustituye al suyo y se cae el más viejo. */
+  private say(who: Walker, text: string, ms: number): void {
+    const i = this.shouts.findIndex((s) => s.who === who);
+    if (i >= 0) this.shouts.splice(i, 1);
+    this.shouts.push({ who, text, until: this.elapsed + ms });
+    if (this.shouts.length > 3) this.shouts.shift();
+  }
+
+  /**
+   * CITY-02: algo pasa en `at` (un robo, un asalto en el patio). De los libres a `radius` tiles (Bystanders: nadie que
+   * huya, persiga, atienda o hable), unos siguen andando y otros, como mucho REACT.max, se paran REACT.ms de tiempo
+   * activo mirándolo; su camino espera intacto (Walker.delay) y luego siguen. Devuelve los que se paran.
+   */
+  react(at: { x: number; y: number }, radius: number): Walker[] {
+    const out: Walker[] = [];
+    for (const w of pickBystanders(this.agents, at, radius, REACT.max * 2)) {
+      if (out.length >= REACT.max || this.reactRng() >= REACT.stop) continue;
+      w.delay = REACT.ms;
+      w.moving = false;
+      w.dir = facingTo({ tx: w.x, ty: w.y }, { tx: at.x, ty: at.y });
+      out.push(w);
+    }
+    return out;
+  }
+
+  /** CITY-02: alguien libre de paso a `radius` de `at` dice `line` (el rumor de la pelea). Sin nadie cerca, nada: false. */
+  rumor(at: { x: number; y: number }, radius: number, line: string): boolean {
+    const [w] = pickBystanders(this.agents, at, radius, 1);
+    if (!w) return false;
+    this.say(w, line, REACT.rumorMs);
+    return true;
+  }
+
+  /** Los gritos que se ven ahora (world/ShoutView): de quien sigue en la calle y sin pasarse de su tiempo. */
+  shoutsNow(): { who: Walker; text: string }[] {
+    return this.shouts.filter((s) => s.until > this.elapsed && this.agents.includes(s.who));
   }
 
   /** El coche patrulla que va a un aviso: hasta que llega, se queda POLICE.carStayMs y sigue su carril. */
@@ -1544,8 +1700,10 @@ export class StreetLife {
     a.line = a.rule?.line ?? a.line;
     const at = this.victimTile(r.victim);
     const path = this.detour({ tx: Math.round(a.x), ty: Math.round(a.y) }, this.sideTile(at) ?? at);
-    if (path) a.path = path;
-    else this.endResponse(a);
+    if (path) {
+      a.path = path;
+      r.limit = reachLimit(path.length, a.speed);
+    } else this.endResponse(a);
   }
 
   /**
@@ -1569,7 +1727,9 @@ export class StreetLife {
       // Deja lo que hacía (su parada, su ronda): su viaje espera hasta que acabe (Walker.respond).
       this.release(o);
       Object.assign(o, { leader: undefined, staying: false, settled: false, timer: 0, delay: 0, vanish: false, dest: undefined, pauseAt: -1, state: 'WALK', path });
-      o.respond = { incident, victim, phase: 'GO', ms: 0, timer: 0 };
+      // CITY-02: la víctima NPC que lo ha notado espera al agente aunque fuera andando (hold, como tras una persecución);
+      // si no, se iba antes de que llegara y el aviso se perdía. Como mucho el límite de la patrulla (reachLimit): luego el aviso se cierra y sigue.
+      o.respond = { incident, victim, phase: 'GO', ms: 0, timer: 0, hold: victim !== 'player', limit: reachLimit(path.length, o.speed) };
       sent++;
     }
     return sent > 0;
@@ -1636,7 +1796,7 @@ export class StreetLife {
         if (r.timer <= 0 || gone) this.endResponse(a);
         continue;
       }
-      if (gone || r.ms > POLICE.reachMs) {
+      if (gone || r.ms > (r.limit ?? POLICE.reachMs)) {
         this.endResponse(a);
         continue;
       }
@@ -1663,6 +1823,8 @@ export class StreetLife {
           r.victim.line = 'Ya se lo he contado a la policía. Han tomado nota.';
           r.victim.delay = Math.max(r.victim.delay, POLICE.attendMs);
         }
+        // CRIME-01: lo llamó el jugador y la patrulla ha llegado y atiende: ahora, y sólo ahora, cuenta.
+        if (rec.witness === 'police') this.onWitness?.({ kind: 'attended', record: rec.id, foiled: false });
       }
     }
   }
@@ -2005,12 +2167,48 @@ export class StreetLife {
       this.roadTiles = new Set();
       this.loc.ground.forEach((row, ty) => [...row].forEach((ch, tx) => ROADWAY.has(ch) && ch !== 'z' && this.roadTiles!.add(`${tx},${ty}`)));
     }
-    return new Set([...this.roadTiles, ...this.blocked]);
+    return new Set([...this.roadTiles, ...this.blocked, ...this.works]);
   }
 
   /** Para quedarse o reaparecer: pisable, en la acera (ni calzada ni carril), sin obstáculo y dentro del mapa. */
   private standable(t: TilePoint): boolean {
-    return isWalkable(this.loc, t.tx, t.ty) && !this.onRoadway(t) && !this.blocked.has(tileKey(t));
+    return isWalkable(this.loc, t.tx, t.ty) && !this.onRoadway(t) && !this.blocked.has(tileKey(t)) && !this.works.has(tileKey(t));
+  }
+
+  /**
+   * La huella de obras de ahora (systems/Works.footprint, la misma que colisiona con el jugador). Sólo cuando cambia,
+   * rehace las rutas en curso que la cruzan; al reabrir, las rutas de siempre vuelven a valer solas.
+   */
+  setWorks(tiles: ReadonlySet<string>): void {
+    if (tiles.size === this.works.size && [...tiles].every((k) => this.works.has(k))) return;
+    this.works = new Set(tiles);
+    if (tiles.size === 0) return;
+    for (const a of this.agents) if (a.path.length > 0 && this.crossesWorks(a)) this.rerouteWorks(a);
+  }
+
+  /** Si lo que le queda de camino (tramos rectos entre nodos) pasa por la huella, muestreado cada cuarto de tile. */
+  private crossesWorks(a: Walker): boolean {
+    let from = { tx: a.x, ty: a.y };
+    for (const to of a.path) {
+      const steps = Math.max(1, Math.ceil(Math.hypot(to.tx - from.tx, to.ty - from.ty) * 4));
+      for (let i = 0; i <= steps; i++) {
+        const s = i / steps;
+        if (this.works.has(tileKey({ tx: from.tx + (to.tx - from.tx) * s, ty: from.ty + (to.ty - from.ty) * s }))) return true;
+      }
+      from = to;
+    }
+    return false;
+  }
+
+  /** Rodeo por la acera hasta el final de su camino, sin pisar la obra; si no lo hay, se queda con el suyo (espera). */
+  private rerouteWorks(a: Walker): void {
+    const dest = a.path[a.path.length - 1];
+    const path = dest && this.detour({ tx: a.x, ty: a.y }, dest);
+    if (path) {
+      a.path = path;
+      this.worksReroutes++;
+    }
+    this.worksTried.add(a.path);
   }
 
   /** Camino por tiles de `from` a `to` sin pisar la calzada ni los obstáculos (sin `from`). */

@@ -60,7 +60,8 @@ for (const s of ALLEY_SPOTS) {
   }
 }
 const perWeek = (episodes.length / ALLEY_SPOTS.length / DAYS) * 7;
-assert.ok(perWeek > 0.3 && perWeek < 7, `frecuencia moderada: ${perWeek.toFixed(2)} ratos por sitio y semana`);
+// CITY-02 subió las probabilidades (0.10/0.55/0.45 por franja): de ~4 a ~7.6 por semana; el techo pasa de 7 a 10 (más de uno al día por sitio sería ruido).
+assert.ok(perWeek > 0.3 && perWeek < 10, `frecuencia moderada: ${perWeek.toFixed(2)} ratos por sitio y semana`);
 const hourOf = (e: Episode): number => (e.start % 1440) / 60;
 assert.ok(episodes.every((e) => hourOf(e) < 4 || hourOf(e) >= 16), 'un rato por la mañana o a mediodía');
 const night = episodes.filter((e) => hourOf(e) >= 20 || hourOf(e) < 4).length;

@@ -71,12 +71,60 @@ export const CASES = [
     regression: 'check-save-torture, check-save-slots, check-persistence (sin navegador).',
   },
   {
+    id: 'works-detour', title: 'Obras en Calle Tintoreros: rodear la valla por los dos lados (URB-01 A3, A4, A15)',
+    requirement: 'Con la obra activa, las vallas se ven y chocan en los mismos tiles; se rodea por la columna libre (x22) sin pisar la huella.',
+    input: 'Fixture: primer día con obra (systems/Works.planDay), activeAt+5, district (22,22). S/D/W/A mantenidas (CDP keyDown/keyUp) norte→sur y luego sur→norte, sin teleport durante el recorrido.',
+    expected: 'worksStatus(): closed, view.bodies = vallas, view.tiles = tiles. El jugador llega al otro lado (fila ≥ 29 / ≤ 24) y ninguna muestra de su cuerpo solapa un tile de la huella.',
+    negative: 'Desde (23,24), S contra la valla: tras topar, 800 ms más no avanza (< 1 px).',
+    regression: 'check-works, check-navigation, check-prop-bodies, check-recovery; collision.',
+  },
+  {
+    id: 'works-save-load', title: 'Obras: guardar, F5, Continuar y volver a entrar sin duplicar (URB-01 A8, A9, A13)',
+    requirement: 'Con la obra activa, recargar la partida o salir y volver al barrio devuelve la misma fase y los mismos tiles, con un cuerpo por valla.',
+    input: 'Fixture como works-detour; espera al autoguardado; F5 real y Continuar. Después, fixture teleport a restaurant y de vuelta a district (no por la puerta: ver la evidencia).',
+    expected: 'Misma fase y tiles antes y después; view.bodies = vallas (sin duplicado) tras recargar y tras volver.',
+    negative: 'La ranura queda en el perfil TEMPORAL; el perfil real no se toca.',
+    regression: 'save, check-works (guardar y cargar), check-persistence, check-save-torture.',
+  },
+  {
     id: 'mobile', title: 'Móvil 390×844 con entrada táctil',
     requirement: 'En móvil, joystick y botón de acción visibles y alcanzables; el HUD no los tapa.',
     input: 'Emulación 390×844 táctil; dedo real mantenido sobre el joystick 700 ms.',
     expected: 'El jugador se mueve; elementFromPoint en el centro del joystick y del botón E es el propio control; ningún rectángulo del HUD los cruza.',
     negative: 'Sin dedo no se mueve.',
     regression: 'CV-08/CV-09, MobileControls.ts.',
+  },
+  {
+    id: 'witness-approach', title: 'Robo: avisar a la víctima con acercamiento automático (teclado) (CRIME-01)',
+    requirement: 'Tras «Avisar a la víctima», el jugador va solo hasta ella por un camino transitable y el aviso cuenta al llegar; una dirección del jugador lo corta y le devuelve el control al momento.',
+    input: 'Fixture: district 18:40, robo forzado a un NPC (dev API), jugador a 3 tiles de la víctima (sin reiniciar la escena). E real → 1. Sin tocar nada hasta que llega. Segundo robo: E → 1 y una tecla de dirección (CDP) alejándose 300 ms.',
+    expected: 'Llega a ≤ 1,5 tiles sin teclas pulsadas, +2 de reputación una vez (witness:<denuncia>); después D mueve al jugador con normalidad. Con la tecla: termina «manual», el jugador va en la dirección pulsada y el acercamiento no se reanuda.',
+    negative: 'Cortado a mano sin llegar: sin reputación; parado tras soltar (< 1 px): nada sigue empujando.',
+    regression: 'boot-move, check-navigation (PathApproach: sin camino, sin objetivo, tiempo), check-pickpocket §9.',
+  },
+  {
+    id: 'witness-approach-mobile', title: 'Robo: avisar con acercamiento automático en móvil 390×844 (CRIME-01)',
+    requirement: 'Lo mismo con los controles táctiles: botón de acción «Intervenir», opción tocada, y el joystick corta el acercamiento.',
+    input: 'Emulación 390×844 táctil. Fixture como witness-approach. Dedo en el botón de acción → toque en «Avisar a la víctima»; segundo robo: dedo en el joystick alejándose 300 ms.',
+    expected: 'Llega sin dedo en pantalla y cuenta +2 una vez; el joystick lo corta («manual») y mueve al jugador.',
+    negative: 'Sin dedo tras cortarlo, el jugador no se mueve (< 1 px).',
+    regression: 'mobile, witness-approach.',
+  },
+  {
+    id: 'street-fight', title: 'Pelea clandestina: apuntarse, pelear con F/Espacio, recargar a mitad y retirarse (FIGHT-01)',
+    requirement: 'El organizador ofrece las 4 opciones en el corro; apuntarse reserva el siguiente asalto; al empezar, el jugador entra andando y pelea con F y Espacio; F5 a mitad sigue el mismo combate; Esc es retirada (−10, sin premio) una sola vez.',
+    input: 'Fixture: district, la primera noche del calendario con pelea y sin aviso (StreetEvent.night) y el reloj con el corro ya formado, energía 90, jugador bajo la libreta. E real → 2. Al empezar: F lejos, D, F×4, Espacio mantenido, F5 + Continuar, F, Esc. F5 otra vez.',
+    expected: 'Menú exacto de 4 opciones; inscripción del asalto 1; aguante que baja por golpes; con guardia, 3 por golpe; tras F5 el mismo aguante y tiradas; retirada: energía −10 una vez, dinero igual; segunda inscripción rechazada.',
+    negative: 'F lejos del rival no hace daño; tras retirarse, F5 no repite liquidación.',
+    regression: 'check-street-fight, check-street-events, boot-move.',
+  },
+  {
+    id: 'street-fight-mobile', title: 'Pelea clandestina en móvil 390×844: botón de acción, opción tocada, Golpear/Defender/Retirarse (FIGHT-01)',
+    requirement: 'Lo mismo con los controles táctiles: el botón de acción abre al organizador, se toca la opción y los botones del panel pelean.',
+    input: 'Emulación 390×844 táctil. Fixture como street-fight. Dedo en el botón de acción → toque en «Apuntarme a la siguiente pelea». Al empezar: Golpear lejos, Adelante, Golpear×4, Defender mantenido, Retirarse.',
+    expected: 'Inscripción; combate con daño; con Defender, 3 por golpe; retirada −10 una vez; el joystick mueve después.',
+    negative: 'Golpear lejos no hace daño.',
+    regression: 'mobile, street-fight.',
   },
   {
     id: 'doors', title: 'Puertas de locales: 40 ciclos de entrar y salir (Cafetería Pausa y Súper Rosales)',
@@ -175,7 +223,7 @@ async function harness(artifacts, mobile) {
       await sleep(150);
     }
   };
-  const KEYS = { W: ['w', 'KeyW', 87], A: ['a', 'KeyA', 65], S: ['s', 'KeyS', 83], D: ['d', 'KeyD', 68], E: ['e', 'KeyE', 69], Escape: ['Escape', 'Escape', 27], '+': ['+', 'Equal', 187], '-': ['-', 'Minus', 189], Enter: ['Enter', 'Enter', 13] };
+  const KEYS = { W: ['w', 'KeyW', 87], A: ['a', 'KeyA', 65], S: ['s', 'KeyS', 83], D: ['d', 'KeyD', 68], E: ['e', 'KeyE', 69], Escape: ['Escape', 'Escape', 27], '+': ['+', 'Equal', 187], '-': ['-', 'Minus', 189], Enter: ['Enter', 'Enter', 13], 1: ['1', 'Digit1', 49], 2: ['2', 'Digit2', 50], F: ['f', 'KeyF', 70], Space: [' ', 'Space', 32] };
   const key = (type, name) => { const [k, code, kc] = KEYS[name]; return send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: kc, nativeVirtualKeyCode: kc, text: type === 'keyDown' && k.length === 1 ? k : undefined }); };
   const holdKeys = async (names, ms) => { step(`teclas ${names.join('+')} ${ms} ms`); for (const n of names) await key('keyDown', n); await sleep(ms); for (const n of names) await key('keyUp', n); };
   // 180 ms: una pulsación humana. Con swiftshader el juego va a pocos fps y una de 90 ms puede caer entre dos fotogramas.
@@ -223,14 +271,23 @@ async function newGame(h) {
   await h.clickText('Continuar');
   await h.clickText('Empezar');
   await h.waitFor(() => !!window.lifesim?.game?.scene?.getScene('World')?.player, 'el jugador', 60_000);
-  await closeTalk(h);
-  // VID-12: la guía de los primeros días abre un menú al empezar; se elige con un clic, como el jugador.
-  if (await h.waitFor(() => lifesim.services.menu.isOpen && document.body.textContent.includes('Explorar libremente'), 'la guía', 4_000).catch(() => false)) {
-    await h.clickText('Explorar libremente');
-    await h.waitFor(() => !lifesim.services.menu.isOpen, 'cerrar la guía');
-  }
+  // VID-12: la guía abre su pregunta TRANSITION_MS + 500 ms tras create(). Se elige antes de closeTalk: cerrarla sin
+  // elegir deja agenda.tour en 'new' y vuelve a salir (y para el reloj) en cada entrada a un sitio.
+  await dismissGuide(h, 4_000);
   await closeTalk(h);
   h.step('partida nueva');
+}
+/**
+ * VID-12: la guía de los primeros días es una pregunta (dialogue.ask) que para el reloj. Si está abierta (o se abre en
+ * `ms`), se elige «Explorar libremente» con su tecla real (2), como el jugador, y se espera a que la partida lo apunte.
+ */
+async function dismissGuide(h, ms = 2_000) {
+  if (await h.page(() => lifesim.services.state.agenda.tour !== 'new')) return false; // ya elegida: no vuelve
+  if (!(await h.waitFor(() => lifesim.services.dialogue.choices.includes('Explorar libremente'), 'la guía', ms).catch(() => false))) return false;
+  await h.press('2');
+  await h.waitFor(() => lifesim.services.state.agenda.tour !== 'new' && !lifesim.services.dialogue.isOpen, 'la guía elegida (Explorar libremente)', 3_000);
+  h.step('guía: Explorar libremente (tecla 2)');
+  return true;
 }
 const closeTalk = (h) => h.page(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms)); const S = lifesim.services; for (let i = 0; i < 20; i++) { while (S.dialogue.isOpen) S.dialogue.close(); await w(100); } S.clock.release?.(); S.clock.setPaused(false); return true; });
 const read = (h) => h.page(() => { const S = lifesim.services, W = lifesim.game.scene.getScene('World'), st = S.state; return { loc: st.locationId, day: st.day, hour: st.hour, minute: st.minute, money: st.money, card: st.wallet?.cards?.transport ?? null, x: W.player.x, y: W.player.y, menu: S.menu.isOpen, dialogue: S.dialogue.isOpen }; });
@@ -245,9 +302,81 @@ async function place(h, loc, tx, ty, facing = 'up', hour = 9, minute = 0) {
     await w(600);
     return true;
   }, loc, tx, ty, facing, hour, minute);
+  await dismissGuide(h);
   await closeTalk(h);
   h.step(`fixture: ${loc} (${tx},${ty}) ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`);
 }
+// --- URB-01 · obras. El día y la hora salen de systems/Works.planDay (los mismos datos que el juego); el estado se lee de
+// WorldScene.worksStatus(). La acción que se prueba entra siempre como tecla real.
+/**
+ * Fixture: primer día con obra desde hoy, `afterActive` minutos tras empezar la obra, en district (tx,ty). Con `minHour`,
+ * el primer día cuya obra sigue activa a esa hora con 20 min de margen, y el reloj en max(activeAt + afterActive, minHour).
+ */
+async function worksPlace(h, tx, ty, facing = 'down', afterActive = 5, minHour = null) {
+  const at = await h.page(async (tx, ty, facing, afterActive, minHour) => {
+    const w = (ms) => new Promise((r) => setTimeout(r, ms));
+    const { WORKS } = await import('/src/data/works.ts');
+    const { planDay } = await import('/src/systems/Works.ts');
+    const S = lifesim.services, def = WORKS[0];
+    const floor = (d) => (minHour === null ? -Infinity : d * 1440 + minHour * 60);
+    const fits = (p, d) => p.happens && p.teardownAt - 20 > floor(d);
+    const from = S.state.day;
+    let d = from, why = '';
+    // Un salto de reloj dentro de la ventana con la huella ocupada cancela la obra ('occupied', política de Works): ese
+    // día no sirve de fixture y se prueba el siguiente que cumpla, hasta 4 veces. Las comprobaciones de después no cambian.
+    for (let tries = 1; tries <= 4; tries++, d++) {
+      for (let n = 0; n < 60 && !fits(planDay(def, d), d); n++) d++;
+      if (!fits(planDay(def, d), d)) return { error: `sin día con obra${minHour === null ? '' : ` activa a las ${minHour}:00`} en 60 días desde el ${from}` };
+      const p = planDay(def, d), t = Math.max(p.activeAt + afterActive, floor(d));
+      S.state.setClock(d, Math.floor((t % 1440) / 60), t % 60);
+      lifesim.game.scene.getScene('World').teleport(def.location, { tx, ty }, facing);
+      for (let i = 0; i < 60 && (S.state.locationId !== def.location || !lifesim.game.scene.getScene('World').player); i++) await w(100);
+      await w(600);
+      const s = lifesim.game.scene.getScene('World').worksStatus?.(), x = s?.works?.[0];
+      if (x?.closed !== true && (x?.phase === 'done' || !s?.view?.bodies)) { why += `día ${d}: ${x?.phase ?? 'sin estado'}, ${s?.view?.bodies ?? 0} vallas; `; continue; }
+      return { day: d, start: p.start, activeAt: p.activeAt, teardownAt: p.teardownAt, n: def.barriers.length, t, tries };
+    }
+    return { error: `la obra no se monta en 4 intentos (${why})` };
+  }, tx, ty, facing, afterActive, minHour);
+  ok(!at.error, `fixture obras: ${at.error}`);
+  await dismissGuide(h);
+  await closeTalk(h);
+  h.step(`fixture obras: día ${at.day}, activa ${at.activeAt % 1440}–${at.teardownAt % 1440} min, district (${tx},${ty}), intento ${at.tries}`);
+  return at;
+}
+/** Estado de la obra, el cuerpo del jugador (px) y la gente de la calle. */
+const worksRead = (h) => h.page(() => {
+  const W = lifesim.game.scene.getScene('World'), b = W.player.body, st = lifesim.services.state;
+  return { status: W.worksStatus?.() ?? null, body: { x: b.x, y: b.y, w: b.width, h: b.height }, x: W.player.x, y: W.player.y, loc: st.locationId, day: st.day, people: W.streetSystem?.agents.length ?? 0 };
+});
+/** Solapa el cuerpo (px) algún tile de `tiles` ('tx,ty')? */
+const bodyInTiles = (b, tiles) => tiles.some((k) => { const [tx, ty] = k.split(',').map(Number); return b.x < (tx + 1) * 16 && b.x + b.w > tx * 16 && b.y < (ty + 1) * 16 && b.y + b.h > ty * 16; });
+const WORKS_KEYS = { W: ['w', 'KeyW', 87], A: ['a', 'KeyA', 65], S: ['s', 'KeyS', 83], D: ['d', 'KeyD', 68] };
+const worksKey = (h, type, name) => { const [k, code, kc] = WORKS_KEYS[name]; return h.send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: kc, nativeVirtualKeyCode: kc, text: type === 'keyDown' ? k : undefined }); };
+/**
+ * Pulsos cortos de `name` (keyDown `pulse` ms, keyUp) releyendo el cuerpo entre pulsos, hasta `done(cuerpo en px)` o
+ * `ms`. Así para por coordenada sin pasarse (a 76 px/s un pulso de 50 ms mueve unos 4 px). Cada lectura se compara con
+ * la huella. Devuelve el tile de los pies, la posición y el cuerpo.
+ */
+async function worksLeg(h, name, done, tiles, ms, samples, pulse = 50) {
+  h.step(`tecla ${name} a pulsos de ${pulse} ms (obras)`);
+  const end = Date.now() + ms;
+  let r = await worksRead(h);
+  for (;;) {
+    samples.push(r.body);
+    if (bodyInTiles(r.body, tiles)) throw new Error(`el cuerpo pisa la huella en (${r.body.x.toFixed(1)},${r.body.y.toFixed(1)})`);
+    if (done(r.body) || Date.now() > end) break;
+    await worksKey(h, 'keyDown', name);
+    await sleep(pulse);
+    await worksKey(h, 'keyUp', name);
+    await sleep(30);
+    r = await worksRead(h);
+  }
+  return { tx: Math.floor(r.x / 16), ty: Math.floor((r.y - 1) / 16), x: r.x, y: r.y, body: r.body, done: done(r.body) };
+}
+const legText = (t) => `pies (${t.tx},${t.ty}) en ${t.x.toFixed(1)},${t.y.toFixed(1)} px, cuerpo ${t.body.x.toFixed(1)},${t.body.y.toFixed(1)} ${t.body.w}×${t.body.h}`;
+/** Espera a que la obra esté cerrada y lo visible sea lo sólido. */
+const worksClosed = (h, n) => h.waitFor((n) => { const s = lifesim.game.scene.getScene('World').worksStatus?.(); const x = s?.works?.[0]; return x?.closed && s.view.bodies === n && JSON.stringify(s.view.tiles) === JSON.stringify(x.tiles) ? s : null; }, 'la obra cerrada con sus vallas', 20_000, n);
 const menuText = (h) => h.page(() => { const S = lifesim.services; return S.menu.isOpen ? [...document.querySelectorAll('.menu__item')].filter((l) => l.offsetParent).map((l) => `${l.classList.contains('is-disabled') ? '×' : '·'}${l.textContent.replace(/\s+/g, ' ').trim()}`).join(' | ') : S.dialogue.isOpen ? `diálogo: ${document.body.innerText.slice(0, 0)}abierto` : 'cerrado'; });
 const ok = (cond, msg) => { if (!cond) throw new Error(msg); };
 const pause = (ms) => sleep(ms);
@@ -281,13 +410,16 @@ const probe = (h) => h.page(async () => {
   return {
     loc: st.locationId, tx: Math.floor(P.x / TILE), ty: Math.floor((P.y - 1) / TILE), x: P.x, y: P.y, tile: TILE, facing: P.facing,
     leaving: !!W.leaving, ready: W.time.now >= W.readyAt, black: fx.alpha >= 0.99, fadeAlpha: fx.alpha, fadeDir: fx.direction, fadeRunning: fx.isRunning, money: st.money, abs: st.day * 1440 + st.hour * 60 + st.minute,
-    blocked, children: W.children.list.length, chars: W.characters?.length ?? -1, crowd: W.crowd?.agents?.length ?? 0,
+    blocked, children: W.children.list.length, kinds: W.children.list.reduce((o, c) => { const k = `${c.type}:${c.texture?.key ?? '-'}`; o[k] = (o[k] ?? 0) + 1; return o; }, {}), chars: W.characters?.length ?? -1, crowd: W.crowd?.agents?.length ?? 0,
     scenes: G.scene.scenes.length, worlds: G.scene.getScenes(true).filter((s) => s.scene.key === 'World').length, dialogue: S.dialogue.isOpen, menu: S.menu.isOpen,
   };
 });
 /** Observador de solo lectura (cada 20 ms): cambios de sitio con su salto de reloj, delta de fotograma máx. y el instante del control. */
-const installSampler = (h) => h.page(() => {
+const installSampler = (h) => h.page(async () => {
   clearInterval(window.__e2eDoorTimer);
+  // ARRIVAL_LOCK_MS no se exporta: se lee del fuente que sirve Vite, como hace scripts/check-cross-system.ts.
+  const lockMs = Number((await import('/src/scenes/WorldScene.ts?raw')).default.match(/const ARRIVAL_LOCK_MS = (\d+)/)?.[1]);
+  if (!(lockMs > 0)) throw new Error('installSampler: no se encuentra ARRIVAL_LOCK_MS en WorldScene.ts');
   const st = lifesim.services.state, abs = () => st.day * 1440 + st.hour * 60 + st.minute;
   const s = (window.__e2eDoor = { loc: st.locationId, abs: abs(), hops: [], maxDelta: 0, maxAlpha: 0, hooked: false, fadeOutDone: false, fadeOutSamples: 0, t0: 0, tReady: 0, want: null });
   Object.assign(s, { ticks: 0, lastTickAt: performance.now(), lastError: null, lastCheck: null, maxLoopDelta: 0, maxTickGap: 0, fps: 0 });
@@ -307,7 +439,7 @@ const installSampler = (h) => h.page(() => {
     }
     if (st.locationId !== s.loc) { s.hops.push({ from: s.loc, to: st.locationId, jump: a - s.abs }); s.loc = st.locationId; }
     s.abs = a;
-    if (s.want && !s.tReady && st.locationId === s.want && W?.player && !W.leaving) { s.tReady = performance.now(); s.lockedAtControl = W.time.now < W.readyAt; } // control = poder moverse (sólo `leaving` lo para, WorldScene.ts:1133)
+    if (s.want && !s.tReady && st.locationId === s.want && W?.player && !W.leaving && W.arrivedAt != null) { s.tReady = performance.now(); s.lockedAtControl = W.arrivedAt != null && W.readyAt >= W.arrivedAt + lockMs; } // control = poder moverse (sólo `leaving` lo para). UXN-03: con el reloj del juego, no con el de este tic tardío: el bloqueo cubre ARRIVAL_LOCK_MS enteros desde el primer update() tras create() (arrivedAt)
   } catch (err) { s.lastError = String(err?.message ?? err); } }, 20); // diagnóstico: un tic que lanza no debe parar el observador en silencio
   return true;
 });
@@ -318,7 +450,7 @@ const waitArrive = (h, to) => h.waitFor((to) => !!window.__e2eDoor.tReady && lif
   throw new Error(`${e.message} · ${JSON.stringify(why)}`);
 });
 /** Una historia o un saludo puede abrir un diálogo entre ciclos: se cierra (fixture) y se cuenta. */
-const settle = async (h, m) => { if (await h.page(() => { const S = lifesim.services; const was = S.dialogue.isOpen || S.menu.isOpen; while (S.dialogue.isOpen) S.dialogue.close(); if (S.menu.isOpen) S.menu.close(); if (was) { S.clock.release?.(); S.clock.setPaused(false); } return was; })) m.interrupts++; };
+const settle = async (h, m) => { if (await dismissGuide(h, 0)) m.interrupts++; if (await h.page(() => { const S = lifesim.services; const was = S.dialogue.isOpen || S.menu.isOpen; while (S.dialogue.isOpen) S.dialogue.close(); if (S.menu.isOpen) S.menu.close(); if (was) { S.clock.release?.(); S.clock.setPaused(false); } return was; })) m.interrupts++; };
 const dirTo = (from, p) => { const dx = p.tx - from.tx, dy = p.ty - from.ty; return Math.abs(dy) >= Math.abs(dx) ? (dy > 0 ? 'S' : 'W') : (dx > 0 ? 'D' : 'A'); };
 const labelFor = (p) => (p.label?.startsWith('Salir') ? 'Salir' : 'Entrar'); // WorldScene.actionLabel para un portal sin tren
 const keyboardDriver = (h) => ({ face: (k) => h.holdKeys([k], 300), act: () => h.press('E'), touch: false });
@@ -338,9 +470,17 @@ async function cross(h, m, d, into, drv, { twice = false, hold = 0 } = {}) {
   const a = await probe(h);
   if (drv.touch) {
     const want = labelFor(portal);
-    const seen = await h.waitFor((w) => { const t = document.querySelector('.touch__label')?.textContent; return t === w ? t : null; }, `etiqueta táctil «${want}»`, 3_000, want)
-      .catch(async () => h.page(() => document.querySelector('.touch__label')?.textContent ?? '(sin etiqueta)'));
-    ok(seen === want, `A1: la etiqueta táctil dice «${seen}» y la acción es «${want}» (${a.loc} → ${to})`);
+    // La etiqueta y, si no llega, el estado que la explica. Un saludo o una historia abierta tapa la etiqueta: se cierra
+    // (fixture, cuenta en interrupts), se anota y se espera UNA vez más con el mismo plazo; la aserción no cambia.
+    const label = () => h.waitFor((w) => { const t = document.querySelector('.touch__label')?.textContent; return t === w ? t : null; }, `etiqueta táctil «${want}»`, 3_000, want)
+      .catch(async () => h.page(() => { const S = lifesim.services, W = lifesim.game.scene.getScene('World'), p = W?.player; return { label: document.querySelector('.touch__label')?.textContent ?? '(sin etiqueta)', dialogue: S.dialogue.isOpen, menu: S.menu.isOpen, now: W?.time?.now, readyAt: W?.readyAt, arrivedAt: W?.arrivedAt, leaving: W?.leaving, tile: p ? [Math.floor(p.x / 16), Math.floor((p.y - 1) / 16)] : null }; }));
+    let seen = await label();
+    if (typeof seen !== 'string' && (seen.dialogue || seen.menu)) {
+      await settle(h, m);
+      (m.extras.reintentos ??= []).push(`A1 ${d.interior}`);
+      seen = await label();
+    }
+    ok(seen === want, `A1: la etiqueta táctil dice «${typeof seen === 'string' ? seen : seen.label}» y la acción es «${want}» (${a.loc} → ${to})${typeof seen === 'string' ? '' : ` · ${JSON.stringify(seen)}`}`);
   }
   await arm(h, to);
   if (hold) await h.holdKeys(['E'], hold); else await drv.act();
@@ -353,7 +493,21 @@ async function cross(h, m, d, into, drv, { twice = false, hold = 0 } = {}) {
     (m.extras.reintentos ??= []).push(`${d.interior} ${into ? 'entrar' : 'salir'} #${m.transitions.length + 1}`);
     await arm(h, to); await drv.act();
   }
-  await waitArrive(h, to);
+  // Un diálogo que se abre después de esos 2 s también se queda con la E: si sigue en el sitio de partida, sin ningún
+  // cambio de sitio y con diálogo o menú abierto, se cierra, se anota y se repite UNA vez (como mucho una por cruce). Si
+  // no es esa firma, o vuelve a fallar, se relanza el error original.
+  try {
+    await waitArrive(h, to);
+  } catch (e) {
+    const sig = await h.page((from) => { const S = lifesim.services; return { loc: S.state.locationId, from, hops: window.__e2eDoor.hops.length, hopList: window.__e2eDoor.hops, dialogue: S.dialogue.isOpen, menu: S.menu.isOpen, choices: S.dialogue.choices }; }, a.loc).catch((x) => ({ error: x.message }));
+    const stuck = sig.loc === sig.from && !sig.hops && (sig.dialogue || sig.menu);
+    // ya se reintentó arriba: un solo reintento por cruce. La firma va en el error para ver por qué no se reintentó.
+    if (!stuck || took === 'talk') throw new Error(`${e.message} · sin reintento: took ${took}, firma ${JSON.stringify(sig)}`);
+    await settle(h, m);
+    (m.extras.reintentos ??= []).push(`${d.interior} ${into ? 'entrar' : 'salir'} #${m.transitions.length + 1} (sin control)`);
+    await arm(h, to); await drv.act();
+    await waitArrive(h, to).catch(() => { throw e; });
+  }
   await sleep(600); // ventana de observación deliberada: más que ARRIVAL_LOCK_MS (450); una reentrada saldría aquí
   const b = await probe(h), s = await sampled(h);
   const tag = `${d.interior} ${into ? 'entrar' : 'salir'} #${m.transitions.length + 1}`;
@@ -371,7 +525,7 @@ async function cross(h, m, d, into, drv, { twice = false, hold = 0 } = {}) {
   // VID-12: si la guía de los primeros días aparece tras cruzar, se anota (settle la cierra y la cuenta en el ciclo siguiente).
   if (await h.page(() => lifesim.services.menu.isOpen && document.body.textContent.includes('Explorar libremente'))) (m.extras.guia ??= []).push(tag);
   ok(b.worlds === 1, `A12 ${tag}: ${b.worlds} escenas World activas`);
-  m.transitions.push({ tag, key: `${d.interior}:${into ? 'in' : 'out'}`, ms: s.ms, maxDelta: s.maxDelta, maxAlpha: s.maxAlpha, fadeOutDone: s.fadeOutDone, fadeOutSamples: s.fadeOutSamples, maxTickGap: s.maxTickGap, lockedAtControl: s.lockedAtControl, children: b.children, chars: b.chars, crowd: b.crowd, scenes: b.scenes });
+  m.transitions.push({ tag, key: `${d.interior}:${into ? 'in' : 'out'}`, ms: s.ms, maxDelta: s.maxDelta, maxAlpha: s.maxAlpha, fadeOutDone: s.fadeOutDone, fadeOutSamples: s.fadeOutSamples, maxTickGap: s.maxTickGap, lockedAtControl: s.lockedAtControl, children: b.children, kinds: b.kinds, chars: b.chars, crowd: b.crowd, scenes: b.scenes });
   return b;
 }
 /** F5 real y Continuar en la portada; espera a tener el control. */
@@ -383,19 +537,21 @@ async function resume(h) {
   await closeTalk(h);
   await installSampler(h);
 }
+/** A12 (solo diagnóstico): hijos por tipo:textura que cambian entre el primer y el último cruce ({ clave: [antes, después] }). */
+const kindsDiff = (a = {}, b = {}) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => (a[k] ?? 0) !== (b[k] ?? 0)).map((k) => [k, [a[k] ?? 0, b[k] ?? 0]]));
 function doorSummary(m) {
   const ms = m.transitions.map((t) => t.ms).filter((x) => x !== null).sort((a, b) => a - b);
   const q = (p) => (ms.length ? Math.round(ms[Math.min(ms.length - 1, Math.ceil(p * ms.length) - 1)]) : null);
   const groups = {};
   for (const t of m.transitions) (groups[t.key] ??= []).push(t);
-  const stable = Object.fromEntries(Object.entries(groups).map(([k, g]) => [k, { hijos: [g[0].children, g.at(-1).children], npc: [g[0].chars, g.at(-1).chars], multitud: [g[0].crowd, g.at(-1).crowd], escenas: [g[0].scenes, g.at(-1).scenes] }]));
+  const stable = Object.fromEntries(Object.entries(groups).map(([k, g]) => [k, { hijos: [g[0].children, g.at(-1).children], npc: [g[0].chars, g.at(-1).chars], multitud: [g[0].crowd, g.at(-1).crowd], escenas: [g[0].scenes, g.at(-1).scenes], difTipos: kindsDiff(g[0].kinds, g.at(-1).kinds) }]));
   return { transiciones: m.transitions.length, fallos: m.failures.length, msControl: { p50: q(0.5), p95: q(0.95), max: ms.length ? Math.round(ms.at(-1)) : null }, frameDeltaMax: Math.round(Math.max(0, ...m.transitions.map((t) => t.maxDelta))), estabilidad: stable, interrupciones: m.interrupts, extras: m.extras, errores: m.failures };
 }
 /** Criterio de regresión fijado antes de medir (UXN-02.md): p95 ≤ 1000 ms, ninguna > 5000 ms, recursos finales = iniciales. */
 function doorVerdict(sum) {
   ok(sum.msControl.p95 !== null && sum.msControl.p95 <= 1000, `A13: p95 hasta el control ${sum.msControl.p95} ms > 1000 ms`);
   ok(sum.msControl.max <= 5000, `A13: una transición tarda ${sum.msControl.max} ms > 5000 ms`);
-  for (const [k, s] of Object.entries(sum.estabilidad)) for (const f of ['hijos', 'npc', 'escenas']) ok(s[f][0] === s[f][1], `A12 ${k}: ${f} ${s[f][0]} → ${s[f][1]} (multitud ${s.multitud.join(' → ')})`);
+  for (const [k, s] of Object.entries(sum.estabilidad)) for (const f of ['hijos', 'npc', 'escenas']) ok(s[f][0] === s[f][1], `A12 ${k}: ${f} ${s[f][0]} → ${s[f][1]} (multitud ${s.multitud.join(' → ')}; por tipo:textura ${JSON.stringify(s.difTipos)})`);
 }
 async function doorRun(h, ev, { cycles, mobile }) {
   const m = { transitions: [], failures: [], interrupts: 0, extras: {} };
@@ -466,7 +622,342 @@ async function doorRun(h, ev, { cycles, mobile }) {
 }
 
 // ------------------------------------------------------------------ escenarios
+// ------------------------------------------------------------------ CRIME-01: acercamiento automático a la víctima
+/**
+ * Fixture: un robo forzado a un NPC (API de desarrollo, con sus reglas de gente y zona) y el jugador a `gap` tiles de la
+ * víctima, en un tile que se anda, sin reiniciar la escena (setPosition). La víctima queda en window.__victim.
+ */
+async function robberyAt(h, gap) {
+  return h.waitFor(async (gap) => {
+    const W = lifesim.game.scene.getScene('World'), S = lifesim.services, P = W.streetSystem?.pickpocket;
+    if (!P) return null;
+    // Lo que dejó abierto el intento anterior («Ya no hay nada que hacer…») se cierra: fixture, no parte de la prueba.
+    while (S.dialogue.isOpen) S.dialogue.close();
+    if (S.menu.isOpen) S.menu.close();
+    const { isWalkable, getLocation } = await import('/src/systems/LocationSystem.ts');
+    const loc = getLocation(S.state.locationId);
+    const put = (tx, ty) => { W.player.setPosition(tx * 16 + 8, ty * 16 + 8); W.player.body.reset(W.player.x, W.player.y); };
+    let v = W.street.agents.find((a) => a.incident === 'victim');
+    if (!v) {
+      if (P.active) P.cancel();
+      // Hora punta otra vez (el reloj corre entre intentos y la calle se vacía) y lejos del grupo: que no sea al jugador.
+      if (S.state.hour !== 18) S.state.setClock(S.state.day, 18, 40);
+      put(10, 17);
+      P.resetCooldown();
+      lifesim.crime.forcePickpocket();
+      v = W.street.agents.find((a) => a.incident === 'victim');
+      if (!v) return null;
+    }
+    const vx = Math.round(v.x), vy = Math.round(v.y);
+    for (const [dx, dy] of [[gap, 0], [-gap, 0], [0, gap], [0, -gap]]) {
+      // Con sitio para alejarse: los dos tiles siguientes en la misma dirección también se andan.
+      const sx = Math.sign(dx), sy = Math.sign(dy);
+      if (![0, 1, 2].every((k) => isWalkable(loc, vx + dx + sx * k, vy + dy + sy * k))) continue;
+      put(vx + dx, vy + dy);
+      if (!W.street.witnessOffer({ tx: vx + dx, ty: vy + dy })) continue;
+      window.__victim = v;
+      return { victim: [vx, vy], player: [vx + dx, vy + dy] };
+    }
+    P.cancel();
+    return null;
+  }, `un robo a un NPC con el jugador a ${gap} tiles`, 90_000, gap);
+}
+/** Lo que se mira del acercamiento: su estado, la reputación del barrio, el jugador y su distancia a la víctima (tiles). */
+const witnessRead = (h) => h.page(() => {
+  const W = lifesim.game.scene.getScene('World'), S = lifesim.services, p = W.playerTile(), v = window.__victim;
+  const rep = S.state.reputation.vallesco;
+  const b = W.player.body;
+  return { ap: W.approachState, rep: rep?.value ?? 0, reasons: (rep?.reasons ?? []).map((r) => r.id).filter((id) => id.startsWith('witness')), x: W.player.x, y: W.player.y, dir: W.player.dir, speed: Math.hypot(b.velocity.x, b.velocity.y), anim: W.player.anims.currentAnim?.key ?? '', dist: v && W.street.agents.includes(v) ? Math.hypot(v.x - p.tx, v.y - p.ty) : null };
+});
+/** Cómo acabó el acercamiento; 'none' si no llegó a empezar en 2 s (contacto inmediato o robo ya caducado al elegir). */
+const approachEnd = async (h) => {
+  return h.waitFor((since) => {
+    const a = lifesim.game.scene.getScene('World').approachState;
+    if (!a.active && a.end) return a.end;
+    return !a.active && performance.now() - since > 2_000 ? 'none' : null;
+  }, 'el final del acercamiento', 12_000, await h.page(() => performance.now())).catch(async (e) => {
+    const why = await h.page(() => { const W = lifesim.game.scene.getScene('World'), S = lifesim.services; return { ap: W.approachState, dlg: S.dialogue.isOpen, lines: S.dialogue.lines, choices: S.dialogue.choices, menu: S.menu.isOpen, loc: S.state.locationId, pending: !!W.street?.pickpocket.decidedVictim('warn') }; });
+    throw new Error(`${e.message}: ${JSON.stringify(why)}`);
+  });
+};
+/** Fixture: olvida cómo acabó el anterior, para leer sólo el de este intento. */
+const approachReset = (h) => h.page(() => { lifesim.game.scene.getScene('World').approachEnded = null; return true; });
+/** Teclado: E, 1 y una tecla de dirección. Táctil: el botón de acción, tocar la opción y el joystick. */
+const witnessKeys = (h) => ({
+  open: () => h.press('E'), pick: () => h.press('1'), hold: (k, ms) => h.holdKeys([k], ms),
+  // La dirección ya pulsada al elegir «1»: el primer fotograma del acercamiento la ve (desde 3 tiles llega en < 1 s, más
+  // rápido que una tecla enviada después por CDP). Con el diálogo abierto la tecla no mueve a nadie.
+  pickHolding: async (k, ms) => { await worksKey(h, 'keyDown', k); await h.press('1'); await pause(ms); await worksKey(h, 'keyUp', k); },
+});
+async function witnessTouch(h) {
+  const g = await h.page(() => { const r = (s) => { const e = document.querySelector(s); if (!e?.offsetParent) return null; const q = e.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2, w: q.width }; }; return { stick: r('.touch__stick'), act: r('.touch__action') }; });
+  ok(g.stick && g.act, 'falta el joystick o el botón de acción táctil');
+  const V = { W: [0, -1], S: [0, 1], A: [-1, 0], D: [1, 0] };
+  return {
+    open: () => h.touchHold([g.act.x, g.act.y], [g.act.x, g.act.y], 180),
+    pick: async () => {
+      const at = await h.waitFor(() => { const li = [...document.querySelectorAll('.dialogue__choices li')].find((e) => /Avisar a la víctima/.test(e.textContent)); if (!li) return null; const q = li.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; }, 'la opción «Avisar a la víctima»', 3_000);
+      await h.touchHold(at, at, 120);
+    },
+    hold: (k, ms) => h.touchHold([g.stick.x, g.stick.y], [g.stick.x + V[k][0] * g.stick.w / 2, g.stick.y + V[k][1] * g.stick.w / 2], ms),
+  };
+}
+async function witnessApproach(h, ev, touch) {
+  await newGame(h);
+  await place(h, 'district', 10, 17, 'up', 18, 40);
+  await pause(3_000); // que se llene la calle a la hora punta
+  const drv = touch ? await witnessTouch(h) : witnessKeys(h);
+  const MENU = 'Avisar a la víctima|Llamar a la policía|No involucrarme';
+  // Un robo dura segundos: si se acaba entre colocar al jugador y la acción, la E va a otra cosa. Eso no es un fallo del
+  // acercamiento: se cierra lo que se abriera (fixture) y se intenta con otro robo; false.
+  const openAndWarn = async (cut) => {
+    await drv.open();
+    const menu = await h.waitFor((m) => lifesim.services.dialogue.choices.join('|') === m, 'el menú del robo con sus 3 opciones', 3_000, MENU).catch(() => false);
+    if (!menu) {
+      await h.page(() => { const S = lifesim.services; while (S.dialogue.isOpen) S.dialogue.close(); if (S.menu.isOpen) S.menu.close(); S.clock.setPaused(false); return lifesim.services.state.locationId; });
+      return false;
+    }
+    if (cut && drv.pickHolding) await drv.pickHolding(cut, 300);
+    else await drv.pick();
+    return true;
+  };
+  // 1 · Llega sola: sin teclas ni dedo, hasta ≤ 1,5 tiles; el aviso cuenta +2 una vez. Si la víctima se va antes, otro robo.
+  let done = false;
+  for (let t = 1; t <= 4 && !done; t++) {
+    const fx = await robberyAt(h, 3);
+    await approachReset(h);
+    const a = await witnessRead(h);
+    if (!(await openAndWarn())) {
+      ev.push(`llegar ${t}: el robo acabó antes de la acción; otro`);
+      continue;
+    }
+    const end = await approachEnd(h);
+    const b = await witnessRead(h);
+    ev.push(`llegar ${t}: víctima ${fx.victim} · jugador ${fx.player} → ${end}; recorre ${Math.hypot(b.x - a.x, b.y - a.y).toFixed(1)} px; queda a ${b.dist?.toFixed(2) ?? '—'} tiles; reputación ${a.rep} → ${b.rep}`);
+    if (end !== 'arrived') {
+      ok(end === 'gone' || end === 'timeout' || end === 'none', `acercamiento cortado sin causa: ${end}`);
+      ok(end === 'none' || b.rep === a.rep, 'reputación sin llegar a la víctima'); // 'none': contacto al elegir, cuenta sin acercamiento
+      continue;
+    }
+    ok(Math.hypot(b.x - a.x, b.y - a.y) > 8, 'dice que llegó sin moverse');
+    ok(b.dist === null || b.dist <= 1.5, `llegó lejos de la víctima (${b.dist} tiles)`);
+    ok(b.rep - a.rep === 2 && b.reasons.length === a.reasons.length + 1, `el aviso no cuenta +2 una vez (${a.rep} → ${b.rep})`);
+    await pause(1_500);
+    const c = await witnessRead(h);
+    ok(c.rep === b.rep && !c.ap.active, 'tras llegar, la reputación o el acercamiento siguen cambiando');
+    ok(Math.hypot(c.x - b.x, c.y - b.y) < 1, 'tras llegar, algo sigue empujando al jugador');
+    // Sin bloqueos: el control manual de siempre, justo después, alejándose de la víctima (hacia ella choca con su cuerpo).
+    // Hay farolas, bancos y gente alrededor: vale cualquier dirección libre; lo que no vale es que ninguna mueva.
+    const back = fx.player[0] > fx.victim[0] ? 'D' : fx.player[0] < fx.victim[0] ? 'A' : fx.player[1] > fx.victim[1] ? 'S' : 'W';
+    let d = c;
+    for (const k of [back, 'S', 'W', 'A', 'D']) {
+      const before = await witnessRead(h);
+      await drv.hold(k, 500);
+      d = await witnessRead(h);
+      ev.push(`después, ${k} 500 ms: (${before.x.toFixed(1)},${before.y.toFixed(1)}) → (${d.x.toFixed(1)},${d.y.toFixed(1)})`);
+      if (Math.hypot(d.x - before.x, d.y - before.y) > 6) break;
+    }
+    if (Math.hypot(d.x - c.x, d.y - c.y) <= 6) {
+      const why = await h.page(() => { const W = lifesim.game.scene.getScene('World'), S = lifesim.services; return { dlg: S.dialogue.isOpen, lines: S.dialogue.lines, menu: S.menu.isOpen, ap: W.approachState, seat: W.player.isSeating, ready: W.time.now - W.readyAt, paused: S.clock.paused, scene: lifesim.game.scene.getScenes(true).map((s) => s.scene.key) }; });
+      ok(false, `tras el acercamiento, el control manual no mueve al jugador: ${JSON.stringify(why)}`);
+    }
+    done = true;
+  }
+  ok(done, 'en 4 robos el acercamiento no llegó nunca a la víctima');
+  ev.push(`captura: ${await h.shot(touch ? 'witness-mobile' : 'witness')}`);
+  // 2 · Cortarlo a mano: una dirección (alejándose) lo termina en «manual», manda la del jugador y no vuelve a empujar.
+  done = false;
+  for (let t = 1; t <= 8 && !done; t++) {
+    await h.page(() => lifesim.game.scene.getScene('World').streetSystem.pickpocket.resetCooldown());
+    // Llegar desde 3 tiles cuesta menos de un segundo. Teclado: la dirección ya pulsada al elegir. Táctil: con el diálogo
+    // abierto el joystick no cuenta (MobileControls), así que el dedo va justo después, desde 4 tiles (el máximo).
+    const fx = await robberyAt(h, drv.pickHolding ? 3 : 4);
+    const away = fx.player[0] > fx.victim[0] ? 'D' : fx.player[0] < fx.victim[0] ? 'A' : fx.player[1] > fx.victim[1] ? 'S' : 'W';
+    await approachReset(h);
+    const a = await witnessRead(h);
+    // Teclado: la dirección ya pulsada al elegir. Táctil: el joystick justo después de tocar la opción.
+    if (!(await openAndWarn(drv.pickHolding ? away : undefined))) {
+      ev.push(`cortar ${t}: el robo acabó antes de la acción; otro`);
+      continue;
+    }
+    const pre = a;
+    if (!drv.pickHolding) await drv.hold(away, 300);
+    const end = await approachEnd(h);
+    await pause(300); // a 30 fps de swiftshader, el último fotograma con el dedo o la tecla
+    const b = await witnessRead(h);
+    await pause(600);
+    const c = await witnessRead(h);
+    ev.push(`cortar ${t}: ${away} 300 ms → ${end}; jugador mira ${b.dir}; (${pre.x.toFixed(1)},${pre.y.toFixed(1)}) → (${b.x.toFixed(1)},${b.y.toFixed(1)}); 600 ms después velocidad ${c.speed.toFixed(1)} px/s, ${c.anim}; reputación ${a.rep} → ${c.rep}`);
+    // Se fue la víctima, o llegó antes de que la dirección entrara (menos de un segundo desde 3 tiles): otro robo.
+    if (end === 'gone' || end === 'arrived' || end === 'none') continue;
+    ok(end === 'manual', `la dirección no lo corta: ${end}`);
+    ok(c.rep === a.rep, 'reputación con el acercamiento cortado sin llegar');
+    ok(!c.ap.active, 'tras cortarlo, el acercamiento vuelve a empezar');
+    // Manda la dirección del jugador: mira hacia donde pulsó (aunque la gente de la plaza le corte el paso, el cuerpo
+    // empuja hacia allí). Y al soltar, nada sigue empujando: parado y en reposo (un roce con la gente puede desplazarlo
+    // unos píxeles sin velocidad propia; eso no es el acercamiento).
+    ok(b.dir === { W: 'up', S: 'down', A: 'left', D: 'right' }[away], `tras cortarlo no manda la dirección del jugador (mira ${b.dir}, pulsó ${away})`);
+    ok(c.speed < 1 && c.anim.includes('idle'), `tras soltar, algo sigue empujando al jugador (${c.speed.toFixed(1)} px/s, ${c.anim})`);
+    done = true;
+  }
+  ok(done, 'en 8 robos no se pudo cortar el acercamiento con una dirección');
+}
+
+// ------------------------------------------------------------------ FIGHT-01: pelear en el patio
+/** Lo que se mira: inscripción, combate en curso (aguante, tiradas), energía, dinero, fase de la pelea NPC y diálogo. */
+const fightRead = (h) => h.page(() => {
+  const W = lifesim.game.scene.getScene('World'), S = lifesim.services, st = S.state, e = st.streetFight, v = W.streetEvents?.[0];
+  const b = W.fight?.bout;
+  return { entry: e ? { day: e.day, round: e.round, status: e.status, settled: e.settled } : null, fight: !!W.fight, ready: !!W.fight?.ready,
+    bout: b ? { p: b.p, o: b.o, t: Math.round(b.t), rolls: b.rolls, px: b.px, ox: b.ox } : null,
+    energy: st.energy, money: st.money, phase: v?.phaseNow ?? null, dlg: S.dialogue.isOpen, lines: S.dialogue.lines, choices: S.dialogue.choices, panel: S.fightPanel.isOpen, loc: st.locationId };
+});
+/**
+ * Fixture: la primera noche del calendario con pelea y sin aviso del vigía (la del juego, StreetEvent.night: sobrevive a F5,
+ * a diferencia de una forzada), con el corro ya formado (≈15 s antes del primer asalto); energía 90; jugador bajo la libreta.
+ */
+async function fightPlace(h) {
+  await place(h, 'district', 74, 2, 'up', 20, 0);
+  return h.page(async () => {
+    const W = lifesim.game.scene.getScene('World'), S = lifesim.services, st = S.state, ev = W.streetEvents[0].event;
+    let n = null;
+    for (let d = st.day; d < st.day + 90 && !n; d++) { const c = ev.night(d); if (c.happens && c.raidAt === null) n = c; }
+    if (!n) throw new Error('sin noche con pelea y sin aviso en 90 días');
+    // La libreta llega a su sitio en start + 8; el primer asalto, en start + 40.
+    const at = n.start + 10;
+    st.setClock(Math.floor(at / 1440), Math.floor((at % 1440) / 60), Math.floor(at % 60));
+    st.energy = 90;
+    for (let i = 0; i < 40 && !W.streetEvents[0].crowd.people.some((c) => c.visible && W.streetEvents[0].isBookmaker(c)); i++) await new Promise((r) => setTimeout(r, 100));
+    return { start: n.start, fightAt: n.fightAt, rounds: n.rounds.length, book: W.streetEvents[0].crowd.people.some((c) => c.visible && W.streetEvents[0].isBookmaker(c)) };
+  });
+}
+async function streetFight(h, ev, touch) {
+  await newGame(h);
+  const fx = await fightPlace(h);
+  ev.push(`fixture: noche del calendario start ${fx.start} · primer asalto ${fx.fightAt} · ${fx.rounds} asaltos · libreta ${fx.book}`);
+  const MENU = 'Ver la pelea|Apuntarme a la siguiente pelea|Preguntar por las reglas|Marcharme';
+  const tap = (p, ms = 150) => h.touchHold([p.x, p.y], [p.x, p.y], ms);
+  const rect = (sel) => h.page((s) => { const e = document.querySelector(s); if (!e?.offsetParent) return null; const q = e.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2, w: q.width }; }, sel);
+  // 1 · el organizador: E (o el botón de acción) y el menú exacto.
+  // Teclas mantenidas 400 ms: con SwiftShader (≈12 fps) una de 180 ms puede soltarse en el mismo fotograma en que se
+  // pulsa y Phaser la pierde (Key.onUp borra _justDown). Es tiempo de la prueba; las aserciones no cambian.
+  const key = (k) => h.holdKeys([k], 400);
+  const pickText = async (re) => {
+    const at = await h.waitFor((src) => { const li = [...document.querySelectorAll('.dialogue__choices li')].find((e) => new RegExp(src).test(e.textContent)); if (!li) return null; const q = li.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; }, `la opción ${re}`, 3_000, re);
+    await tap(at, 120);
+  };
+  if (touch) { const act = await rect('.touch__action'); ok(act, 'falta el botón de acción táctil'); await tap(act); } else await key('E');
+  // Según dónde quede el jugador, la E puede ofrecer el patio (Mirar | Hablar con alguien | Irse): como haría el
+  // jugador, «Hablar con alguien» con la persona de la libreta lleva al mismo menú.
+  if (await h.waitFor(() => lifesim.services.dialogue.choices.join('|') === 'Mirar|Hablar con alguien|Irse', 'el patio', 2_000).catch(() => false)) {
+    ev.push('E ofrece el patio: «Hablar con alguien»');
+    if (touch) await pickText('Hablar con alguien'); else await key('2');
+  }
+  const menu = await h.waitFor((m) => lifesim.services.dialogue.choices.join('|') === m, 'el menú del organizador', 4_000, MENU).catch(async () => JSON.stringify({ ...(await fightRead(h)), fps: await h.page(() => lifesim.game.loop.actualFps), why: await h.page(() => { const W = lifesim.game.scene.getScene('World'), t = W.nearestInteractable(); return { tile: W.playerTile(), facing: W.player.facing, target: t && (t.kind + ':' + (t.def?.name ?? t.view?.def?.name ?? '')), lock: W.readyAt - W.time.now, busy: W.player.isBusyTraining, approach: !!W.approach, story: W.storyQueue?.length }; }) }));
+  ok(menu === true, `sin el menú del organizador: ${menu}`);
+  ev.push(`menú: ${MENU}`);
+  if (touch) {
+    const at = await h.waitFor(() => { const li = [...document.querySelectorAll('.dialogue__choices li')].find((e) => /Apuntarme/.test(e.textContent)); if (!li) return null; const q = li.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; }, 'la opción Apuntarme', 3_000);
+    await tap(at, 120);
+  } else await key('2');
+  const signed = await h.waitFor(() => !!lifesim.services.state.streetFight, 'la inscripción', 8_000).catch(async () => JSON.stringify({ ...(await fightRead(h)), fps: await h.page(() => lifesim.game.loop.actualFps) }));
+  ok(signed === true, `sin inscripción tras elegir: ${signed}`);
+  const b = await fightRead(h);
+  ev.push(`inscripción: ${JSON.stringify(b.entry)} · fase ${b.phase} · «${b.lines.join(' ')}»`);
+  ok(b.entry.status === 'signed' && b.entry.round === 0 && !b.entry.settled, 'no queda apuntado al primer asalto');
+  await closeTalk(h);
+  // 2 · empieza su asalto: entra andando y se abre el panel.
+  await h.waitFor(() => lifesim.game.scene.getScene('World').fight?.ready, 'el combate del jugador', 40_000);
+  const c = await fightRead(h);
+  ev.push(`combate: aguante ${c.bout.p}/${c.bout.o} · distancia ${(c.bout.ox - c.bout.px).toFixed(2)} · panel ${c.panel} · estado ${c.entry.status}`);
+  ok(c.panel && c.entry.status === 'fighting' && c.bout.p === 100 && c.bout.o === 100, 'el combate no empieza bien');
+  const P = {};
+  if (touch) for (const k of ['fightHit', 'fightGuard', 'fightQuit', 'kickFore']) P[k] = await rect(`#fight-panel [data-key="${k}"]`);
+  const hit = () => (touch ? tap(P.fightHit) : key('F'));
+  // Lejos (2 tiles): golpear no hace daño.
+  await hit();
+  const far = await fightRead(h);
+  ok(far.bout.o === 100, `golpear lejos del rival hace daño (${far.bout.o})`);
+  // Acercarse (el rival también viene) y golpear, con la espera de 0,8 s entre golpes.
+  if (touch) await tap(P.kickFore, 400); else await h.holdKeys(['D'], 400);
+  for (let i = 0; i < 4; i++) { await hit(); await pause(900); }
+  const d = await fightRead(h);
+  ev.push(`tras 4 golpes: aguante ${d.bout.p}/${d.bout.o} · tiradas ${d.bout.rolls} · t ${d.bout.t} ms · distancia ${(d.bout.ox - d.bout.px).toFixed(2)}`);
+  ok(d.bout.o < 100 && (100 - d.bout.o) % 3 === 0 && d.bout.rolls >= 1, `los golpes no quitan aguante en 12 o 3 (${d.bout.o})`);
+  ok(d.bout.p < 100 && (100 - d.bout.p) % 3 === 0, `el rival no golpea en 12 o 3 (${d.bout.p})`);
+  ev.push(`captura combate: ${await h.shot(touch ? 'fight-mobile-combate' : 'fight-combate')}`);
+  // Defensa mantenida: lo que llega quita 3 por golpe (en 1,5 s, uno o dos golpes del rival).
+  const g0 = await fightRead(h);
+  // El combate corre en tiempo activo (pasos de 50 ms como mucho, como el de academia): con SwiftShader va más lento que
+  // el reloj real. Se mira el tiempo del propio combate: con ≥ 1,25 s de guardia llega al menos un golpe, y cada uno quita 3.
+  // Se mide entre que el juego ve la guardia arriba y antes de soltarla: lo que llega en el fotograma de entrada no cuenta.
+  const holding = touch ? h.touchHold([P.fightGuard.x, P.fightGuard.y], [P.fightGuard.x, P.fightGuard.y], 3500) : h.holdKeys(['Space'], 3500);
+  await h.waitFor(() => lifesim.game.scene.getScene('World').fight?.bout.guard, 'la guardia arriba', 2_000);
+  Object.assign(g0, await fightRead(h));
+  await pause(2500);
+  const g1 = await fightRead(h);
+  await holding;
+  const guardMs = g1.bout.t - g0.bout.t, taken = g0.bout.p - g1.bout.p;
+  ev.push(`guardia 3 s reales (${guardMs} ms de combate): aguante ${g0.bout.p} → ${g1.bout.p}`);
+  ok(taken % 3 === 0 && taken <= 3 * Math.ceil(guardMs / 1200), `con guardia encaja más de 3 por golpe (${g0.bout.p} → ${g1.bout.p} en ${guardMs} ms)`);
+  ok(guardMs < 1250 || taken >= 3, `con ${guardMs} ms de guardia no llega ningún golpe`);
+  if (!touch) {
+    // 3 · F5 a mitad: el mismo combate, con sus tiradas.
+    await h.page(() => { lifesim.game.scene.getScene('World').persist(); return true; });
+    const saved = await fightRead(h);
+    await resume(h);
+    await h.waitFor(() => lifesim.game.scene.getScene('World').fight?.ready, 'el combate tras recargar', 20_000);
+    const r = await fightRead(h);
+    ev.push(`F5: ${saved.bout.p}/${saved.bout.o} tiradas ${saved.bout.rolls} → ${r.bout.p}/${r.bout.o} tiradas ${r.bout.rolls} · estado ${r.entry.status}`);
+    // Tras Continuar, el combate sigue en cuanto el jugador vuelve al corro; mientras el arnés devuelve el control
+    // (closeTalk, ~2 s) el rival puede golpear (12 cada uno, sin guardia). Lo que no puede: otra tirada, otro aguante del
+    // rival o un combate que empieza de cero.
+    const lost = saved.bout.p - r.bout.p;
+    ok(r.entry.status === 'fighting' && r.bout.o === saved.bout.o && r.bout.rolls === saved.bout.rolls && lost >= 0 && lost % 12 === 0 && r.bout.t >= saved.bout.t, `tras recargar no sigue el mismo combate (${JSON.stringify({ saved: saved.bout, r: r.bout })})`);
+    await hit();
+  }
+  // 4 · retirada: −10 una vez, sin premio, y el jugador libre.
+  const e0 = await fightRead(h);
+  if (touch) await tap(P.fightQuit); else await key('Escape');
+  await h.waitFor(() => !lifesim.game.scene.getScene('World').fight, 'el fin del combate', 10_000);
+  const e1 = await fightRead(h);
+  ev.push(`retirada: energía ${e0.energy} → ${e1.energy} · dinero ${e0.money} → ${e1.money} · ${JSON.stringify(e1.entry)} · «${e1.lines.join(' ')}» · fase NPC ${e1.phase}`);
+  ok(e1.entry.status === 'retired' && e1.entry.settled && e0.energy - e1.energy === 10 && e1.money === e0.money, 'la retirada no liquida −10 sin premio');
+  ev.push(`captura: ${await h.shot(touch ? 'fight-mobile' : 'fight')}`);
+  await closeTalk(h);
+  if (!touch) {
+    // 5 · F5 después: nada se repite; y no se vuelve a apuntar esa noche.
+    await h.page(() => { lifesim.game.scene.getScene('World').persist(); return true; });
+    await resume(h);
+    await pause(800);
+    const f = await fightRead(h);
+    ok(f.entry.status === 'retired' && f.energy === e1.energy && f.money === e1.money && !f.fight, `tras F5 cambia la liquidación (${JSON.stringify(f)})`);
+    const again = await h.page(async () => { const { signUp } = await import('/src/systems/StreetFight.ts'); const W = lifesim.game.scene.getScene('World'), S = lifesim.services, t = S.state.day * 1440 + S.clock.minuteOfDay; return signUp({ night: W.streetEvents[0].event.nightAt(t), t, energy: 90, busy: null, entry: S.state.streetFight }); });
+    ev.push(`otra inscripción esa noche: ${JSON.stringify(again)}`);
+    ok(!again.ok, 'deja apuntarse dos veces la misma noche');
+  }
+  // 6 · el jugador se mueve con normalidad.
+  const pos = () => h.page(() => { const p = lifesim.game.scene.getScene('World').player; return [p.x, p.y]; });
+  const p0 = await pos();
+  if (touch) { const st = await rect('.touch__stick'); ok(st, 'sin joystick'); await h.touchHold([st.x, st.y], [st.x, st.y + st.w / 2], 500); } else await h.holdKeys(['S'], 500);
+  const p1 = await pos();
+  ev.push(`después: ${p0.map(Math.round)} → ${p1.map(Math.round)}`);
+  ok(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 4, 'tras el combate el jugador no se mueve');
+}
+
 const RUN = {
+  async 'street-fight'(h, ev) {
+    await streetFight(h, ev, false);
+  },
+  async 'street-fight-mobile'(h, ev) {
+    await streetFight(h, ev, true);
+  },
+  async 'witness-approach'(h, ev) {
+    await witnessApproach(h, ev, false);
+  },
+  async 'witness-approach-mobile'(h, ev) {
+    await witnessApproach(h, ev, true);
+  },
   async 'boot-move'(h, ev) {
     await newGame(h);
     const a = await read(h); await pause(700); const b = await read(h);
@@ -516,6 +1007,121 @@ const RUN = {
     ok(b.money === a.money, `dinero distinto: ${a.money} → ${b.money}`);
     ok(Math.abs(mins(b) - mins(a)) <= 1, `hora distinta: ${mins(a)} → ${mins(b)}`);
     ok(Math.hypot(b.x - a.x, b.y - a.y) <= 16, 'posición a más de 1 tile');
+  },
+  async 'works-detour'(h, ev) {
+    await newGame(h);
+    const at = await worksPlace(h, 22, 22, 'down');
+    const s0 = await worksClosed(h, at.n);
+    const tiles = s0.works[0].tiles;
+    ev.push(`día ${at.day}: ${s0.works[0].phase}, tiles ${tiles.join(' ')}, cuerpos ${s0.view.bodies}, rutas rehechas ${s0.reroutes}`);
+    const samples = [];
+    // Recorrido 1, norte → sur. Baja por x22 hasta tener el cuerpo entero en la fila 27 (y de 432 a 447): ni toca la
+    // valla de la 26 ni el bolardo de (22,28) (Dressing alleyMouths). Pasa a x23 (centro del hueco entre bolardos,
+    // x ≥ 23,5 tiles) y sólo entonces baja hasta tener el cuerpo en la fila 29.
+    const row27 = (b) => b.y >= 27 * 16 && b.y + b.h <= 28 * 16;
+    let t = await worksLeg(h, 'S', (b) => b.y >= 27 * 16 + 1, tiles, 12_000, samples);
+    ev.push(`norte→sur 1 (S por x22): ${legText(t)}`);
+    ok(row27(t.body), `norte→sur: el cuerpo no queda en la fila 27 (${legText(t)})`);
+    t = await worksLeg(h, 'D', (b) => b.x + b.w / 2 >= 23.5 * 16, tiles, 6_000, samples);
+    ev.push(`norte→sur 2 (D a x23): ${legText(t)}`);
+    ok(t.done, `norte→sur: no llega al centro de x23 (${legText(t)})`);
+    t = await worksLeg(h, 'S', (b) => b.y >= 29 * 16, tiles, 6_000, samples);
+    ev.push(`norte→sur 3 (S a la fila 29): ${legText(t)}; ${samples.length} muestras sin pisar la huella`);
+    ok(t.ty >= 29, `norte→sur: no llega al sur (${legText(t)})`);
+    const s1 = await worksRead(h);
+    // Recorrido 2, sur → norte, desde donde quedó: sube por x23 hasta tener el cuerpo en la fila 27, pasa a x22
+    // (cuerpo entero en x22: derecha ≤ 368 px, y si se pasa a la columna 21, pulsos cortos de D hasta x ≥ 352; si no, la
+    // esquina de la Frutería, x17–21 y19–24, lo frena en y=400) y sube hasta la fila 24.
+    t = await worksLeg(h, 'W', (b) => b.y + b.h <= 28 * 16 - 1, tiles, 6_000, samples);
+    ev.push(`sur→norte 1 (W por x23): ${legText(t)}`);
+    ok(row27(t.body), `sur→norte: el cuerpo no queda en la fila 27 (${legText(t)})`);
+    t = await worksLeg(h, 'A', (b) => b.x + b.w <= 23 * 16, tiles, 6_000, samples);
+    ev.push(`sur→norte 2 (A a x22): ${legText(t)}`);
+    ok(t.done, `sur→norte: el cuerpo no entra entero en x22 por la derecha (${legText(t)})`);
+    if (t.body.x < 352) {
+      t = await worksLeg(h, 'D', (b) => b.x >= 352, tiles, 3_000, samples, 20);
+      ev.push(`sur→norte 2b (D a pulsos de 20 ms, fuera de x21): ${legText(t)}`);
+    }
+    ok(t.body.x >= 352 && t.body.x + t.body.w <= 368, `sur→norte: cuerpo alineado en el carril x22 (${t.body.x.toFixed(1)}–${(t.body.x + t.body.w).toFixed(1)} px)`);
+    t = await worksLeg(h, 'W', (b) => b.y + b.h <= 25 * 16, tiles, 12_000, samples);
+    ev.push(`sur→norte 3 (W a la fila 24): ${legText(t)}; ${samples.length} muestras en total`);
+    ok(t.ty <= 24, `sur→norte: no llega al norte (${legText(t)})`);
+    // Negativo lateral: desde (22,26), junto a la valla de la fila 26, D hacia x23 no la atraviesa.
+    await worksPlace(h, 22, 26, 'right', 10);
+    await worksClosed(h, at.n);
+    await h.holdKeys(['D'], 1000);
+    const l0 = await worksRead(h);
+    await h.holdKeys(['D'], 800);
+    const l1 = await worksRead(h);
+    ev.push(`contra la valla por el lado (22,26): x ${l0.x.toFixed(1)} → ${l1.x.toFixed(1)} en 800 ms`);
+    ok(Math.abs(l1.x - l0.x) < 1, `atraviesa la valla por el lado o sigue moviéndose (Δx=${(l1.x - l0.x).toFixed(2)})`);
+    ok(!bodyInTiles(l1.body, tiles), 'el cuerpo acaba dentro de la huella (lado)');
+    // Negativo: contra la valla desde (23,24) no se avanza.
+    await worksPlace(h, 23, 24, 'down');
+    await worksClosed(h, at.n);
+    await h.holdKeys(['S'], 1500);
+    const a = await worksRead(h);
+    await h.holdKeys(['S'], 800);
+    const b = await worksRead(h);
+    ev.push(`contra la valla: y ${a.y.toFixed(1)} → ${b.y.toFixed(1)} en 800 ms`);
+    ok(Math.abs(b.y - a.y) < 1, `atraviesa la valla o sigue moviéndose (Δy=${(b.y - a.y).toFixed(2)})`);
+    ok(!bodyInTiles(b.body, tiles), 'el cuerpo acaba dentro de la huella');
+    // A15: cuerpos estables y rutas rehechas que no crecen por frame (dos ventanas de 2 s con la huella quieta).
+    const c0 = await worksRead(h); await sleep(2000); const c1 = await worksRead(h); await sleep(2000); const c2 = await worksRead(h);
+    const d1 = c1.status.reroutes - c0.status.reroutes, d2 = c2.status.reroutes - c1.status.reroutes;
+    ev.push(`cuerpos ${s1.status.view.bodies}/${c0.status.view.bodies}/${c2.status.view.bodies}; rutas rehechas +${d1}, +${d2} con ${c2.people} peatones`);
+    for (const c of [s1, c0, c1, c2]) ok(c.status.view.bodies === at.n && JSON.stringify(c.status.view.tiles) === JSON.stringify(tiles), `cuerpos o tiles cambian: ${JSON.stringify(c.status.view)}`);
+    ok(d1 <= Math.max(1, c1.people) && d2 <= Math.max(1, c2.people), `las rutas rehechas crecen por frame (+${d1}, +${d2})`);
+  },
+  async 'works-save-load'(h, ev) {
+    await newGame(h);
+    const at = await worksPlace(h, 22, 22, 'down');
+    const s0 = await worksClosed(h, at.n);
+    // El autoguardado del juego (como en `save`): se espera a que la ranura del perfil temporal lleve el día del fixture.
+    // Ranura con { version, savedAt, state } (SaveSystem): vale la que guarda la hora ya dentro de la obra.
+    await h.waitFor((d, from) => Object.keys(localStorage).filter((k) => k.startsWith('lifesim')).some((k) => { try { const s = JSON.parse(localStorage.getItem(k) ?? '')?.state; return s?.day === d && s.locationId === 'district' && s.day * 1440 + s.hour * 60 + s.minute >= from; } catch { return false; } }), 'el autoguardado con la obra activa', 30_000, at.day, at.activeAt);
+    const a = await worksRead(h);
+    await h.reload();
+    await h.waitFor(() => document.readyState === 'complete' && [...document.querySelectorAll('button')].some((b) => b.offsetParent && /Continuar/.test(b.textContent)), 'Continuar en la portada', 60_000);
+    await h.clickText('Continuar');
+    await h.waitFor(() => !!window.lifesim?.game?.scene?.getScene('World')?.player, 'el jugador tras recargar', 60_000);
+    await closeTalk(h);
+    const s1 = await worksClosed(h, at.n);
+    const b = await worksRead(h);
+    ev.push(`antes: d${a.day} ${s0.works[0].phase} ${s0.works[0].tiles.join(' ')} cuerpos ${s0.view.bodies} · tras F5: d${b.day} ${s1.works[0].phase} ${s1.works[0].tiles.join(' ')} cuerpos ${s1.view.bodies}`);
+    ok(b.loc === a.loc && b.day === a.day, `otro sitio o día tras recargar: ${a.loc} d${a.day} → ${b.loc} d${b.day}`);
+    ok(s1.works[0].phase === s0.works[0].phase, `otra fase tras recargar: ${s0.works[0].phase} → ${s1.works[0].phase}`);
+    ok(JSON.stringify(s1.works[0].tiles) === JSON.stringify(s0.works[0].tiles), 'otros tiles tras recargar');
+    ok(s1.view.bodies === at.n, `cuerpos tras recargar: ${s1.view.bodies} (vallas ${at.n})`);
+    // Salir y volver a entrar al barrio por la puerta real de Casa Tomás (el local con interior junto a Tintoreros): E
+    // real dentro y fuera, con la misma comprobación de cruce que `doors`. Casa Tomás abre a las 12:00 (data/places.ts):
+    // el fixture busca un día con la obra aún activa a esa hora. Sin respaldo: si la puerta falla, el caso falla.
+    const d = await doorData(h, 'restaurant');
+    ok(!d.error, d.error);
+    const m = { transitions: [], failures: [], interrupts: 0, extras: {} };
+    const at2 = await worksPlace(h, d.outside.tx, d.outside.ty, d.outside.facing, 15, 12);
+    // Fase según el mismo plan del juego (dentro del local worksStatus() es null).
+    const phaseNow = () => h.page(async () => {
+      const { WORKS } = await import('/src/data/works.ts');
+      const { planDay, phaseAt } = await import('/src/systems/Works.ts');
+      const st = lifesim.services.state;
+      return phaseAt(planDay(WORKS[0], st.day), st.day * 1440 + st.hour * 60 + st.minute);
+    });
+    const pre = await worksRead(h);
+    ok(pre.status?.works?.[0]?.phase === 'active', `antes de entrar, la obra no está activa: ${pre.status?.works?.[0]?.phase}`);
+    await installSampler(h);
+    const drv = keyboardDriver(h);
+    await cross(h, m, d, true, drv);
+    const inside = await worksRead(h);
+    ok(inside.status === null, `dentro de ${d.interior} hay obras: ${JSON.stringify(inside.status)}`);
+    const phIn = await phaseNow();
+    ok(phIn === 'active', `antes de salir, la obra no está activa: ${phIn}`);
+    await cross(h, m, d, false, drv);
+    const s2 = await worksClosed(h, at.n);
+    ev.push(`puerta de ${d.interior}: día ${at2.day} a las ${Math.floor((at2.t % 1440) / 60)}:${String(at2.t % 60).padStart(2, '0')}, entra (${d.inP.tx},${d.inP.ty}) y sale con E real; ${m.transitions.length} cruces, interrupciones ${m.interrupts}`);
+    ev.push(`tras volver por la puerta: ${s2.works[0].phase} ${s2.works[0].tiles.join(' ')} cuerpos ${s2.view.bodies}`);
+    ok(s2.works[0].phase === s0.works[0].phase, `al volver, otra fase: ${s0.works[0].phase} → ${s2.works[0].phase}`);
+    ok(s2.view.bodies === at.n && JSON.stringify(s2.works[0].tiles) === JSON.stringify(s0.works[0].tiles), 'al volver al barrio, cuerpos o tiles distintos');
   },
   async mobile(h, ev) {
     await newGame(h);
@@ -679,7 +1285,7 @@ async function main() {
       const t0 = Date.now(), ev = [];
       let h, status = 'PASS', error = null;
       try {
-        h = await harness(dir, c.id === 'mobile' || c.id === 'doors-mobile');
+        h = await harness(dir, c.id === 'mobile' || c.id === 'doors-mobile' || c.id === 'witness-approach-mobile' || c.id === 'street-fight-mobile');
         if (probe) { await newGame(h); console.log(JSON.stringify(await h.evaluate(`(${readFileSync(resolve(probe), 'utf8')})()`, 600_000), null, 2)); }
         else await RUN[c.id](h, ev);
       } catch (e) {

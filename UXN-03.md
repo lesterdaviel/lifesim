@@ -1,6 +1,7 @@
 # UXN-03 · Bloqueo antidoble toque contado desde el primer fotograma
 
-Estado: **abierto, sin implementar.** Nace de UXN-02b (hallazgo H-5 de `UXN-02.md`), por decisión del usuario:
+Estado: **implementado en parte (URB-01b-2, sin commit): re-armado en el primer update() y aserción en
+check-cross-system; doors/doors-mobile --gpu siguen fallando (1/81 y cruce #22); continúa en URB-01c.** Nace de UXN-02b (hallazgo H-5 de `UXN-02.md`), por decisión del usuario:
 revisarlo en un ticket independiente.
 
 ## Problema
@@ -35,3 +36,26 @@ libre. Es justo el doble toque que el bloqueo debe impedir.
 
 El coste del `create()` de `district` (ticket de rendimiento aparte), `ARRIVAL_LOCK_MS`, `TRANSITION_MS`, la
 cámara y el HUD.
+
+## Evidencia URB-01b-2
+
+Ejecución URB-01b-2-v208 (configuración V2-08): 21,0 min, 0 intervenciones. Resultado **FAIL**, correcciones 2/2,
+gate FAIL.
+
+- Producto: `WorldScene` re-arma el bloqueo de llegada en el primer `update()` (`arrivalPending`/`arrivedAt`).
+  `scripts/check-cross-system.ts` lleva una aserción nueva y da exit 0; `npm run build` da exit 0.
+- Prueba (`scripts/qa/e2e.mjs`), sin aserciones relajadas:
+  - `lockedAtControl` se mide con el reloj del juego y `tReady` exige `arrivedAt`.
+  - Hay reintento de la etiqueta A1 y de `waitArrive` si hay un diálogo abierto.
+  - `dismissGuide` elige la opción 2 de la guía «Tus primeros días» con tecla real.
+  - El diagnóstico de A12 desglosa los hijos por tipo.
+- `npm run test:e2e -- --only=doors --gpu`: exit 1. 1 de 81 transiciones recruza cafe→district→cafe (hops 2, sin
+  diálogo, maxTickGap 730 ms, p95 930 ms).
+- `npm run test:e2e -- --only=doors-mobile --gpu`: exit 1, con la misma firma en el cruce #22 (tReady 71665 > readyAt
+  71360). La segunda acción se procesa cuando el bloqueo de 450 ms ya ha vencido. No se sabe si el fallo es del juego
+  o de la latencia CDP del arnés.
+- A12: los hijos que cambian son tráfico, peatones, terraza, bocadillos, ramas al viento y semáforos, en ambos
+  sentidos. Es contenido dinámico, no una fuga. Con igualdad estricta, la aserción será intermitente; cambiarla exige
+  revisión independiente.
+- Siguiente (URB-01c): medir el instante de la segunda pulsación frente a `readyAt` y perfilar el `create()` de
+  `district` con y sin obra.

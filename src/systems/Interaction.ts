@@ -31,7 +31,7 @@ export const INTERACTION = {
   tie: 1.5,
 } as const;
 
-export type InteractKind = 'portal' | 'npc' | 'terminal' | 'rack' | 'spot' | 'station' | 'court' | 'pitch' | 'seat' | 'dock' | 'bike' | 'inspect' | 'event' | 'emergency';
+export type InteractKind = 'portal' | 'npc' | 'terminal' | 'rack' | 'spot' | 'station' | 'court' | 'pitch' | 'seat' | 'dock' | 'bike' | 'inspect' | 'event' | 'emergency' | 'witness';
 
 /** Quién gana en un empate: salir y entrar primero, luego personas, luego lo que se usa, luego sentarse, y lo que sólo se mira, lo último. */
 export const PRIORITY: Readonly<Record<InteractKind, number>> = {
@@ -53,6 +53,9 @@ export const PRIORITY: Readonly<Record<InteractKind, number>> = {
   event: 9,
   // Una emergencia (systems/Emergencies): como un evento de calle, lo último; sólo se ofrece mirando hacia ella.
   emergency: 10,
+  // CRIME-01 · un robo que tienes delante (StreetLife.witnessOffer, ≤ 4 tiles): delante del jugador, como la emergencia.
+  // Gana a todo en un empate (también a una puerta al lado): sólo dura los segundos del robo y, si no, no se podría atender.
+  witness: -1,
 };
 
 export interface Candidate {

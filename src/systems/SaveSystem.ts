@@ -12,6 +12,7 @@ import { LOCATIONS, START_LOCATION, START_SPAWN } from '../data/locations.ts';
 import { getLocation, hasLocation, isWalkable, safePosition } from './LocationSystem.ts';
 import { mayStay, parseTickets, venueOf } from './Tickets.ts';
 import { parsePolice } from './Police.ts';
+import { parseFightEntry } from './StreetFight.ts';
 import { parseSocialState } from './Social.ts';
 import { parseStories } from './Story.ts';
 import { createPhone, parsePhone } from './Phone.ts';
@@ -246,6 +247,17 @@ function isNumber(
   );
 }
 
+/** URB-01 · `{ id: { day, cancelled: true } }`; cualquier otra cosa no cuenta. Vacío o dañado: undefined (sin clave). */
+export function parseWorks(v: unknown): Record<string, { day: number; cancelled: true }> | undefined {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return undefined;
+  const out: Record<string, { day: number; cancelled: true }> = {};
+  for (const [id, e] of Object.entries(v)) {
+    const day = (e as { day?: unknown } | null)?.day;
+    if ((e as { cancelled?: unknown } | null)?.cancelled === true && Number.isInteger(day) && (day as number) >= 0) out[id] = { day: day as number, cancelled: true };
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 const isRecord = (
   value: unknown,
 ): value is Record<
@@ -428,6 +440,10 @@ function parseState(value: unknown): GameStateData | null {
     ...(s.wellbeing === undefined ? {} : { wellbeing: parseWellbeing(s.wellbeing, total) }),
     // VID-10 · sin reparto guardado carga sin la clave (SAVE_VERSION sigue en 12: campo opcional, sin migración).
     ...(s.delivery === undefined ? {} : { delivery: parseDelivery(s.delivery) }),
+    // URB-01 · sin obras canceladas guardadas carga sin la clave (sin migración); lo mal formado se descarta.
+    ...((works) => (works ? { works } : {}))(parseWorks(s.works)),
+    // FIGHT-01 · sin inscripción guardada carga sin la clave; una dañada se descarta.
+    ...((streetFight) => (streetFight ? { streetFight } : {}))(parseFightEntry(s.streetFight)),
     // BIKE-01 · sin bicis guardadas carga sin la clave; una montada vuelve aparcada (se carga a pie).
     ...(s.bikes === undefined ? {} : { bikes: parseBikes(s.bikes) }),
     // VID-11 · sin diario guardado carga sin la clave; uno dañado se lee vacío (systems/Diary.parseDiary).

@@ -877,6 +877,10 @@ export interface GameStateData {
   wellbeing?: import('../systems/Wellbeing.ts').WellbeingState;
   /** VID-10 · reparto urbano: el encargo vivo y el último resultado (systems/Delivery). Opcional, sin migración: sin la clave, vacío. */
   delivery?: import('../systems/Delivery.ts').DeliveryState;
+  /** URB-01 · obras canceladas hoy, por id de data/works.ts (systems/Works). Opcional, sin migración: sin la clave, ninguna. */
+  works?: Record<string, { day: number; cancelled: true }>;
+  /** FIGHT-01 · la inscripción de la noche en la pelea clandestina y, peleando, el combate (systems/StreetFight). Opcional, sin migración. */
+  streetFight?: import('../systems/StreetFight.ts').FightEntry;
   /** BIKE-01 · bicis del mundo (systems/Cycling). Opcional, sin migración: sin la clave, ninguna. Se carga siempre a pie. */
   bikes?: import('../systems/Cycling.ts').BikesState;
   /** VID-11 · diario de vida (systems/Diary). Opcional, sin migración: sin la clave, vacío. */

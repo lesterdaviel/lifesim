@@ -25,7 +25,10 @@ export const POLICE = {
   restMs: 15_000,
   /** Ms reales que el agente se queda con la víctima. */
   attendMs: 6_000,
-  /** Si en este tiempo (ms reales) no ha llegado, lo deja y vuelve: nadie se queda enganchado a un aviso. */
+  /**
+   * Si en este tiempo (ms reales) no ha llegado, lo deja y vuelve: nadie se queda enganchado a un aviso. Es el mínimo:
+   * en una calle grande (Vallesco, desde la comisaría) se le da lo que tarda en su camino con holgura (reachLimit).
+   */
   reachMs: 40_000,
   /** Persecución: tiles como mucho entre el agente que acude y el ladrón cuando echa a correr; más lejos, va con la víctima. */
   chaseRange: 10,
@@ -44,6 +47,12 @@ export const POLICE = {
 /** Rol de policía (patrulla o puesto del día de partido, data/streets.ts). */
 export const isPolice = (role: string | undefined): boolean => !!role && role.startsWith('police');
 
+/**
+ * CRIME-01 · Cuánto se le da a un agente para llegar a un aviso: su camino (`tiles`) a su paso (`speed`, tiles/s), ×1,5
+ * de holgura (gente, esquinas, semáforos) más 5 s; nunca menos que reachMs. Sigue habiendo un final: no espera para siempre.
+ */
+export const reachLimit = (tiles: number, speed: number): number => Math.max(POLICE.reachMs, Math.ceil((tiles / Math.max(0.5, speed)) * 1_500) + 5_000);
+
 export interface IncidentRecord {
   id: number;
   kind: 'pickpocket';
@@ -61,7 +70,11 @@ export interface IncidentRecord {
   caught?: boolean;
   /** El jugador lo denunció en la comisaría. */
   reported: boolean;
+  /** CRIME-01: lo vio el jugador y decidió (avisar a la víctima, llamar a la policía o no meterse). Una vez por robo. */
+  witness?: WitnessChoice;
 }
+
+export type WitnessChoice = 'warn' | 'police' | 'ignore';
 
 /** Lo que recuerda la comisaría, tal como se guarda con la partida (GameState.snapshot → SaveSystem). */
 export interface PoliceMemory {
@@ -102,13 +115,14 @@ export function parsePolice(v: unknown): PoliceMemory | undefined {
       id: Math.floor(r.id), kind: 'pickpocket', location: r.location, zone: r.zone, at: Math.floor(r.at), victim: r.victim,
       amount: Math.round(r.amount * 100) / 100, attended: r.attended === true, reported: r.reported === true,
       ...(r.caught === true ? { caught: true } : {}),
+      ...(r.witness === 'warn' || r.witness === 'police' || r.witness === 'ignore' ? { witness: r.witness } : {}),
     });
   }
   return { incidents: incidents.slice(-LOG_SIZE), nextId: num(o.nextId) && o.nextId >= 1 ? Math.floor(o.nextId) : 1 };
 }
 
 /** Un robo visto (por la víctima o por quien grita): lo apunta y devuelve su registro. */
-export function recordIncident(r: Pick<IncidentRecord, 'location' | 'zone' | 'at' | 'victim' | 'amount'>): IncidentRecord {
+export function recordIncident(r: Pick<IncidentRecord, 'location' | 'zone' | 'at' | 'victim' | 'amount'> & { witness?: WitnessChoice }): IncidentRecord {
   const rec: IncidentRecord = { ...r, id: nextId++, kind: 'pickpocket', attended: false, reported: false };
   LOG.push(rec);
   if (LOG.length > LOG_SIZE) LOG.shift();

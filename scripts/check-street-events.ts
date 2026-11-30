@@ -109,6 +109,24 @@ for (const def of STREET_EVENTS) {
   }
   assert.ok(hits > 0, `${def.id}: nadie da un golpe`);
 
+  // CITY-02: el rumor de las 20:00, sólo las noches con pelea del calendario, una vez al día y sólo en su media hora.
+  if (def.rumor) {
+    let rumored = 0;
+    for (let day = 1; day <= DAYS; day++) {
+      const at = day * 1440 + def.rumor.hour * 60;
+      const has = ev.night(day).happens;
+      assert.equal(ev.rumorDue(at - 1), null, `${def.id}: rumor antes de hora (día ${day})`);
+      assert.equal(ev.rumorDue(at + 30), null, `${def.id}: rumor pasada su media hora (día ${day})`);
+      assert.equal(ev.rumorDue(at + 5), has ? def.rumor.line : null, `${def.id}: rumor ${has ? 'que falta' : 'sin pelea'} (día ${day})`);
+      if (!has) continue;
+      ev.rumorSaid(at + 5);
+      assert.equal(ev.rumorDue(at + 20), null, `${def.id}: el rumor se repite el día ${day}`);
+      rumored++;
+    }
+    assert.equal(rumored, happened.length, `${def.id}: ${rumored} rumores para ${happened.length} peleas`);
+    console.log(`  rumor: ${rumored} noches con «${def.rumor.line}» a las ${def.rumor.hour}:00, ninguna sin pelea`);
+  }
+
   console.log(`check-street-events: ${def.id} · pelea ${Math.round(share * 100)} % de ${DAYS} noches, ${happened.filter((n) => n.raidAt !== null).length} con aviso del vigía, ${nights.filter((n) => n.why === 'rain').length} suspendidas por lluvia; corro medio ${avg(mild).toFixed(1)} templado / ${avg(wetOrCold).toFixed(1)} lluvia o frío / ${avg(warm).toFixed(1)} calor; hasta ${maxPeople} personas`);
 }
 

@@ -9,6 +9,7 @@ import { createStory, type NamedStory, type StoryState } from '../systems/Story'
 import { activePlan, createPhone, postMessage, saveNote, statusOf, type PhoneNews, type PhoneState } from '../systems/Phone';
 import type { Ticket } from '../systems/Tickets';
 import { policeMemory, restoreIncidents } from '../systems/Police';
+import { fightMemory, type FightEntry } from '../systems/StreetFight';
 import type { JobProgress } from '../systems/Jobs';
 import { owed, recordMovement, type HouseholdState, type Movement, type MovementType } from '../systems/Household';
 import { emptyCredit, pendingEntry, type CreditResult, type CreditState } from '../systems/Credit';
@@ -180,6 +181,10 @@ export class GameState extends Phaser.Events.EventEmitter {
   private _wellbeing: WellbeingState | undefined;
   /** VID-10 · reparto urbano (systems/Delivery). Sin encargo ni resultado, undefined: el snapshot no lleva la clave. */
   private _delivery: DeliveryState | undefined;
+  /** URB-01 · obras canceladas, por id; sólo las del día en curso (systems/Works). */
+  private _works: Record<string, { day: number; cancelled: true }> = {};
+  /** FIGHT-01 · la inscripción de la noche en la pelea clandestina (systems/StreetFight); sin ella, undefined. */
+  private _streetFight: FightEntry | undefined;
   /** BIKE-01 · bicis del mundo (systems/Cycling). Lista vacía: el snapshot no lleva la clave. */
   private _bikes: BikesState;
   /** VID-11 · diario de vida (systems/Diary). Vacío, el snapshot no lleva la clave. */
@@ -322,6 +327,8 @@ export class GameState extends Phaser.Events.EventEmitter {
     this._neighborhood = initial.neighborhood === undefined ? undefined : structuredClone(initial.neighborhood);
     this._wellbeing = initial.wellbeing === undefined ? undefined : structuredClone(initial.wellbeing);
     this._delivery = initial.delivery === undefined ? undefined : structuredClone(initial.delivery);
+    this._works = structuredClone(initial.works ?? {});
+    this._streetFight = initial.streetFight === undefined ? undefined : structuredClone(initial.streetFight);
     this._bikes = structuredClone(initial.bikes ?? { v: 1, list: [] });
     this._diary = structuredClone(initial.diary ?? emptyDiary());
 
@@ -562,6 +569,27 @@ export class GameState extends Phaser.Events.EventEmitter {
 
   private absNow(): number {
     return (this._day - 1) * 1440 + this._hour * 60 + this._minute;
+  }
+
+  /** URB-01 · si la obra `id` se canceló el día `day` (el de Works: día de juego). */
+  worksCancelled(id: string, day: number): boolean {
+    return this._works[id]?.day === day;
+  }
+
+  /** URB-01 · apunta la cancelación de hoy; lo de días anteriores se poda (se guarda una entrada por obra como mucho). */
+  cancelWorks(id: string, day: number): void {
+    if (this.worksCancelled(id, day)) return;
+    for (const [k, e] of Object.entries(this._works)) if (e.day < day) delete this._works[k];
+    this._works[id] = { day, cancelled: true };
+  }
+
+  /** FIGHT-01 · la inscripción de la pelea clandestina (una por noche) y, peleando, su combate. */
+  get streetFight(): FightEntry | undefined {
+    return this._streetFight;
+  }
+
+  set streetFight(e: FightEntry | undefined) {
+    this._streetFight = e;
   }
 
   /** Minuto absoluto de juego ((día-1)*1440 + hora*60 + minuto). */
@@ -1447,6 +1475,8 @@ export class GameState extends Phaser.Events.EventEmitter {
       ...(this._neighborhood === undefined || (this._neighborhood.packages.length === 0 && this._neighborhood.favors.length === 0) ? {} : { neighborhood: structuredClone(this._neighborhood) }),
       ...(this._wellbeing === undefined ? {} : { wellbeing: structuredClone(this._wellbeing) }),
       ...(this._delivery === undefined || (!this._delivery.active && !this._delivery.last) ? {} : { delivery: structuredClone(this._delivery) }),
+      ...(this._streetFight === undefined ? {} : { streetFight: fightMemory(this._streetFight) }),
+      ...((w) => (Object.keys(w).length ? { works: w } : {}))(Object.fromEntries(Object.entries(this._works).filter(([, e]) => e.day === this._day))),
       // La bici que se lleva montada se guarda donde está el jugador (y parseBikes la devuelve aparcada ahí).
       ...(this._bikes.list.length === 0 ? {} : {
         bikes: {
