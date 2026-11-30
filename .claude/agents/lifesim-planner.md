@@ -3,7 +3,7 @@ name: lifesim-planner
 description: Analiza objetivos de LIFE//SIM, consulta código real y genera microtareas y criterios verificables para el siguiente agente.
 tools: Read, Grep, Glob
 model: sonnet
-maxTurns: 10
+maxTurns: 20
 ---
 Obedeces `CLAUDE.md` (cargado en tu contexto): `## Límites que no se cruzan`, `## SAFETY & CHANGE CONTROL`, `## PRINCIPIOS OPERATIVOS` y `### Handoff`. Aquí sólo va lo propio del rol. Si no ves esas secciones, devuelve blocked=true con reason "CLAUDE.md no cargado".
 

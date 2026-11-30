@@ -2,7 +2,7 @@
 name: autodev
 description: Coordina planificador, implementador y evaluador de LIFE//SIM para desarrollar una misión con prompts generados según resultados verificables, con modos ECO/BALANCED/DEEP y los especialistas de solo lectura que exige CLAUDE.md § Agentes.
 argument-hint: "[--mode=AUTO|ECO|BALANCED|DEEP] [--audit] [--dry-run] objetivo o referencia a una misión"
-disable-model-invocation: true
+disable-model-invocation: false
 ---
 # LIFE//SIM AutoDev
 Objetivo del usuario: $ARGUMENTS
@@ -47,7 +47,7 @@ Antes de elegir, haz una búsqueda dirigida (Grep/Glob sobre los términos del o
 - **regresión**: si es un bug recurrente («otra vez», «vuelve a», el mismo fallo en una ejecución anterior) o tiene checks que lo cubren.
 
 Regla:
-- **DEEP**, reservado para alta complejidad, si se cumple cualquiera: persistencia sí (guardado o migración); cambio de arquitectura o de un contrato entre sistemas; 3 sistemas o más; bug recurrente; incertidumbre alta en un sistema compartido. Tocar 2 carpetas (p. ej. `systems/` y `data/`) no basta por sí solo.
+- **DEEP**, reservado para alta complejidad, si se cumple cualquiera: migración o cambio de formato del guardado (un campo opcional nuevo que sigue un patrón ya existente, sin bump de versión, es BALANCED); cambio de arquitectura o de un contrato entre sistemas; 3 sistemas o más; bug recurrente; incertidumbre alta en un sistema compartido. Tocar 2 carpetas (p. ej. `systems/` y `data/`) no basta por sí solo.
 - **ECO** solo si se cumplen todas: cambio local en 1 archivo de datos, render o texto; reversible; sin persistencia; sin sistema compartido; ubicación conocida.
 - **BALANCED** en el resto: una mecánica o interfaz con dependencias conocidas. También si hay duda entre dos modos.
 
@@ -69,8 +69,10 @@ En el peor caso se supone que el evaluator devuelve RETRY con el mismo hallazgo 
 | Modo | Correcciones (RETRY tras el 1.º intento) | Especialistas | Quality Gate |
 |---|---|---|---|
 | ECO | 1 | Solo el principal, si alguno aplica (§2) | Básico |
-| BALANCED | 2 | Los que apliquen (§2) | Estándar |
+| BALANCED | 2 | Solo el principal; otro solo si su eje (§2) está en el diff | Estándar |
 | DEEP | 3 | Los que apliquen (§2) | Ampliado |
+
+**Presupuesto de reloj (V2-08).** ECO 15 min · BALANCED 45 min · DEEP 120 min, desde la línea `autodev:` hasta el informe. Anota la hora de inicio (`date`) y la de fin en el informe. Si se supera, no abras ciclos nuevos: cierra con el estado real (BLOCKED si falta evidencia) y la lista de pendientes. Las reanudaciones por límite de turnos y las rondas de diagnóstico cuentan para este presupuesto, aunque no cuenten como corrección.
 
 El límite cuenta ciclos de corrección, no tokens ni cuota: la plataforma no expone la cuota de la suscripción y aquí no se controla.
 
@@ -104,12 +106,15 @@ De `gameplay-qa`, `visual-qa` y `optimizer` se invoca cada uno que aplique; si h
 - **Registro de hallazgos:** las entradas `memory` que tengan evidencia las añades tú a `docs/AGENT-HARNESS.md` § Registro de hallazgos. Es la única escritura que haces, y la comprobación de alcance del Gate la excluye. No copies código, secretos, historial de chat ni rutas con tu nombre de usuario. Una entrada cuya condición de invalidación se cumpla se marca `OBSOLETA` con la fecha; no se borra.
 
 ## 3. Planificar
-Invoca a `lifesim-planner` con el objetivo, el modo, el tipo y la clasificación de §0.1. En todos los modos, pídele la microtarea más pequeña que cumpla el objetivo (en ECO, el plan mínimo). Si el objetivo exige varias microtareas independientes, propón ejecutarlas como tickets separados, no como un encargo grande. Si está bloqueado, informa y detente.
+Invoca a `lifesim-planner` con el objetivo, el modo, el tipo y la clasificación de §0.1. En todos los modos, pídele la microtarea más pequeña que cumpla el objetivo (en ECO, el plan mínimo). Si el objetivo exige varias microtareas independientes, propón ejecutarlas como tickets separados, no como un encargo grande. Con más de 6 criterios de aceptación, propón partirlo antes de implementar. Si está bloqueado, informa y detente.
+Pide al planner que liste también los archivos **previsibles** por dependencia conocida (p. ej. un campo de guardado → `src/systems/SaveSystem.ts` y `src/types/game.ts`; un cambio en `WorldScene` → los `check-*` que lo leen con regex), para que el baseline y la autorización agrupada los cubran desde el principio.
 **Antes de delegar en el builder**, el plan debe traer `acceptance` con id, `testPlan` (casos positivo, negativo y de regresión), `evidence` y `open` (lo que queda sin verificar). Si falta algo, pídelo una vez más al planner (no cuenta como corrección); si sigue faltando, BLOCKED. Si los `files` del plan cambian la clasificación, aplica §0.2.
 
 ## 4. Implementar (solo tipo implementación)
 Tú no editas archivos del proyecto nunca, por pequeño que sea el cambio: ni con Edit/Write ni con Bash, PowerShell o scripts. La única excepción es añadir entradas al Registro de hallazgos (§2). Todo cambio lo hace `lifesim-builder`. Si no puedes invocarlo, o no puede editar, el resultado es BLOCKED, sin cambio hecho a mano.
 Formula el prompt para `lifesim-builder` a partir de la respuesta del planner, no de una plantilla. Invócalo una vez por ciclo. Nunca dos builders a la vez en el mismo árbol.
+**E2E base (V2-08).** Si el plan nombra casos e2e afectados, ejecútalos sobre el árbol actual ANTES del builder (`npm run test:e2e -- --only=<id> [--gpu]`). Un caso que ya falla ahí es preexistente: se anota (Registro de hallazgos) y no consume correcciones ni se persigue en este ticket salvo que el usuario lo amplíe.
+**Builder con Bash (V2-08).** El builder ejecuta él mismo la build, los `check-*` del plan y el e2e dirigido, y corrige sus propios fallos en hasta 3 rondas internas antes de entregar. Tú no repites cada prueba suya: ejecutas el Gate final una vez sobre la versión final. Un builder nuevo por microtarea, con un handoff compacto, es preferible a reanudar uno con un contexto enorme. Cuando ampliación de alcance a mitad: `node scripts/autodev-gate.mjs baseline --run=<id> --extend --files=<nuevos> [--authorize=…]`, no otra baseline.
 Llámalo siempre con `model: "opus"` en la herramienta Agent: el plugin model-router no hace caso del frontmatter y solo respeta el modelo que nombra la llamada. Los demás agentes llevan el `model` de la tabla de modelos de §0. Opus gasta más que Sonnet, así que no pases del límite de correcciones del modo. Rollback a Sonnet: `node scripts/rollback-builder-model.mjs`.
 Antes de la primera llamada al builder, registra el baseline con los criterios del planner:
 `node scripts/autodev-gate.mjs baseline --run=<$AUTODEV_RUN_ID si existe, si no <ticket>-<n>> --files=<files del plan> --acceptance=<ids> [--authorize=<protegidos que el ticket autoriza>]`.
@@ -138,7 +143,7 @@ Autorizaciones agrupadas: antes del baseline, junta en **una sola pregunta** al 
 - **Básico (ECO)**: `npm run build` (incluye tsc de src) y los `scripts/check-*.ts` que nombró el planner.
 - **Estándar (BALANCED)**: lo básico, más `check-regression`, `check-save-torture` y `check-save-slots` si se tocan estado o guardado, y la evidencia del especialista principal.
 - **Ampliado (DEEP)**: lo estándar, más la cadena completa de `scripts.check` y la evidencia de los dos especialistas. Si aplica: móvil 390×844, teclado y ratón o táctil, recargar la partida.
-- `npm run check` puede devolver exit 0 sin ejecutar nada. Una pasada real tarda unos 4 min y da unas 2400 líneas. Si vuelve en segundos, repítela y no la cuentes como evidencia.
+- La cadena completa se ejecuta con `node scripts/run-checks.mjs` (equivale a `npm run check` sin npm, que se cuelga en esta máquina: H-010). Termina con «run-checks: OK N/N · S s» o «FAIL en i/N»; en segundo plano y leyendo sólo esa línea. Una pasada real son ~170 comandos y unos 8 min.
 - Para un cambio visual, la build nunca sustituye a la revisión visual con captura.
 - Gate PASS: todo lo exigido pasa con evidencia. FAIL: algo falla. BLOCKED: algo exigido no se pudo comprobar.
 - No cambies tests para ocultar fallos. Respeta el preflight o scheduler de .claude/coord si hay carriles activos.
@@ -148,6 +153,8 @@ Pasa a cada agente solo lo que necesita: objetivo, criterios, archivos afectados
 
 ## 7. Evaluar y corregir
 Invoca a `lifesim-evaluator` con el objetivo, los criterios, el resumen de cambios, el Gate y los veredictos de los especialistas.
+- El evaluator se invoca una vez por ciclo, con el Gate y los especialistas ya hechos; no para diagnosticar cada prueba dirigida que falle (eso lo hace el builder con su salida). Excepción: un fallo que el builder declara ajeno a su cambio y sin evidencia clara.
+- Cada prompt a un agente termina con «entrega antes de agotar tus turnos; a 3 del límite, para y entrega con `open`».
 - RETRY con correcciones disponibles: su nextPrompt es la entrada del siguiente ciclo del builder (paso 4). Solo cuenta si cita un hallazgo concreto con evidencia (`ruta:símbolo` o comando→salida); si no, devuélveselo al evaluator para que lo concrete. Un hallazgo repetido sigue §0.2.
 - FAIL: detente; el resultado es FAIL con la reproducción del evaluator.
 - `requestedChecks` sin veredicto final: ejecútalos y vuelve a llamar al evaluator. No cuenta como corrección.

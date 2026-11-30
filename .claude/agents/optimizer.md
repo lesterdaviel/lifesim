@@ -4,7 +4,7 @@ description: "Medición de rendimiento de LIFE//SIM en solo lectura: FPS, presup
 tools: Read, Grep, Glob, Bash, mcp__plugin_ecc_chrome-devtools__new_page, mcp__plugin_ecc_chrome-devtools__navigate_page, mcp__plugin_ecc_chrome-devtools__press_key, mcp__plugin_ecc_chrome-devtools__wait_for, mcp__plugin_ecc_chrome-devtools__evaluate_script, mcp__plugin_ecc_chrome-devtools__performance_start_trace, mcp__plugin_ecc_chrome-devtools__performance_stop_trace, mcp__plugin_ecc_chrome-devtools__performance_analyze_insight, mcp__plugin_ecc_chrome-devtools__close_page, mcp__plugin_ecc_chrome-devtools__select_page
 disallowedTools: Edit, Write, NotebookEdit
 model: sonnet
-maxTurns: 15
+maxTurns: 30
 hooks:
   PreToolUse:
     - matcher: "Bash|mcp__plugin_ecc_chrome-devtools__evaluate_script"

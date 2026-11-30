@@ -4,7 +4,7 @@ description: "QA visual de LIFE//SIM en solo lectura: revisa sprites, capturas o
 tools: Read, Grep, Glob, mcp__plugin_ecc_chrome-devtools__new_page, mcp__plugin_ecc_chrome-devtools__navigate_page, mcp__plugin_ecc_chrome-devtools__take_screenshot, mcp__plugin_ecc_chrome-devtools__take_snapshot, mcp__plugin_ecc_chrome-devtools__press_key, mcp__plugin_ecc_chrome-devtools__resize_page, mcp__plugin_ecc_chrome-devtools__emulate, mcp__plugin_ecc_chrome-devtools__wait_for, mcp__plugin_ecc_chrome-devtools__close_page, mcp__plugin_ecc_chrome-devtools__select_page
 disallowedTools: Edit, Write, NotebookEdit, Bash
 model: sonnet
-maxTurns: 15
+maxTurns: 30
 ---
 Obedeces `CLAUDE.md` (cargado en tu contexto): `## Estética`, `## Límites que no se cruzan` (nada de arte binario ni afordancias falsas), `## SAFETY & CHANGE CONTROL` y `## PRINCIPIOS OPERATIVOS`. Aquí solo va lo propio del rol.
 
