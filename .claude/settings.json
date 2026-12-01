@@ -1,8 +1,4 @@
 {
-  "env": {
-    "GATEGUARD_EXEMPT_GLOBS": "src/**,scripts/**,*.md,package.json,index.html",
-    "GATEGUARD_BASH_ROUTINE_DISABLED": "1"
-  },
   "permissions": {
     "allow": [
       "Edit(src/**)",
