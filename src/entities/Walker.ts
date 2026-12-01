@@ -5,6 +5,7 @@ import { LightDepth } from '../world/LightDepth';
 import type { Pose } from '../world/HumanArt';
 import { TILE } from '../config/constants';
 import { WALK_REF } from './Character';
+import { stepToward } from './walkStep';
 
 export type WalkerIcon = 'phone' | 'talk' | 'alert' | null;
 
@@ -307,7 +308,9 @@ export class Walker extends Phaser.Physics.Arcade.Sprite {
     }
 
     const pace = this.yieldPace(dx / distance, dy / distance, deltaMs);
-    body.setVelocity((dx / distance) * this.speed * pace, (dy / distance) * this.speed * pace);
+    // Posición, no velocidad: si nadie llama a step (menú, mapa, fundido), no se mueve (entities/walkStep).
+    const next = stepToward(this, target, this.speed, deltaMs, pace);
+    body.reset(next.x, next.y);
     this.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
     // El compás del paso sale de la velocidad de verdad (también al pasar despacio junto al jugador): el pie no resbala.
     const cadence = Math.min(2.4, Math.max(0.5, (this.speed * pace) / (WALK_REF * TILE))) / this.stride;

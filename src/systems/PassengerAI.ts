@@ -1,4 +1,5 @@
 import { ARCHETYPES, type MetroConfig } from '../config/metro.ts';
+import { TILE } from '../config/constants.ts';
 import type { RecoveryLevel } from './Recovery';
 import type { Facing, NpcLook, Vec2 } from '../types/game';
 import type { Walker } from '../entities/Walker';
@@ -180,12 +181,12 @@ export class PassengerAI {
     this.activity = rush ? 'con prisa' : '';
 
     const throughGate = (): void =>
-      this.go([this.gateLobby(), this.gatePoint()], () => this.walkToSpot());
+      this.go([this.doorstep(), this.gateLobby(), this.gatePoint()], () => this.walkToSpot());
 
     const sign = layout.signs.filter((s) => !s.platform);
     if (!rush && sign.length > 0 && Math.random() < this.params.signInterest) {
       const s = pick(sign);
-      this.go([s.at], () => {
+      this.go([this.doorstep(), s.at], () => {
         this.activity = 'mira el cartel';
         this.walker.face(s.facing);
         this.hold(rand(1_500, 3_000), throughGate);
@@ -484,6 +485,7 @@ export class PassengerAI {
         { x: this.gatePoint().x, y: walkY },
         this.gatePoint(),
         this.gateLobby(),
+        this.doorstep(),
         layout.entrance,
       ],
       () => {
@@ -647,6 +649,7 @@ export class PassengerAI {
               { x: this.gatePoint().x, y: walkY },
               this.gatePoint(),
               this.gateLobby(),
+              this.doorstep(),
               layout.entrance,
             ],
             () => {
@@ -861,6 +864,12 @@ export class PassengerAI {
 
   private gateLobby(): Vec2 {
     return { x: this.gate.lobby.x + this.lane, y: this.gate.lobby.y };
+  }
+
+  /** El tile justo encima de la puerta: la puerta es un hueco de un tile en la pared, se cruza en vertical (QA-METRO). */
+  private doorstep(): Vec2 {
+    const { entrance } = this.world.layout;
+    return { x: entrance.x, y: entrance.y - TILE };
   }
 
   /** Si aún está en el vestíbulo, la ruta pasa por su torniquete. */
