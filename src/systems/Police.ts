@@ -55,7 +55,8 @@ export const reachLimit = (tiles: number, speed: number): number => Math.max(POL
 
 export interface IncidentRecord {
   id: number;
-  kind: 'pickpocket';
+  /** ALLEY-01 · 'alley': un trapicheo que el jugador avisó (sin víctima ni dinero: amount 0, no se denuncia en recepción). */
+  kind: 'pickpocket' | 'alley';
   /** LocationDef.id de la calle y nombre de la zona (data/zones.ts) donde fue. */
   location: string;
   zone: string;
@@ -112,7 +113,7 @@ export function parsePolice(v: unknown): PoliceMemory | undefined {
     if (!num(r.id) || r.id < 1 || !num(r.at) || !num(r.amount) || r.amount < 0) continue;
     if (typeof r.location !== 'string' || typeof r.zone !== 'string' || (r.victim !== 'player' && r.victim !== 'npc')) continue;
     incidents.push({
-      id: Math.floor(r.id), kind: 'pickpocket', location: r.location, zone: r.zone, at: Math.floor(r.at), victim: r.victim,
+      id: Math.floor(r.id), kind: r.kind === 'alley' ? 'alley' : 'pickpocket', location: r.location, zone: r.zone, at: Math.floor(r.at), victim: r.victim,
       amount: Math.round(r.amount * 100) / 100, attended: r.attended === true, reported: r.reported === true,
       ...(r.caught === true ? { caught: true } : {}),
       ...(r.witness === 'warn' || r.witness === 'police' || r.witness === 'ignore' ? { witness: r.witness } : {}),
@@ -122,8 +123,8 @@ export function parsePolice(v: unknown): PoliceMemory | undefined {
 }
 
 /** Un robo visto (por la víctima o por quien grita): lo apunta y devuelve su registro. */
-export function recordIncident(r: Pick<IncidentRecord, 'location' | 'zone' | 'at' | 'victim' | 'amount'> & { witness?: WitnessChoice }): IncidentRecord {
-  const rec: IncidentRecord = { ...r, id: nextId++, kind: 'pickpocket', attended: false, reported: false };
+export function recordIncident(r: Pick<IncidentRecord, 'location' | 'zone' | 'at' | 'victim' | 'amount'> & { witness?: WitnessChoice; kind?: IncidentRecord['kind'] }): IncidentRecord {
+  const rec: IncidentRecord = { kind: 'pickpocket', ...r, id: nextId++, attended: false, reported: false };
   LOG.push(rec);
   if (LOG.length > LOG_SIZE) LOG.shift();
   return rec;
@@ -137,7 +138,7 @@ export function recentIncidents(now: number, location?: string): IncidentRecord[
 }
 
 /** Un robo al jugador, con dinero, sin denunciar todavía: lo único que se puede denunciar. */
-export const reportable = (now: number): IncidentRecord | undefined => recentIncidents(now).find((r) => r.victim === 'player' && r.amount > 0 && !r.reported);
+export const reportable = (now: number): IncidentRecord | undefined => recentIncidents(now).find((r) => r.kind === 'pickpocket' && r.victim === 'player' && r.amount > 0 && !r.reported);
 
 /** Pone la denuncia: el registro queda denunciado. False si no había nada que denunciar. */
 export function fileReport(id: number, now: number): boolean {
@@ -212,7 +213,7 @@ function incidentsLine(now: number, location?: string): string {
   const list = recentIncidents(now, location);
   if (list.length === 0) return location ? 'Hoy no nos consta ningún robo por aquí.' : 'Hoy no nos consta ningún robo en la calle.';
   const last = list[0];
-  const what = last.amount > 0 ? 'un tirón' : 'un intento de tirón';
+  const what = last.kind === 'alley' ? 'un aviso por trapicheo' : last.amount > 0 ? 'un tirón' : 'un intento de tirón';
   const more = list.length > 1 ? ` Con ese, ${list.length} en las últimas 24 horas.` : '';
   return `Nos consta ${what} en ${last.zone}, ${ago(now, last.at)}.${more}`;
 }

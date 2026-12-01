@@ -881,6 +881,10 @@ export interface GameStateData {
   works?: Record<string, { day: number; cancelled: true }>;
   /** FIGHT-01 · la inscripción de la noche en la pelea clandestina y, peleando, el combate (systems/StreetFight). Opcional, sin migración. */
   streetFight?: import('../systems/StreetFight.ts').FightEntry;
+  /** ALLEY-01 · el encargo del callejón, bloqueos y ratos rechazados o denunciados (systems/AlleyErrand). Opcional, sin migración. */
+  alley?: import('../systems/AlleyErrand.ts').AlleyState;
+  /** LIFE-02 · hambre y bienestar (systems/Needs). Opcional, sin migración: sin la clave, 80/60 en el minuto cargado. */
+  needs?: import('../systems/Needs.ts').NeedsState;
   /** BIKE-01 · bicis del mundo (systems/Cycling). Opcional, sin migración: sin la clave, ninguna. Se carga siempre a pie. */
   bikes?: import('../systems/Cycling.ts').BikesState;
   /** VID-11 · diario de vida (systems/Diary). Opcional, sin migración: sin la clave, vacío. */

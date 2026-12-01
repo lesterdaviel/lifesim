@@ -141,12 +141,16 @@ export interface Quote {
   blocked: string | null;
 }
 
+/** LIFE-02: por debajo de este hambre no se empieza a entrenar ni a pelear (15 sí permite). */
+export const MIN_HUNGER_TO_TRAIN = 15;
+export const HUNGRY_TO_TRAIN = 'Tienes demasiada hambre para esto: come algo antes.';
+
 /** Cuánto dura y cuánta energía cuesta, con el cansancio de ahora; y si hoy se puede. */
 /**
  * `context.at`: minuto absoluto de ahora. Con él, una clase de academia ya pagada o con bono no pide dinero (systems/Academy);
  * sin él, se pide el precio de la suelta.
  */
-export function quote(f: Fitness, station: string, intensity: Intensity, energy: number, context?: { money: number; hour: number; minute: number; at?: number }): Quote {
+export function quote(f: Fitness, station: string, intensity: Intensity, energy: number, context?: { money: number; hour: number; minute: number; at?: number; hunger?: number }): Quote {
   const kind = KIND_OF[station];
   const i = INTENSITIES[intensity];
   const scale = KIND_SCALE[kind ?? 'cardio'];
@@ -156,6 +160,7 @@ export function quote(f: Fitness, station: string, intensity: Intensity, energy:
   let blocked: string | null = null;
   if (!kind) blocked = 'Aquí no se entrena.';
   else if (energy < cost) blocked = 'No tienes fuerzas para tanto.';
+  else if (context?.hunger !== undefined && context.hunger < MIN_HUNGER_TO_TRAIN) blocked = HUNGRY_TO_TRAIN;
   else if (intensity === 'hard' && f.fatigue >= 85) blocked = 'Estás muy cansado: algo más suave.';
   const academy = getAcademy(getStation(station)?.training?.academy ?? '');
   let wait = 0;

@@ -10,7 +10,15 @@ import { activePlan, createPhone, postMessage, saveNote, statusOf, type PhoneNew
 import type { Ticket } from '../systems/Tickets';
 import { policeMemory, restoreIncidents } from '../systems/Police';
 import { fightMemory, type FightEntry } from '../systems/StreetFight';
-import type { JobProgress } from '../systems/Jobs';
+import { addMood, addMoodEvent, eat, needWarnings, parseNeeds, settleNeeds, WARNING_TEXT, type NeedsState } from '../systems/Needs';
+import { ERRAND, deliver as deliverErrand, emptyAlley, expire as expireErrand, isEmptyAlley, type AlleyState } from '../systems/AlleyErrand';
+import { finishShift, shiftEnd, type JobProgress, type ShiftOutcome } from '../systems/Jobs';
+import { allLocations } from '../systems/LocationSystem';
+import { REPUTATION_TRIGGERS } from '../data/reputation';
+import { tensionBand, WORK_GAIN, WORK_LATE_GAIN } from '../systems/Wellbeing';
+
+/** WORK-02 · lo que devuelve cerrar un turno con tareas (systems/Jobs.finishShift). */
+export type ShiftClose = ShiftOutcome & { tasks: number };
 import { owed, recordMovement, type HouseholdState, type Movement, type MovementType } from '../systems/Household';
 import { emptyCredit, pendingEntry, type CreditResult, type CreditState } from '../systems/Credit';
 import type { RastroLedger } from '../systems/Rastro';
@@ -185,6 +193,10 @@ export class GameState extends Phaser.Events.EventEmitter {
   private _works: Record<string, { day: number; cancelled: true }> = {};
   /** FIGHT-01 · la inscripción de la noche en la pelea clandestina (systems/StreetFight); sin ella, undefined. */
   private _streetFight: FightEntry | undefined;
+  /** ALLEY-01 · el encargo del callejón y lo que se recuerda de los ratos (systems/AlleyErrand). */
+  private _alley: AlleyState = emptyAlley();
+  /** LIFE-02 · hambre y bienestar (systems/Needs). Siempre definido: se serializa siempre. */
+  private _needs: NeedsState;
   /** BIKE-01 · bicis del mundo (systems/Cycling). Lista vacía: el snapshot no lleva la clave. */
   private _bikes: BikesState;
   /** VID-11 · diario de vida (systems/Diary). Vacío, el snapshot no lleva la clave. */
@@ -329,6 +341,9 @@ export class GameState extends Phaser.Events.EventEmitter {
     this._delivery = initial.delivery === undefined ? undefined : structuredClone(initial.delivery);
     this._works = structuredClone(initial.works ?? {});
     this._streetFight = initial.streetFight === undefined ? undefined : structuredClone(initial.streetFight);
+    this._alley = structuredClone(initial.alley ?? emptyAlley());
+    // Sin la clave (partida nueva o anterior a LIFE-02): 80/60 sellados en el minuto cargado, sin inventar horas.
+    this._needs = parseNeeds(initial.needs, this.absNow(), this._energy);
     this._bikes = structuredClone(initial.bikes ?? { v: 1, list: [] });
     this._diary = structuredClone(initial.diary ?? emptyDiary());
 
@@ -584,6 +599,38 @@ export class GameState extends Phaser.Events.EventEmitter {
   }
 
   /** FIGHT-01 · la inscripción de la pelea clandestina (una por noche) y, peleando, su combate. */
+  /** ALLEY-01 · una copia: se cambia con setAlley (o settleAlley/payAlley). */
+  get alley(): AlleyState {
+    return structuredClone(this._alley);
+  }
+
+  setAlley(s: AlleyState): void {
+    this._alley = structuredClone(s);
+    this.emit('change');
+  }
+
+  /** ALLEY-01 · vence el encargo si ya pasó su plazo (al cargar y cada minuto de juego). True si cambió algo. */
+  settleAlley(): boolean {
+    const next = expireErrand(this._alley, this.absNow());
+    if (next === this._alley) return false;
+    this.setAlley(next);
+    return true;
+  }
+
+  /**
+   * ALLEY-01 · entrega y cobro en una sola transición: si el encargo pasa a entregado, se abonan 60 € con id fijo
+   * (`alley:<rato>`). Repetirlo (doble E, recargar) no encuentra encargo activo y no paga. Quien llama guarda.
+   */
+  deliverAlley(spotId: string): { ok: boolean; reason?: string } {
+    const o = deliverErrand(this._alley, spotId, this.absNow());
+    if (!o.ok) return { ok: false, reason: o.reason };
+    this._alley = structuredClone(o.state);
+    this.as('Encargo del callejón', () => {
+      this.money = Math.round((this._money + ERRAND.pay) * 100) / 100;
+    }, { type: 'income', source: 'alley-errand', movementId: o.state.errand!.id });
+    return { ok: true };
+  }
+
   get streetFight(): FightEntry | undefined {
     return this._streetFight;
   }
@@ -621,6 +668,48 @@ export class GameState extends Phaser.Events.EventEmitter {
     const next = settleWellbeing(cur, this.absNow());
     if (next.tension === cur.tension && next.lastMinute === cur.lastMinute) return;
     this.setWellbeing(next);
+  }
+
+  // LIFE-02 · hambre y bienestar (systems/Needs). La energía sigue siendo `energy`.
+  get hunger(): number {
+    return this._needs.hunger;
+  }
+
+  get mood(): number {
+    return this._needs.mood;
+  }
+
+  get needs(): NeedsState {
+    return structuredClone(this._needs);
+  }
+
+  /** Comer: suma hambre con tope 100 (la unidad ya la ha restado quien llama). */
+  eat(points: number): void {
+    this.setNeeds(eat(this._needs, points));
+  }
+
+  /** Un evento de bienestar por clave: la misma clave no vuelve a sumar, tampoco tras recargar. */
+  addMood(delta: number, key: string): void {
+    this.setNeeds(addMood(this._needs, delta, key));
+  }
+
+  /** Un suceso distinto cada vez (robo, plato acabado): dos en el mismo minuto cuentan los dos (Needs.addMoodEvent). */
+  addMoodEvent(delta: number, base: string): void {
+    this.setNeeds(addMoodEvent(this._needs, delta, base));
+  }
+
+  /** El hambre hasta ahora (un sello idempotente, como la tensión). */
+  settleNeeds(): void {
+    this.setNeeds(settleNeeds(this._needs, this.absNow()));
+  }
+
+  /** Guarda el estado nuevo y lanza los avisos de umbral cruzado ('needs-warning', con su texto) una vez por cruce. */
+  private setNeeds(next: NeedsState): void {
+    const r = needWarnings(next, this._energy);
+    if (r.state === this._needs) return;
+    this._needs = r.state;
+    this.emit('needs');
+    for (const w of r.warn) this.emit('needs-warning', WARNING_TEXT[w]);
   }
 
   /** Aplica un resultado de LifeProjects y pasa la cartera actual por el gancho (p. ej. 'saved' si ya llega el dinero). */
@@ -1171,6 +1260,8 @@ export class GameState extends Phaser.Events.EventEmitter {
     this.emit(
       'change',
     );
+    // LIFE-02: el aviso de cansancio, una vez por cruce del umbral.
+    this.setNeeds(this._needs);
   }
 
   // ================================================================
@@ -1221,6 +1312,8 @@ export class GameState extends Phaser.Events.EventEmitter {
     );
     // VID-07: la tensión baja con el tiempo; cada avance del reloj consume los tramos enteros pasados.
     this.settleWellbeing();
+    // LIFE-02: el hambre baja con el mismo reloj (−6/h), con su sello: el sueño y los saltos cuentan una vez.
+    this.settleNeeds();
     // VID-02 F2: el grafo entre NPC avanza sólo cuando cambia el día, nunca por minuto ni por frame.
     if (dayChanged) this.tickSocial();
     // VID-03 F4: las microhistorias también avanzan sólo con el día.
@@ -1375,10 +1468,35 @@ export class GameState extends Phaser.Events.EventEmitter {
     const job = this._job;
     if (!job) return { progress: null, missed: [], fired: false, changed: false };
     const { progress, missed, fired, reputation } = settleWithReputation(job, this.reputation, now, this._day);
-    const changed = progress.checked !== job.checked;
+    let changed = progress.checked !== job.checked;
     if (changed) this.setJob(progress);
     this.reputation = reputation;
-    return { progress, missed, fired, changed };
+    // WORK-02: el turno fichado y sin cerrar se cierra solo a su hora de salida, aunque el jugador ya no esté allí.
+    if (progress.open && now >= shiftEnd(progress, progress.open.day)) {
+      const place = allLocations().find((l) => l.workplace === progress.job)?.id;
+      changed = !!this.closeShift(now, place ? zoneOf(place) : null) || changed;
+    }
+    return { progress: this._job, missed, fired, changed };
+  }
+
+  /**
+   * WORK-02 · cierra el turno abierto (en el fichaje o a su hora): el cobro, la energía, la tensión y la reputación del
+   * fichaje de siempre (Menus.clockIn), una vez: sin turno abierto, null. El reloj lo adelanta quien llama.
+   */
+  closeShift(now: number, zoneId: string | null): ShiftClose | null {
+    const job = this._job;
+    const out = job?.open ? finishShift(job, now, tensionBand(this.wellbeing)) : null;
+    if (!job?.open || !out) return null;
+    const day = job.open.day;
+    const def = getJob(job.job);
+    this.setJob(out.progress);
+    this.wellbeingSource('work', out.late ? WORK_LATE_GAIN : WORK_GAIN);
+    this.addReputation(zoneId, REPUTATION_TRIGGERS[out.late ? 'shift-late' : 'shift-done'].delta, `shift:${day}:${job.job}`);
+    this.as(`Sueldo · ${def.employer}`, () => {
+      this.money += out.money;
+    });
+    this.energy += out.energy;
+    return out;
   }
 
   /**
@@ -1476,6 +1594,8 @@ export class GameState extends Phaser.Events.EventEmitter {
       ...(this._wellbeing === undefined ? {} : { wellbeing: structuredClone(this._wellbeing) }),
       ...(this._delivery === undefined || (!this._delivery.active && !this._delivery.last) ? {} : { delivery: structuredClone(this._delivery) }),
       ...(this._streetFight === undefined ? {} : { streetFight: fightMemory(this._streetFight) }),
+      ...(isEmptyAlley(this._alley) ? {} : { alley: structuredClone(this._alley) }),
+      needs: structuredClone(this._needs),
       ...((w) => (Object.keys(w).length ? { works: w } : {}))(Object.fromEntries(Object.entries(this._works).filter(([, e]) => e.day === this._day))),
       // La bici que se lleva montada se guarda donde está el jugador (y parseBikes la devuelve aparcada ahí).
       ...(this._bikes.list.length === 0 ? {} : {

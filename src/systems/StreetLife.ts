@@ -1600,6 +1600,18 @@ export class StreetLife {
   }
 
   /**
+   * ALLEY-01 · el jugador avisa de un trapicheo (systems/AlleyErrand): se apunta (systems/Police, kind 'alley') y va
+   * hacia quien llama la patrulla libre más cercana o una nueva dentro del cupo, como en un robo (dispatch). Sin nadie
+   * libre queda apuntado y `sent` es false: no se simula nada más. Nunca detiene a nadie.
+   */
+  reportAlley(at: TilePoint): { record: number; sent: boolean } {
+    const rec = recordIncident({ kind: 'alley', location: this.loc.id, zone: zoneAt(this.loc.id, at.tx, at.ty)?.name ?? this.loc.name, at: this.now, victim: 'player', amount: 0 });
+    const sent = this.dispatch('player', rec.id);
+    if (sent) this.callPatrolCar(this.victimTile('player'));
+    return { record: rec.id, sent };
+  }
+
+  /**
    * Cada frame (barato: nada sin aviso pendiente): el aviso llega cuando el jugador toca a la víctima. Se para, mira
    * alrededor y da las gracias; antes del tirón, el carterista lo deja y se va. Si la víctima se va o pasa la ventana, se pierde.
    */

@@ -2,6 +2,7 @@
 // scripts/check-street-fight.ts con estados controlados.
 import { hashSeed } from './MetroDaily.ts';
 import { phaseAt, type Night } from './StreetEvents.ts';
+import { HUNGRY_TO_TRAIN, MIN_HUNGER_TO_TRAIN } from './Fitness.ts';
 
 /**
  * FIGHT-01 · el jugador se apunta a una pelea clandestina (data/streetEvents.ts, systems/StreetEvents). Aparte del
@@ -104,6 +105,8 @@ export interface SignUpCheck {
   night: Night;
   t: number;
   energy: number;
+  /** LIFE-02: hambre del jugador (0–100); sin ella no se comprueba. */
+  hunger?: number;
   /** Lo que tiene a medias el jugador y no casa con pelear (null si nada). */
   busy: string | null;
   entry: FightEntry | undefined;
@@ -120,6 +123,7 @@ export function signUp(c: SignUpCheck): { ok: true; entry: FightEntry } | { ok: 
   if (round < 0) return { ok: false, reason: 'No quedan más asaltos esta noche.' };
   if (c.busy) return { ok: false, reason: c.busy };
   if (c.energy < FIGHT.minEnergy) return { ok: false, reason: `Así no peleas: hace falta energía ${FIGHT.minEnergy} y tienes ${Math.floor(c.energy)}.` };
+  if (c.hunger !== undefined && c.hunger < MIN_HUNGER_TO_TRAIN) return { ok: false, reason: HUNGRY_TO_TRAIN };
   return { ok: true, entry: { day: n.day, round, status: 'signed', settled: false } };
 }
 

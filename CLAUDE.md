@@ -75,6 +75,17 @@ y sin auditorías. Los agentes de `.claude/agents/` (`gameplay-qa`, `visual-qa`,
 usuario los pide. Si una tarea parece de riesgo alto (arquitectura, migración del
 guardado, motor), se propone `/autodev`; no se lanza.
 
+**Autonomía operativa (permanente):**
+- Sin preguntas innecesarias antes de implementar ni aprobación de planes intermedios; no
+  se interrumpe la ejecución para validar decisiones técnicas ordinarias.
+- Las ambigüedades menores se resuelven con criterio técnico, a partir de la arquitectura
+  y las convenciones del proyecto. Entre varias soluciones válidas, la más sencilla,
+  robusta y mantenible.
+- `AskUserQuestion` sólo ante una ambigüedad crítica que impida avanzar.
+- Se pide autorización sólo para operaciones destructivas, cambios irreversibles o
+  decisiones críticas de producto que no se puedan inferir (y lo que ya exige § SAFETY).
+- El informe final resume en pocas líneas las decisiones relevantes tomadas así.
+
 `/autodev` sólo se usa cuando el usuario lo escribe expresamente (también dentro de un texto pegado).
 `/autodev [--mode=AUTO|ECO|BALANCED|DEEP] [--audit] [--dry-run] <objetivo>` (o prefijo
 `[ECO]`…) es entonces el único orquestador: `.claude/skills/autodev/SKILL.md`. Sin modo, AUTO:

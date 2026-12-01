@@ -67,6 +67,8 @@ export interface GarmentDef {
   lens?: 'clear' | 'dark';
   /** DEC-03 · marca ficticia del producto (nunca una real); se ve en la ficha delante del nombre. */
   brand?: string;
+  /** WORK-02 · calzado adecuado para empezar a correr (el cliente de running del turno de Decathlon). */
+  startRunning?: true;
 }
 
 type GarmentSeed = Omit<GarmentDef, 'slot'>;
@@ -148,7 +150,7 @@ const SEEDS: readonly GarmentSeed[] = [
   // DEC-03 · Decathlon: marcas propias ficticias. Trazo, running y trail; Ondra, montaña y exterior.
   { id: 'cortavientos-trazo', name: 'Chaqueta cortavientos', category: 'chaqueta', brand: 'Trazo', description: 'Pesa lo que un folio y se guarda en su propio bolsillo. Para el viento del canal, no para la lluvia.', color: '#e86a2c', dark: '#b8521f' },
   { id: 'polar-ondra', name: 'Chaqueta polar de montaña', category: 'chaqueta', brand: 'Ondra', description: 'Forro polar verde bosque, cremallera entera y bolsillos donde caben unas manos frías.', color: '#3f6a5a', dark: '#2f5044' },
-  { id: 'zapatilla-trail-trazo', name: 'Zapatillas de trail', category: 'zapatillas', brand: 'Trazo', description: 'Taco profundo y puntera de goma. En la ciudad suenan un poco; en el monte, ni se notan.', color: '#4a7a8c' },
+  { id: 'zapatilla-trail-trazo', name: 'Zapatillas de trail', category: 'zapatillas', brand: 'Trazo', description: 'Taco profundo y puntera de goma. En la ciudad suenan un poco; en el monte, ni se notan.', color: '#4a7a8c', startRunning: true },
   { id: 'gorra-running-trazo', name: 'Gorra de running', category: 'gorro', brand: 'Trazo', description: 'Blanca, de tela que se seca sola y visera blanda que se dobla en el bolsillo.', color: '#e9ecf2' },
   { id: 'gafas-deporte-ondra', name: 'Gafas de sol deportivas', category: 'gafas', brand: 'Ondra', description: 'Montura envolvente azul y cristal oscuro. No se caen ni bajando un pedregal.', color: '#2f6fa8', lens: 'dark' },
 ];

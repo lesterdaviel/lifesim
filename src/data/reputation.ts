@@ -20,7 +20,7 @@ export const REPUTATION_EVENT_SPAN = 0.3;
 /** Qué es un suceso para el barrio: los negativos crecen con la mala fama; los positivos, con la buena. */
 export type EventPolarity = 'negative' | 'positive';
 
-export type ReputationTrigger = 'shift-done' | 'shift-late' | 'shift-missed' | 'bill-paid' | 'bill-late' | 'local-purchase' | 'delivery-done' | 'delivery-failed' | 'witness-warn' | 'witness-police';
+export type ReputationTrigger = 'shift-done' | 'shift-late' | 'shift-missed' | 'bill-paid' | 'bill-late' | 'local-purchase' | 'delivery-done' | 'delivery-failed' | 'witness-warn' | 'witness-police' | 'alley-report';
 
 /** Lo que mueve la reputación y cómo se lee en el móvil. La clave de cada motivo (`shift:día:job`…) la pone quien lo dispara. */
 export const REPUTATION_TRIGGERS: Readonly<Record<ReputationTrigger, { delta: number; prefix: string; label: string }>> = {
@@ -39,4 +39,6 @@ export const REPUTATION_TRIGGERS: Readonly<Record<ReputationTrigger, { delta: nu
   // CRIME-01: clave `witness:<denuncia>` (systems/Police), una por robo; avisar al llegar a la víctima, llamar sólo si la patrulla la atiende.
   'witness-warn': { delta: 2, prefix: 'witness', label: 'Avisaste a alguien de un robo' },
   'witness-police': { delta: 3, prefix: 'witness', label: 'Llamaste a la policía por un robo' },
+  // ALLEY-01: clave `alley-report:<rato>` (systems/AlleyErrand), una por rato y sólo si una patrulla acepta el aviso.
+  'alley-report': { delta: 3, prefix: 'alley-report', label: 'Avisaste a la policía de un trapicheo' },
 };

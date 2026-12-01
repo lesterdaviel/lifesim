@@ -459,3 +459,16 @@ export function catchUp(def: CharacterDef, now: number, lag: number, minutes: nu
 export function whereaboutsIn(def: CharacterDef, routine: Routine, minuteOfDay: number): Whereabouts {
   return locate(tripsOf(routine), speedOf(def, routine), minuteOfDay, routine.id);
 }
+
+/**
+ * SOCIAL-02 · Si ese día, a ese minuto, tiene ya un compromiso suyo según su rutina de calendario: un plan con otros
+ * (Routine.outing) o estar fuera del barrio (de camino en metro, METRO_ENTRANCE). El gym, la plaza o casa no lo son.
+ */
+export function committedAt(def: CharacterDef, day: number, minute: number, rainy = false): boolean {
+  const routine = routineFor(def, day, { rainy });
+  if (routine.outing) return true;
+  const toMin = (hhmm: string): number => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+  // Su día empieza a las 06:00: lo de madrugada (00:20) es del final de su día, no del principio.
+  const stop = [...routine.stops].reverse().find((s) => toMin(s.at) >= 360 && toMin(s.at) <= minute);
+  return stop?.point === 'METRO_ENTRANCE';
+}

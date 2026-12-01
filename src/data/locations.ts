@@ -128,13 +128,15 @@ const HOME: LocationDef = {
     { tx: 13, ty: 3, name: 'Armario', activities: [], wardrobe: true },
     { tx: 14, ty: 1, name: 'Espejo', activities: [], wardrobe: true },
     { tx: 3, ty: 13, name: 'Tele', activities: ['watch-tv'] },
+    // LIFE-02: comer algo de la bolsa en la nevera.
+    { tx: 6, ty: 2, name: 'Nevera', activities: ['fridge-meal'] },
+    // LIFE-02: descansar en el sofá, desde el suelo de al lado.
+    { tx: 2, ty: 10, name: 'Sofá', activities: ['sofa-rest'] },
     // El catálogo del hogar (data/housing.ts): comprar mejoras para esta casa.
     { tx: 16, ty: 4, name: 'Ordenador · catálogo del hogar', activities: [], housing: true },
   ],
   inspects: [
-    { tx: 8, ty: 1, name: 'Espejo del baño', lines: ['Ojeras de serie. El espejo no miente, pero tampoco ayuda.'] },
-    { tx: 6, ty: 2, name: 'Nevera', lines: ['Lo de la compra va a la bolsa; aquí sólo queda un limón y salsa de soja.'] },
-  ],
+    { tx: 8, ty: 1, name: 'Espejo del baño', lines: ['Ojeras de serie. El espejo no miente, pero tampoco ayuda.'] },  ],
   portals: [
     { id: 'exit', tx: 10, ty: 14, label: 'Salir a la calle', to: { location: 'district', spawn: 'home-door' } },
   ],

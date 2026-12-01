@@ -6,14 +6,14 @@ import { getItem } from '../data/items';
 import { getActivity, getOffMapPlace, ingredientsOf, type ActivityDef } from '../data/activities';
 import { STOPS, type TransitStop } from '../data/transit';
 import { checkout, consume, euros, maxQty, payFare, productUse, purchase } from '../systems/Commerce';
-import { applyOutcome, blocker, perform, type ActivityContext } from '../systems/Activities';
+import { applyOutcome, bagFood, blocker, moodKey, perform, type ActivityContext } from '../systems/Activities';
 import { destinationsFrom, journeyFare, prepareRide, serviceOpen, visitable, weatherDelay, type Destination } from '../systems/Transit';
 import { formatClock } from '../systems/TimeSystem';
 import { getJob, JOB_FALLBACK, JOBS, jobAt, type JobChoice, type JobDef } from '../data/jobs';
 import { ATTENTION } from '../data/customerService';
 import { pickCase } from '../systems/CustomerService';
 import { GRADE_LABEL } from '../ui/AttentionPanel';
-import { applicationCheck, applicationResult, clockInBlocker, decline, hire, hireBlocker, levelOf, levelSummary, missedNotice, nextShift, offerText, promote, promotionBlocker, promotionReady, quit, shiftClash, situationFor, work, type JobProgress } from '../systems/Jobs';
+import { answerRestock, applicationCheck, applicationResult, clockInBlocker, decline, hire, hireBlocker, levelOf, levelSummary, missedNotice, nextRestock, nextShift, offerText, openShift, pickRestock, promote, promotionBlocker, promotionReady, quit, shiftClash, situationFor, work, type JobProgress } from '../systems/Jobs';
 import { formatDate, formatDateShort } from '../systems/Calendar';
 import type { MenuOption } from '../ui/Menu';
 import { getOffer, type OfferId, type ServiceOffer } from '../data/services';
@@ -26,7 +26,10 @@ import { getNpc } from '../data/npcs';
 import { heldPackage, liveFavor } from '../systems/Neighborhood';
 import { accept as acceptDelivery, acceptBlocker, acceptShift, cancel as cancelDelivery, CANCEL_CARRYING_LINE, collectCompanyBikes, counterTask, deliver as deliverPackage, deliveryHint, emptyDelivery, endOpen, lendForShift, pickUp, shiftOfRun, type Result as DeliveryResult } from '../systems/Delivery';
 import { deliveriesOn, getDelivery, shiftsOn, type DeliveryDef, type ShiftDef } from '../data/deliveries';
+import { discard as discardErrand, holding } from '../systems/AlleyErrand';
+import { ALLEY_SPOTS } from '../data/alleyDeals';
 import { tensionBand, tensionLine, WORK_GAIN, WORK_LATE_GAIN } from '../systems/Wellbeing';
+import { foodHunger } from '../systems/Needs';
 import { buyTicket, fixtureLine, offer, ticketLine, venueOf } from '../systems/Tickets';
 import { absMinute } from '../systems/Handoff';
 import { characterDay } from '../systems/Characters';
@@ -473,15 +476,37 @@ export class Menus {
       const left = run.deadline - state.absMinute();
       options.push({ label: `Paquete de reparto para ${runDef.to.label}`, detail: left >= 0 ? `quedan ${left} min` : `fuera de plazo (${-left} min)`, disabled: 'Se entrega en el mostrador del destino.' });
     }
+    // ALLEY-01 · el paquete del callejón: la custodia es el encargo (systems/AlleyErrand). Activo, sólo de lectura; vencido, se tira aquí.
+    const alley = holding(state.alley);
+    const alleyAt = options.length;
+    if (alley) {
+      const dest = ALLEY_SPOTS.find((s) => s.id === alley.to)?.name ?? 'el otro callejón';
+      const when = Math.floor(alley.deadline / 1440) === Math.floor(state.absMinute() / 1440) ? 'hoy' : 'mañana';
+      options.push(alley.status === 'active'
+        ? { label: 'Paquete cerrado', detail: `${dest}, antes de las 23:59 de ${when}`, disabled: `Se entrega en ${dest}.` }
+        : { label: 'Paquete cerrado · vencido', detail: 'tirarlo' });
+    }
     // VID-07 · cómo vas de tensión, sólo de lectura (systems/Wellbeing).
     options.push({ label: tensionLine(tensionBand(state.wellbeing)), disabled: 'Andar, el deporte y una charla la bajan; el trabajo la sube.' });
+    // LIFE-02 · hambre y bienestar, sólo de lectura (systems/Needs).
+    options.push({ label: `Hambre ${state.hunger}`, disabled: 'Baja con las horas; comer la sube.' });
+    options.push({ label: `Bienestar ${state.mood}`, disabled: 'Cómo te va el día.' });
     options.push({ label: 'Cerrar' });
     const shop = buyer && allLocations().find((l) => l.racks?.some((r) => r.store === buyer.storeId));
     const street = shop?.portals.find((p) => !p.train)?.to.location;
     const resold = buyer ? ` Lo de segunda mano lo recompra ${buyer.store}${street ? ` (${getLocation(street).name})` : ''}, con tique.` : '';
-    // Siempre van la línea de tensión y «Cerrar»: con sólo esas dos, no llevas nada.
-    const text = options.length === 2 ? 'No llevas nada encima.' : `Lo que llevas encima.${resold}`;
+    // Siempre van las líneas de tensión, hambre y bienestar y «Cerrar»: con sólo esas cuatro, no llevas nada.
+    const text = options.length === 4 ? 'No llevas nada encima.' : `Lo que llevas encima.${resold}`;
     menu.open('Bolsa', text, options, (i) => {
+      if (alley?.status === 'expired' && i === alleyAt) {
+        const o = discardErrand(state.alley);
+        if (o.ok) {
+          state.setAlley(o.state);
+          this.host.persist();
+        }
+        this.openBag(o.ok ? 'Tiras el paquete en el primer contenedor que ves.' : '');
+        return;
+      }
       if (i >= ids.length) {
         menu.close();
         return;
@@ -490,6 +515,8 @@ export class Menus {
       if (result.ok) {
         state.wallet = result.wallet;
         state.energy += result.energy ?? 0;
+        // LIFE-02: en la misma transición que resta la unidad (comida +40, tentempié +15, bebida 0).
+        state.eat(foodHunger(getItem(ids[i])));
         this.host.persist();
       }
       this.openBag(result.message, i);
@@ -647,6 +674,8 @@ export class Menus {
       return [{ option: { label: job.offerLabel ?? JOB_FALLBACK.offerLabel, detail: 'oferta' }, run: () => this.jobOffer(job, back) }];
     }
     const lvl = levelOf(contract);
+    // WORK-02: fichado y trabajando (empleo con tareas): aquí se recoge la reposición y se cierra el turno.
+    if (contract.open && job.tasks) return this.openShiftEntries(job, contract, back);
     const out: { option: MenuOption; run: () => void }[] = [{
       option: { label: `Fichar · ${lvl.title}`, detail: euros(lvl.wage), disabled: clockInBlocker(contract, this.now(), state.energy) ?? undefined },
       run: () => this.shiftDecision(job, back),
@@ -754,6 +783,73 @@ export class Menus {
     }, () => back());
   }
 
+  // ------------------------------------------------------------ WORK-02 · turno con tareas
+
+  /** Con el turno abierto: la reposición (aceptarla, recoger la siguiente unidad) y cerrar el turno. */
+  private openShiftEntries(job: JobDef, contract: JobProgress, back: (n?: string) => void): { option: MenuOption; run: () => void }[] {
+    const o = contract.open!;
+    const r = o.tasks.restock;
+    const rackOf = (g: string): string => job.tasks!.restock.find((x) => x.garment === g)?.rack ?? '';
+    const out: { option: MenuOption; run: () => void }[] = [];
+    if (r.status !== 'active') out.push({ option: { label: 'Reposición: hacerla ahora', detail: r.status === 'later' ? 'aplazada' : 'pendiente' }, run: () => this.answerRestock(job, true, back) });
+    else {
+      const next = nextRestock(o);
+      if (r.holding) out.push({ option: { label: `Llevas: ${getGarment(r.holding).name}`, detail: `a «${rackOf(r.holding)}»`, disabled: `Colócalo en el perchero «${rackOf(r.holding)}».` }, run: () => {} });
+      else if (next) out.push({ option: { label: `Recoger: ${getGarment(next).name}`, detail: `${r.placed.length}/${r.items.length} colocados` }, run: () => this.pickRestock(job, back) });
+      else out.push({ option: { label: 'Reposición hecha', detail: `${r.placed.length}/${r.items.length}`, disabled: 'Los tres productos están en su sitio.' }, run: () => {} });
+    }
+    out.push({ option: { label: 'Terminar el turno', detail: `fichado a las ${String(Math.floor((o.at % 1440) / 60)).padStart(2, '0')}:${String(o.at % 60).padStart(2, '0')}` }, run: () => this.endShift(job, back) });
+    return out;
+  }
+
+  /** Lo que dice quien manda al fichar: la reposición. «Dejarla para después» la deja pendiente hasta el cierre. */
+  private askRestock(job: JobDef, back: (n?: string) => void): void {
+    const { dialogue } = this.services;
+    const boss = job.manager.split(',')[0];
+    dialogue.ask(boss, ['Necesitamos reponer algunos productos antes de que llegue más gente.'], ['Hacer la reposición', 'Dejarla para después'], (i) => this.answerRestock(job, i === 0, back), 1);
+  }
+
+  private answerRestock(job: JobDef, accept: boolean, back: (n?: string) => void): void {
+    const { state, dialogue } = this.services;
+    const fresh = state.job;
+    const r = fresh?.open ? answerRestock(fresh, accept) : null;
+    if (!r?.ok) return back();
+    state.setJob(r.progress);
+    this.host.persist();
+    if (!accept) return back('La reposición queda pendiente: puedes hacerla desde aquí antes de terminar el turno.');
+    const next = nextRestock(r.progress.open!);
+    const rack = job.tasks!.restock.find((x) => x.garment === next)?.rack;
+    this.services.menu.close();
+    // Como al recoger: se cierra y el jugador sigue (la recogida está aquí mismo, en el fichaje).
+    dialogue.start(job.manager.split(',')[0], next ? [`Están aquí, en la sala de personal. Empieza por ${getGarment(next).name.toLowerCase()}: van en «${rack}».`] : ['Ya está todo en su sitio.']);
+  }
+
+  private pickRestock(job: JobDef, back: (n?: string) => void): void {
+    const { state, menu, dialogue } = this.services;
+    const fresh = state.job;
+    const r = fresh?.open ? pickRestock(fresh) : null;
+    if (!r) return back();
+    if (!r.ok) return back(r.reason);
+    state.setJob(r.progress);
+    this.host.persist();
+    const g = r.progress.open!.tasks.restock.holding!;
+    menu.close();
+    dialogue.start('Tú', [`Coges una unidad: ${getGarment(g).name}. Va en el perchero «${job.tasks!.restock.find((x) => x.garment === g)?.rack}».`]);
+  }
+
+  /** Cerrar el turno en el fichaje: el cobro de siempre con las tareas sumadas (GameState.closeShift) y pasa el tiempo. */
+  private endShift(job: JobDef, back: (n?: string) => void): void {
+    const { state, menu, clock, dialogue } = this.services;
+    const out = state.closeShift(this.now(), zoneOf(state.locationId));
+    if (!out) return back();
+    menu.close();
+    clock.advanceMinutes(out.minutes);
+    this.host.persist();
+    const ready = promotionReady(out.progress, state.study.unlocks) ? `${job.manager.split(',')[0]} quiere hablar contigo antes de que te vayas.` : '';
+    dialogue.start(job.employer, [...out.lines, ready, `${formatClock(state.day, state.hour, state.minute)}.`].filter(Boolean));
+    dialogue.once('close', () => back());
+  }
+
   /** El turno de verdad con la elección hecha: se vuelve a mirar el contrato, se cobra, pasa el tiempo y se cuenta. */
   private clockIn(job: JobDef, back: (n?: string) => void, choice: JobChoice, extraMinutes = 0, note = ''): void {
     const { state, menu, clock, dialogue } = this.services;
@@ -763,6 +859,17 @@ export class Menus {
     if (!fresh || fresh.job !== job.id || fresh.status !== 'active' || fresh.shifts[state.day]) return back();
     const blocked = clockInBlocker(fresh, this.now(), state.energy);
     if (blocked) return back(blocked);
+    // WORK-02: con tareas, fichar abre el turno (cobro y puntos al cerrarlo); sin ellas, el fichaje de siempre.
+    if (job.tasks) {
+      state.setJob(openShift(fresh, this.now(), choice, extraMinutes));
+      this.host.persist();
+      menu.close();
+      if (note) {
+        dialogue.start(job.employer, [note]);
+        dialogue.once('close', () => this.askRestock(job, back));
+      } else this.askRestock(job, back);
+      return;
+    }
     const out = work(fresh, this.now(), choice, tensionBand(state.wellbeing));
     menu.close();
     state.setJob(out.progress);
@@ -2852,7 +2959,7 @@ export class Menus {
     const { state, menu, clock } = this.services;
     const now = (state.day - 1) * 1440 + state.hour * 60 + state.minute;
     const f = settle(state.fitness, now);
-    const context = { money: state.money, hour: state.hour, minute: state.minute, at: now };
+    const context = { money: state.money, hour: state.hour, minute: state.minute, at: now, hunger: state.hunger };
     const quotes = INTENSITY_ORDER.map(i => quote(f, station, i, state.energy, context));
     const options: MenuOption[] = INTENSITY_ORDER.map((i, k) => ({
       label: INTENSITIES[i].label,
@@ -2877,7 +2984,7 @@ export class Menus {
   openKickClass(station: StationId, onStart: (exam: boolean) => void): void {
     const { state, menu, clock } = this.services;
     const now = (state.day - 1) * 1440 + state.hour * 60 + state.minute;
-    const q = quote(settle(state.fitness, now), station, 'normal', state.energy, { money: state.money, hour: state.hour, minute: state.minute, at: now });
+    const q = quote(settle(state.fitness, now), station, 'normal', state.energy, { money: state.money, hour: state.hour, minute: state.minute, at: now, hunger: state.hunger });
     const tkd = state.fitness.taekwondo ?? START_TKD;
     const technique = state.fitness.skills?.taekwondo ?? 0;
     const exam = examReady(tkd, technique);
@@ -2923,6 +3030,8 @@ export class Menus {
     const inv = this.services.state.wallet.inventory;
     const detail = (a: ActivityDef): string => {
       if (a.cost) return euros(a.cost);
+      const food = a.eatsFromBag ? bagFood(inv) : undefined;
+      if (food) return `gasta ${getItem(food).name.toLowerCase()}`;
       const uses = ingredientsOf(a);
       if (uses.length === 0) return '';
       if (!a.produces) return `gasta ${uses.map((c) => getItem(c.item).name.toLowerCase()).join(' y ')} · te quedan ${inv[uses[0].item] ?? 0}`;
@@ -2965,7 +3074,7 @@ export class Menus {
         dialogue.start(title, [blocked]);
         return;
       }
-      const out = perform(def);
+      const out = perform(def, state.wallet.inventory);
       const r = applyOutcome(state.wallet, out);
       if (!r.ok) {
         dialogue.start(title, [r.message]);
@@ -2977,6 +3086,9 @@ export class Menus {
       });
       state.energy += out.energy;
       clock.advanceMinutes(out.minutes);
+      // LIFE-02: después del reloj (el hambre del rato ya contada), lo que da la actividad; el bienestar, una vez por clave.
+      if (out.hunger) state.eat(out.hunger);
+      if (out.mood) state.addMood(out.mood, moodKey(def, state.day, state.absMinute()));
       // VID-12: el turno suelto de un puesto (data/jobs.ts `casual`) cuenta para la guía.
       if (JOBS.some((j) => j.casual === def.id)) this.markJob('casual');
       this.host.persist();

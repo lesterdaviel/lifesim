@@ -25,6 +25,8 @@ export interface ItemDef {
   plural?: string;
   /** Nombre corto para el detail de un menú estrecho («compra y pan: 2 platos»). */
   short?: string;
+  /** LIFE-02 · una comida de verdad (quita +40 de hambre); el resto de `food` es tentempié (systems/Needs.foodHunger). */
+  meal?: true;
 }
 
 /** Lo que cabe de cada cosa en la bolsa: comprar más se niega y se explica (systems/Commerce.checkout). */
@@ -36,15 +38,15 @@ export const ITEMS: readonly ItemDef[] = [
   { id: 'energy-drink', name: 'Bebida energética', kind: 'drink', energy: 15, use: 'Sabe a pila. Pero despierta.' },
   { id: 'chips', name: 'Patatas fritas', kind: 'food', energy: 5, use: 'La bolsa es más grande que lo que trae.' },
   { id: 'chocolate', name: 'Chocolatina', kind: 'food', energy: 8, use: 'Medio minuto de felicidad.' },
-  { id: 'sandwich', name: 'Sándwich', kind: 'food', energy: 12, use: 'Pan de molde y esperanza. Llena.' },
+  { id: 'sandwich', name: 'Sándwich', kind: 'food', meal: true, energy: 12, use: 'Pan de molde y esperanza. Llena.' },
   { id: 'coffee', name: 'Café con leche', kind: 'drink', energy: 10, use: 'Ahora sí.' },
   { id: 'croissant', name: 'Cruasán', kind: 'food', energy: 8, use: 'Deja migas en todas partes.' },
   // Segunda tanda: la compra (para cocinar en casa), la panadería y la farmacia.
   { id: 'groceries', name: 'Bolsa de la compra', short: 'compra', kind: 'ingredient', where: 'en la cocina de casa, con una barra de pan, salen 2 platos caseros', use: 'Arroz, huevos, verdura y algo de pescado. Da para una comida de verdad, si la cocinas.' },
   // VID-09: lo que sale de cocinar (data/activities.ts 'cook'); se come desde la bolsa o se comparte en una quedada en casa.
-  { id: 'home-meal', name: 'Plato casero', plural: 'platos caseros', short: 'platos', kind: 'food', energy: 15, max: 4, use: 'Arroz con verdura y huevo, en su táper. Sabe a casa.' },
+  { id: 'home-meal', name: 'Plato casero', plural: 'platos caseros', short: 'platos', kind: 'food', meal: true, energy: 15, max: 4, use: 'Arroz con verdura y huevo, en su táper. Sabe a casa.' },
   // Súper Rosales (CV-02): lo que faltaba para comer sin cocinar, un zumo y el gel de la ducha de casa.
-  { id: 'ready-meal', name: 'Plato preparado', kind: 'food', energy: 16, use: 'Lentejas de tarrina, templadas a medias. Llenan igual.' },
+  { id: 'ready-meal', name: 'Plato preparado', kind: 'food', meal: true, energy: 16, use: 'Lentejas de tarrina, templadas a medias. Llenan igual.' },
   { id: 'juice', name: 'Zumo de naranja', kind: 'drink', energy: 7, use: 'Del brik, frío. Sabe a desayuno aunque sean las seis.' },
   // VID-01 · Taller Biciclo (Campo Alto): un objeto duradero, una por persona. BIKE-01: aparece aparcada delante de casa.
   { id: 'bike', name: 'Bicicleta de ciudad', kind: 'gear', where: 'Tu bici: la encuentras aparcada delante de casa. E para montar.', max: 1, use: 'Cuadro de acero, guardabarros y cesta delantera.' },
@@ -88,7 +90,7 @@ export const ITEMS: readonly ItemDef[] = [
   { id: 'ice-lolly', name: 'Polo de limón', kind: 'food', energy: 5, use: 'Ácido, frío, y los dedos pegajosos hasta mañana.' },
   // CAS-06 · la barra de la Taberna La Lonja (Casco Antiguo).
   { id: 'tapa-tortilla', name: 'Pincho de tortilla', kind: 'food', energy: 10, use: 'Jugosa por dentro, con cebolla. Sin discusión.' },
-  { id: 'tapa-bravas', name: 'Ración de bravas', kind: 'food', energy: 13, use: 'Patata frita, salsa que pica lo justo y un palillo por cabeza.' },
+  { id: 'tapa-bravas', name: 'Ración de bravas', kind: 'food', meal: true, energy: 13, use: 'Patata frita, salsa que pica lo justo y un palillo por cabeza.' },
   { id: 'transport', name: 'Tarjeta de transporte', kind: 'card' },
   // Para llevar de pizzerías, hamburgueserías y sushi (data/foodItems.ts).
   ...takeawayItems,

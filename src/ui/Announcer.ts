@@ -1,4 +1,4 @@
-import { messageMs } from '../config/comfort';
+import { messageMs } from '../config/comfort.ts';
 
 const VISIBLE_MS = 5_000;
 
@@ -7,6 +7,7 @@ export class Announcer {
   private readonly root: HTMLElement;
   private readonly text: HTMLElement;
   private hideTimer: number | undefined;
+  private readonly pending: string[] = [];
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -23,8 +24,22 @@ export class Announcer {
     this.hideTimer = window.setTimeout(() => this.hide(), messageMs(VISIBLE_MS));
   }
 
+  /**
+   * LIFE-02 · sin pisar lo que se lee ahora: si hay un anuncio a la vista, sale cuando ese acabe (los avisos de
+   * hambre y cansancio). `say` sigue sustituyendo como siempre; lo encolado espera igual.
+   */
+  queue(message: string): void {
+    if (!this.root.classList.contains('is-visible')) {
+      this.say(message);
+      return;
+    }
+    if (!this.pending.includes(message)) this.pending.push(message);
+  }
+
   hide(): void {
     window.clearTimeout(this.hideTimer);
     this.root.classList.remove('is-visible');
+    const next = this.pending.shift();
+    if (next !== undefined) this.say(next);
   }
 }

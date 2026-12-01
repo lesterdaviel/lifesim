@@ -328,6 +328,19 @@ export const CHARACTERS: readonly CharacterDef[] = [
         ],
       },
       {
+        // SOCIAL-02 · Ha quedado con el jugador dentro del Pausa a las siete (data/saraStory.ts, plan 'tarde').
+        id: 'plan-tarde',
+        days: ANY_DAY,
+        weight: 1,
+        story: true,
+        stops: [
+          { at: '11:00', point: 'CLOTHING_STORE_RACK_03', lines: ['Esta tarde he quedado en el Pausa. A las siete, ¿eh?'], going: ['Paso por Hilo un momento.'] },
+          inside('12:30', SARA_HOME, 'Me subo a trabajar un rato.'),
+          { at: '18:50', point: 'CAFE_TABLE_05', alt: ['CAFE_WINDOW_SEAT'], lines: ['Aquí, dentro del Pausa. Como quedamos.'], going: ['Voy al Pausa, que he quedado.'] },
+          inside('20:15', SARA_HOME, 'Me subo a casa. Hasta otra.'),
+        ],
+      },
+      {
         // Ha quedado con el jugador para un brunch en el Molinillo y mirar Retales.
         id: 'plan-carmen',
         days: on('wednesday', 'saturday'),

@@ -45,10 +45,11 @@ export class AlleyDealView {
   }
 
   /** `t`: minutos absolutos. `authorities`: tiles de quien lleva uniforme por aquí (hoy, nadie en la calle). */
-  update(t: number, player: TilePoint, authorities: readonly TilePoint[] = []): void {
+  /** `engaged`: el vendedor le está ofreciendo el encargo al jugador (ALLEY-01): mirarle no le corta el rato. */
+  update(t: number, player: TilePoint, authorities: readonly TilePoint[] = [], engaged = false): void {
     // Hablarles es quedarse a mirar: se acabó.
     if (this.agents.some((a) => a.talking)) this.deal.interrupt(t, 'player', player);
-    this.deal.observe(t, player, authorities);
+    this.deal.observe(t, player, authorities, engaged);
     const present = this.deal.presentAt(t);
     const here = new Set<number>();
     for (const p of present) {

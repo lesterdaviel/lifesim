@@ -42,8 +42,12 @@ export interface ActivityDef {
   consumes?: Ingredient | readonly Ingredient[];
   /** Lo que deja en la bolsa al acabar (cocinar: platos caseros). Si no cabe, no se empieza. */
   produces?: { item: string; qty: number };
-  /** Lo que cambia al acabar: dinero que se gana y energía (negativa si cansa). */
-  effects: { money?: number; energy?: number };
+  /** LIFE-02: gasta una unidad de comida o ingrediente de la bolsa (la primera en el orden de ITEMS). Sin ninguna, no se puede. */
+  eatsFromBag?: true;
+  /** LIFE-02: el bienestar cuenta una vez por noche (clave del día de despertar); sin esto, una vez por acción completada. */
+  moodOnce?: 'night';
+  /** Lo que cambia al acabar: dinero, energía (negativa si cansa) y, LIFE-02, hambre y bienestar (systems/Needs). */
+  effects: { money?: number; energy?: number; hunger?: number; mood?: number };
   /** Lo que se cuenta al acabar. */
   lines: readonly string[];
 }
@@ -90,7 +94,8 @@ export const PLACE_ACTIVITIES: readonly ActivityDef[] = [
     id: 'sleep',
     name: 'Dormir (8 h)',
     minutes: 8 * 60,
-    effects: { energy: 70 },
+    moodOnce: 'night',
+    effects: { energy: 70, mood: 5 },
     lines: ['Te metes en la cama y el mundo sigue sin ti un rato.', 'Te despiertas con la marca de la almohada en la cara.'],
   },
   {
@@ -114,7 +119,7 @@ export const PLACE_ACTIVITIES: readonly ActivityDef[] = [
     id: 'shower',
     name: 'Ducharse (15 min)',
     minutes: 15,
-    effects: { energy: 6 },
+    effects: { energy: 6, mood: 5 },
     lines: ['Agua caliente hasta que se empaña el espejo. Sales otra persona.', 'El calentador tarda en arrancar. Luego no hay quien te saque.'],
   },
   // Con el gel del súper (data/items.ts shower-gel): una ducha por unidad, y se nota.
@@ -123,8 +128,25 @@ export const PLACE_ACTIVITIES: readonly ActivityDef[] = [
     name: 'Ducharse con gel (20 min)',
     minutes: 20,
     consumes: { item: 'shower-gel' },
-    effects: { energy: 10 },
+    effects: { energy: 10, mood: 5 },
     lines: ['Espuma hasta las orejas y el baño oliendo a «brisa marina». Sales nuevo.'],
+  },
+  // LIFE-02: la nevera de casa. Se come una unidad de lo que se trae en la bolsa (comida o ingrediente).
+  {
+    id: 'fridge-meal',
+    name: 'Preparar algo de comer (20 min)',
+    minutes: 20,
+    eatsFromBag: true,
+    effects: { hunger: 40 },
+    lines: ['Sacas lo que traes, lo apañas en un plato y comes de pie junto a la encimera.'],
+  },
+  // LIFE-02: el sofá del salón.
+  {
+    id: 'sofa-rest',
+    name: 'Descansar 30 minutos',
+    minutes: 30,
+    effects: { energy: 8, mood: 3 },
+    lines: ['Te dejas caer en el sofá con los pies en alto. Media hora sin hacer nada, y se nota.'],
   },
   // Sólo en la casa con la mejora «Sofá de lectura» (data/housing.ts): descansar sin gastar nada.
   {

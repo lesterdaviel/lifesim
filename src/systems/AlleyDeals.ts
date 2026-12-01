@@ -299,7 +299,7 @@ export class AlleyDeal {
    * queda muy cerca un rato, o alguien de uniforme entra en su radio, se
    * interrumpe. Fuera de eso, sólo se mira.
    */
-  observe(t: number, player: TilePoint, authorities: readonly TilePoint[] = []): void {
+  observe(t: number, player: TilePoint, authorities: readonly TilePoint[] = [], engaged = false): void {
     const s = this.state;
     // Un fotograma son centésimas de minuto: un salto mayor (otra escena, dormir, el reloj adelantado) no cuenta como quedarse mirando.
     const dt = s.lastT === undefined ? 0 : Math.max(0, Math.min(0.25, t - s.lastT));
@@ -312,6 +312,11 @@ export class AlleyDeal {
     const seller = ep.spot.seller;
     if (authorities.some((a) => Math.hypot(a.tx - seller.tx, a.ty - seller.ty) <= AWARE_TILES)) {
       this.interrupt(t, 'authority');
+      return;
+    }
+    // ALLEY-01: el vendedor te está ofreciendo el encargo (systems/AlleyErrand): no cuenta como quedarse mirando.
+    if (engaged) {
+      s.linger = 0;
       return;
     }
     const near = this.presentAt(t).some((p) => !p.moving && Math.hypot(p.x - player.tx, p.y - player.ty) <= NOTICE_TILES);
