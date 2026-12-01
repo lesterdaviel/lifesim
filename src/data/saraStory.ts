@@ -74,6 +74,7 @@ export const SARA_STORY: StoryDef = {
     sara_presentation_asked: 'Le invitó a la presentación del lookbook en Retales.',
     sara_presented: 'Fue a la presentación del lookbook.',
     sara_arc_done: 'El arco del lookbook se cerró.',
+    sara_tarde: 'Fue a la tarde en el Pausa y hablaron tranquilos (SOCIAL-02).',
   },
   baseMood: 64,
   metFlag: 'sara_met',
@@ -105,6 +106,35 @@ export const SARA_STORY: StoryDef = {
       missed: { set: ['sara_conflict'], clear: ['sara_apologized', 'sara_reconciled'], social: { trust: -12, friendship: -4, mood: -12 }, mood: -24, event: 'planton' },
     },
     ...visitPlans(VISIT),
+    // SOCIAL-02 · Una tarde con Sara: dentro del Pausa. Se llega de 19:00 a 19:30 y cuenta al hablarle (talk); sin
+    // llegar a tiempo, el plantón de siempre (StoryDef.missed).
+    tarde: {
+      routine: 'plan-tarde', point: 'CAFE_TABLE_05', from: '19:00', until: '19:30', place: 'el Pausa', days: ANY_DAY,
+      talk: {
+        ask: '¿Qué tal te está yendo todo últimamente?',
+        minutes: 60,
+        cost: 5,
+        choices: [
+          {
+            label: 'Estoy bastante agotado con el trabajo',
+            reply: ['Uf. Normal, con todo lo que llevas encima. No tienes que poder con todo a la vez, ¿eh?', 'Te escucha sin mirar el móvil ni una vez. Cuando acabas, pide otra ronda y cambia de tema para que desconectes.'],
+            then: { set: ['sara_tarde'], social: { friendship: 3 }, event: 'tarde-pausa', decision: ['tarde-charla', 'trabajo'] },
+            wellbeing: 5,
+          },
+          {
+            label: 'Me están saliendo bien las cosas',
+            reply: ['¿Sí? ¡Qué bien! ¿Y en qué proyectos andas ahora? Cuéntamelo todo, que yo te cuento los míos.', 'Te hace tres preguntas por cada respuesta. Se le nota que se alegra de verdad.'],
+            then: { set: ['sara_tarde'], social: { friendship: 4, trust: 2 }, event: 'tarde-pausa', decision: ['tarde-charla', 'proyectos'] },
+          },
+          {
+            label: 'La verdad es que necesito un consejo',
+            reply: ['«Estoy intentando organizar mejor mi vida», le dices.', 'Pues empieza por guardar tiempo para ti.', 'Lo dice despacio, como quien lo ha aprendido a base de no hacerlo.'],
+            then: { set: ['sara_tarde'], social: { trust: 4 }, event: 'tarde-pausa', decision: ['tarde-charla', 'consejo'] },
+            wellbeing: 5,
+          },
+        ],
+      },
+    },
     // El arco del lookbook.
     sesion: {
       routine: 'plan-sesion', point: 'CARMEN_PHOTO_01', from: '18:00', until: '19:30', place: 'el mural del Carmen', outdoor: true, days: NOT_SUNDAY,
@@ -296,6 +326,23 @@ export const SARA_STORY: StoryDef = {
         { label: 'Espera un poco', reply: ['Ya... Igual tenéis razón. Un mes más. Otro.'], then: { set: ['sara_tattoo_asked'], decision: ['tatuaje', 'no'] } },
       ],
     },
+    {
+      // SOCIAL-02 · Una tarde con Sara. En la primera semana, desde las 16:00 (si el reloj salta, en cuanto pueda ese
+      // día), una vez por partida: por el móvil o, sin vuestros números, al acabar una charla. Sólo si mañana a las 19:00
+      // está libre (StoryNow.sheFree) y no hay otro plan. Se contesta ese mismo día (ttl 0); después se olvida.
+      id: 'tarde-invita', once: true, phone: true, offer: 'tarde', offerIn: 1, ttl: 0,
+      when: { flags: ['sara_met'], notFlags: ['sara_conflict'], plan: 'none', maxDay: 7, after: '16:00' },
+      say: ['¡Ey! ¿Te apetece tomar algo mañana a las siete? Hace tiempo que no hablamos tranquilos.'],
+      choices: [
+        { label: 'Claro, nos vemos mañana', inDays: 1, reply: ['¡Genial! Mañana a las 19:00 en el Pausa. Te espero dentro.'], then: { decision: ['tarde', 'si'], event: 'tarde-quedada' } },
+        {
+          label: '¿Podemos dejarlo para pasado mañana?', inDays: 2, busy: ['Ese día no puedo.'],
+          reply: ['Vale, pasado mañana a las 19:00 en el Pausa. Apuntado.'], then: { decision: ['tarde', 'pasado'], event: 'tarde-quedada' },
+        },
+        // Sin efecto social: quedarse en casa no es un desaire.
+        { label: 'Prefiero quedarme en casa', reply: ['Vale, ya quedaremos otro día.'], then: { decision: ['tarde', 'no'], event: 'tarde-rechazada' } },
+      ],
+    },
     ...VISIT_BEATS.invite,
   ],
   openers: [
@@ -312,6 +359,10 @@ export const SARA_STORY: StoryDef = {
     // El día siguiente de lo vivido juntos: lo reconoce en persona (o te lo escribe, `messages`).
     { when: { ago: { event: 'sesion-fotos', days: 1 } }, text: ['Ayer hicimos las mejores fotos de mi vida. No exagero. Bueno, un poco.'] },
     { when: { ago: { event: 'presentacion', days: 1 } }, text: ['Todavía me tiemblan las piernas de ayer. Gracias por estar.'] },
+    // SOCIAL-02 · Lo que le contaste en el Pausa: lo recuerda la siguiente vez que os veis (unos días).
+    { when: { decision: ['tarde-charla', 'trabajo'], recent: { event: 'tarde-pausa', days: 5 } }, text: ['¿Qué tal con el trabajo? Me quedé pensando en lo que me contaste en el Pausa.'] },
+    { when: { decision: ['tarde-charla', 'proyectos'], recent: { event: 'tarde-pausa', days: 5 } }, text: ['¿Cómo van esos proyectos de los que me hablaste en el Pausa? Quiero novedades.'] },
+    { when: { decision: ['tarde-charla', 'consejo'], recent: { event: 'tarde-pausa', days: 5 } }, text: ['¿Ya te guardas algo de tiempo para ti? Te lo dije en el Pausa y me acuerdo, ¿eh?'] },
     { when: { flags: ['sara_arc_done'], decision: ['portada', 'mural'], chance: 0.5 }, text: ['Cada vez que paso por Retales miro la portada del mural. Elegiste bien.'] },
     { when: { flags: ['sara_arc_done'], decision: ['portada', 'bici'], chance: 0.5 }, text: ['La de la bici sigue en el escaparate. Gus dice que la gente se para a mirarla.'] },
     { when: { flags: ['sara_arc_done'], decision: ['lookbook', 'no'], chance: 0.4 }, text: ['La próxima colección me la fotografías tú. Ada ya se ha jubilado.'] },
@@ -342,6 +393,8 @@ export const SARA_STORY: StoryDef = {
   },
   // El seguimiento del día siguiente, por el móvil (en persona lo dice el opener `ago`).
   messages: [
+    // SOCIAL-02 · El día después de la tarde en el Pausa (si faltaste, lo que pasa es el plantón de siempre).
+    { id: 'tarde', when: { ago: { event: 'tarde-pausa', days: 1 } }, text: ['Me gustó lo de ayer. Tenemos que repetir.'] },
     { id: 'sesion', when: { ago: { event: 'sesion-fotos', days: 1 } }, text: ['Estoy editando las fotos de ayer y no me lo creo. Gracias por venir de verdad.'] },
     { id: 'reconciliacion', when: { ago: { event: 'reconciliacion', days: 1 } }, text: ['Lo de ayer en el Molinillo me sentó bien. Gracias por venir.'] },
     // Un plan de los de siempre que salió bien (también los quedados por el móvil, WorldScene.bridgePlans).

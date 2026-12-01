@@ -767,6 +767,21 @@ export function freeBetween(job: JobProgress | null, study: StudyState, day: num
   return true;
 }
 
+/**
+ * SOCIAL-02 · Si ese día el turno del jugador pisa la franja `from`–`until` (minutos del día), cómo decirlo; si no, null.
+ * Sólo avisa: no cambia ni cancela el turno.
+ */
+export function shiftClash(job: JobProgress | null, day: number, from: number, until: number): string | null {
+  if (job?.status !== 'active' || day < job.from) return null;
+  const lvl = levelOf(job);
+  if (!lvl.days.includes(weekIndex(day))) return null;
+  const start = lvl.start * 60;
+  const end = start + lvl.hours * 60;
+  if (!(start < until && end > from)) return null;
+  const hh = (m: number): string => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  return `Ese día tienes turno en ${getJob(job.job)?.employer ?? 'el trabajo'} de ${hh(start)} a ${hh(end)}.`;
+}
+
 // ================================================================
 // AVISOS
 // ================================================================

@@ -49,7 +49,7 @@ import { FUTSAL, futsalWeek, isOpen as pitchOpen, PenaltySession, recordTanda, t
 import { LEAGUES, type LeagueDef } from '../data/campoAltoLeague';
 import { HALF_SHOTS, MATCH_SHOTS, matchId, playedResult, playerFixture, recordPlayed, rivalGoals, type Fixture as LeagueFixture } from '../systems/League';
 import { personFrame, personTexture, showPerson } from '../world/TextureFactory';
-import { KIND_OF, afterLine, buildOf, practiceMma, summary, train, quote, settle, type Intensity } from '../systems/Fitness';
+import { HUNGRY_TO_TRAIN, KIND_OF, MIN_HUNGER_TO_TRAIN, afterLine, buildOf, practiceMma, summary, train, quote, settle, type Intensity } from '../systems/Fitness';
 import { ACADEMIES, getAcademy } from '../data/academies';
 import { charge, NO_MEMBERSHIP, settlePlan } from '../systems/Academy';
 import { formatDate } from '../systems/Calendar';
@@ -98,13 +98,14 @@ import { NPC } from '../entities/NPC';
 import { Walker } from '../entities/Walker';
 import { getNpc, PASSENGER_LOOKS, UNIFORM_LOOKS } from '../data/npcs';
 import { getJob as jobDef } from '../data/jobs';
-import { onShift } from '../systems/Jobs';
+import { nextRestock, onShift, placeRestock as placeRestockTask, serveRunner as serveRunnerTask, type JobProgress } from '../systems/Jobs';
+import { getGarment, getStore } from '../data/retail';
 import { CHARACTERS, type CharacterDef } from '../data/characters';
-import { catchUp, characterDay, routineFor, whereabouts, type RoutinePicker, type Whereabouts } from '../systems/Characters';
+import { catchUp, characterDay, committedAt, routineFor, whereabouts, type RoutinePicker, type Whereabouts } from '../systems/Characters';
 import { routineId as mateRoutineId } from '../systems/Roommate';
 import { STORIES } from '../data/saraStory';
 import { GUIDE, TOUR } from '../data/tour';
-import { freeBetween, type GuideMode } from '../systems/Agenda';
+import { freeBetween, shiftClash, type GuideMode } from '../systems/Agenda';
 import { homeEntry, installedIn } from '../systems/Housing';
 import {
   applyEffect,
@@ -127,6 +128,9 @@ import {
   routineOn,
   watchPlan,
   planLineFresh,
+  keepTalk,
+  minuteOf,
+  talkNow,
   type Effect,
   type NamedStory,
   type ReadyBeat,
@@ -136,6 +140,7 @@ import { cancelGathering, homeOffer, inviteHome, openGatheringOf, playerInGather
 import { getHome, HOMES } from '../data/housing';
 import { acceptFavor, canDeliverTo, declineFavor, deliverPackage, emptyNeighborhood, FAVOR_MINUTES, favorFor, favorOfferFor, offerFavor, pendingPackage, pickUpPackage, resolveFavor } from '../systems/Neighborhood';
 import { emptySocialEvents } from '../systems/SocialEvents';
+import { MEAL_HUNGER } from '../systems/Needs';
 import { offCamera, settleNamed, type StuckWatch } from '../systems/Recovery';
 import { pickTarget, tileAhead, wallBetween, type Candidate as PickCandidate } from '../systems/Interaction';
 import { stallVendors } from '../systems/PopUps';
@@ -150,6 +155,8 @@ import { working as workingAct } from '../systems/StreetActs';
 import { chatLine, memoryKey, openingFor, thanksLine } from '../systems/StreetSurvival';
 import { closedLines, isOpen, placeForInterior, placeInfo, placeOfPoint, REFUSED_LINE, type PlaceInfo } from '../systems/Places';
 import { canEnter, valueIn, zoneOf as reputationZone } from '../systems/Reputation';
+import { REPUTATION_TRIGGERS } from '../data/reputation';
+import type { WitnessChoice } from '../systems/Police';
 import { admit, heldSeat, mayStay, venueOf } from '../systems/Tickets';
 import { fixtureAt, nextMoment, stageAt, stateAt, timelineOf, type Timeline } from '../systems/MatchPlay';
 import { fanLine, fanMoment, kioskService, reactionTopic } from '../systems/Concourse';
@@ -161,7 +168,7 @@ import { StandView } from '../world/StandView';
 import type { MenuOption } from '../ui/Menu';
 import { AmbientDirector, ambientFrame, ambientSituation, facingTowards } from '../systems/AmbientActions';
 import type { AmbientPlacement, Placement } from '../entities/Character';
-import { tilePath } from '../systems/Navigation';
+import { PathApproach, tilePath, type ApproachEnd } from '../systems/Navigation';
 import { stopAtStation, journeyAfterPortal } from '../systems/Transit';
 import { Menus } from './Menus';
 import { CrowdView, type StandHook } from '../world/CrowdView';
@@ -178,8 +185,13 @@ import { pickFitting } from '../systems/Retail';
 import { Atmosphere } from '../world/Atmosphere';
 import { StreetEventView } from '../world/StreetEventView';
 import { AlleyDealView } from '../world/AlleyDealView';
+import { ShoutView } from '../world/ShoutView';
 import { alleySpotsOf } from '../systems/AlleyDeals';
+import { ERRAND, accept as acceptErrand, decline as declineErrand, episodeKey, errandTarget, report as reportErrand } from '../systems/AlleyErrand';
+import { ALLEY_SPOTS } from '../data/alleyDeals';
 import { STREET_EVENTS } from '../data/streetEvents';
+import { createBout as createStreetBout, endBout, FIGHT, raided, raidAfterMs, RULES as FIGHT_RULES, settle as settleFight, signUp as fightSignUp, stepBout as stepStreetBout, type Bout as StreetBout, type FightEvent, type Outcome } from '../systems/StreetFight';
+import type { Night } from '../systems/StreetEvents';
 import { EmergencyView } from '../world/EmergencyView';
 import { EMERGENCIES } from '../data/emergencies';
 import { ProtestView } from '../world/ProtestView';
@@ -192,6 +204,9 @@ import { WaterView } from '../world/WaterView';
 import { SkateParkView } from '../world/SkateParkView';
 import { ForegroundView } from '../world/Foreground';
 import { PopUpView } from '../world/PopUpView';
+import { WORKS } from '../data/works';
+import { Works } from '../systems/Works';
+import { WorksView } from '../world/WorksView';
 import { StringLightsView } from '../world/StringLights';
 import { DEBUG } from '../config/debug';
 import { isRainy, weatherAt, weatherEffects } from '../systems/Weather';
@@ -261,6 +276,10 @@ type Interactable =
   | { kind: 'spot'; x: number; y: number; name: string; activities: readonly string[]; wardrobe?: true; study?: string; gathering?: string; housing?: true | string; job?: string; lines?: readonly string[]; selfCheckout?: string; fitting?: { point: string; store: string; all: readonly string[] } }
   | { kind: 'event'; x: number; y: number; view: StreetEventView }
   | { kind: 'emergency'; x: number; y: number; view: EmergencyView }
+  // CRIME-01 · un robo a otra persona que el jugador tiene delante (StreetLife.witnessOffer), en la víctima.
+  | { kind: 'witness'; x: number; y: number }
+  // ALLEY-01 · el encargo del callejón (systems/AlleyErrand): la oferta del vendedor de un rato o la entrega en el destino.
+  | { kind: 'alley'; x: number; y: number; view: AlleyDealView; action: 'offer' | 'drop' }
   | { kind: 'seat'; x: number; y: number; seat: Seat }
   // BIKE-01 · una bici aparcada que se puede montar (la tuya o la de la empresa), o la que llevas (para bajarte).
   | { kind: 'bike'; x: number; y: number; id: string }
@@ -351,6 +370,10 @@ export class WorldScene extends Phaser.Scene {
   private npcCount = 0;
   /** Hasta cuándo (reloj de la escena) no se acepta E / «acción» tras llegar: el fundido y un doble toque. */
   private readyAt = 0;
+  /** UXN-03: create() pidió el bloqueo y el primer update() aún no lo ha re-armado; `arrivedAt`, cuándo lo hizo. */
+  private arrivalPending = false;
+  /** Público a propósito: sólo lo lee el e2e (scripts/qa/e2e.mjs installSampler); privado y sin lector, noUnusedLocals falla. */
+  arrivedAt: number | null = null;
   private leaving = false;
   /**
    * La puerta de calle por la que se entró al sitio de ahora. Un interior con dos puertas a la misma calle (las dos
@@ -370,6 +393,53 @@ export class WorldScene extends Phaser.Scene {
   recoveryStatus(): Record<string, unknown> {
     const sum = (w: StuckWatch | undefined) => w && { stuck: w.stuckCount(), recovered: w.stats.recovered, attempts: w.stats.attempts.slice(1), watching: [...w.entries].map(([k, e]) => ({ npc: k, level: e.level, stalledMs: Math.round(e.stall), forced: !!e.forced })) };
     return { crowd: sum(this.crowd?.watch), street: sum(this.street?.watch), metro: sum(this.metro?.watch), named: { ...this.namedRecovered }, obstacles: [...(this.crowd?.blocked ?? []), ...(this.street?.blocked ?? [])] };
+  }
+
+  /**
+   * Obras (systems/Works): una vez por minuto de juego pone o quita vallas con quien está ahora en la calle, las
+   * pinta y pasa la misma huella a la gente de la calle (systems/StreetLife.setWorks). Nada por localización: son
+   * las WORKS cuyo `location` es el de aquí.
+   */
+  private worksTick(): void {
+    const w = this.works;
+    if (!w) return;
+    const { day, hour, minute } = this.services.state;
+    const t = day * 1440 + hour * 60 + minute;
+    if (t === w.minute) return;
+    w.minute = t;
+    // Todos los tiles que toca el cuerpo del jugador y los de cada peatón (su posición puede estar entre dos tiles).
+    const occupied: TilePoint[] = [];
+    const b = this.player.body as Phaser.Physics.Arcade.Body | null;
+    if (b) {
+      for (let ty = Math.floor(b.y / TILE); ty <= Math.floor((b.bottom - 1) / TILE); ty++) {
+        for (let tx = Math.floor(b.x / TILE); tx <= Math.floor((b.right - 1) / TILE); tx++) occupied.push({ tx, ty });
+      }
+    } else occupied.push(this.playerTile());
+    for (const a of this.street?.agents ?? []) {
+      for (const tx of new Set([Math.floor(a.x), Math.ceil(a.x)])) for (const ty of new Set([Math.floor(a.y), Math.ceil(a.y)])) occupied.push({ tx, ty });
+    }
+    const others = this.street?.blocked.size ? [{ id: 'recovery', tiles: this.street.blocked }] : [];
+    const tiles = new Set<string>();
+    for (const works of w.list) {
+      works.update(t, { loc: w.loc, occupied, others });
+      if (works.cancelledOn(day)) this.services.state.cancelWorks(works.def.id, day);
+      for (const k of works.footprint(t)) tiles.add(k);
+    }
+    w.view.sync(t);
+    this.street?.setWorks(tiles);
+  }
+
+  /** Depuración y e2e: fase de cada obra, tiles cerrados, cuerpos activos y rutas rehechas por las obras. */
+  worksStatus(): Record<string, unknown> | null {
+    const w = this.works;
+    if (!w) return null;
+    const t = w.minute;
+    return {
+      t,
+      works: w.list.map((x) => ({ id: x.def.id, phase: x.phase(t), lifecycle: x.lifecycle(t).lifecycle, reason: x.reason(t), closed: x.closed(t), tiles: [...x.footprint(t)].sort() })),
+      view: w.view.status(),
+      reroutes: this.street?.worksReroutes ?? 0,
+    };
   }
 
   /** Depuración (lifesim.npc.force): corta el paso al NPC que anda más cerca del jugador y lo da por atascado. */
@@ -461,6 +531,10 @@ export class WorldScene extends Phaser.Scene {
    * una vez y olvidadas cuando cambian ahí (evento 'story'): la rutina del día se consulta cada fotograma.
    */
   private readonly stories = new Map<string, NamedStory>();
+  /** SOCIAL-02 · Con quién está abierta la charla de una quedada (PlanDef.talk). */
+  private dateTalk: string | null = null;
+  /** SOCIAL-02 · Una respuesta del móvil que pisa tu turno, esperando «Confirmar igualmente» o «Volver atrás». */
+  private storyConfirm: { npc: string; index: number } | null = null;
   /** Lo que su historia tiene que decir (un microevento, un saludo, «¡has venido!»): sale en cuanto el jugador está libre. */
   private storyQueue: (() => void)[] = [];
   /** El móvil (systems/Phone): el último minuto y la última franja ya mirados. */
@@ -479,6 +553,11 @@ export class WorldScene extends Phaser.Scene {
   private crowd: Crowd | null = null;
   /** Gente de la calle (data/streets.ts), sólo en exteriores con perfil. */
   private street: StreetLife | null = null;
+  /** Los gritos de esa gente (StreetLife.shoutsNow), efímeros. */
+  private shouts: ShoutView | null = null;
+  /** CRIME-01 · El jugador va solo hacia la víctima a la que avisa (Navigation.PathApproach) y cómo acabó el último. */
+  private approach: PathApproach | null = null;
+  private approachEnded: ApproachEnd | null = null;
   /** Perros y palomas de la calle (sólo donde hay calle con gente). */
   private wildlife: WildlifeView | null = null;
   private signals: SignalView | null = null;
@@ -490,6 +569,8 @@ export class WorldScene extends Phaser.Scene {
   private streetEvents: StreetEventView[] = [];
   private protests: ProtestView[] = [];
   private alleyDeals: AlleyDealView[] = [];
+  /** ALLEY-01 · el callejón cuyo vendedor te está ofreciendo el encargo (diálogo abierto), o null. */
+  private alleyTalk: AlleyDealView | null = null;
   private ringBodies: Phaser.GameObjects.Zone[] = [];
   /** Emergencias del sitio (data/emergencies.ts) y el cuerpo sólido de la autobomba aparcada de cada una. */
   private emergencies: EmergencyView[] = [];
@@ -511,6 +592,8 @@ export class WorldScene extends Phaser.Scene {
   private foreground: ForegroundView | null = null;
   /** Los eventos de la calle (data/popups.ts): puestos, carpa, cabina del DJ… según el calendario. */
   private popUps: PopUpView | null = null;
+  /** Obras de aquí (data/works.ts, systems/Works): se decide y se pinta una vez por minuto de juego. */
+  private works: { loc: LocationDef; list: Works[]; view: WorksView; minute: number } | null = null;
   /** Guirnaldas de bombillas (LocationDef.garlands). */
   private garlands: StringLightsView | null = null;
   /** Bordes y datos de las zonas (data/zones.ts): sólo con el modo depuración (config/debug.ts). */
@@ -594,6 +677,10 @@ export class WorldScene extends Phaser.Scene {
   /** El ring reservado para un combate (puestos de dentro), hasta `until` (minuto absoluto) o hasta acabar el combate. */
   private ringHold: { location: string; until: number; points: Set<string> } | null = null;
   private spar: { bout: Bout; selected: MoveId; view: SparringView | null; entry?: Entry; ready: boolean; from: Vec2; opponent: string; style: Style; last: number; hud: number; releasing: boolean } | null = null;
+  /** FIGHT-01 · peleando en el patio (systems/StreetFight): el mundo espera, como en la academia. */
+  private fight: { view: StreetEventView; night: Night; bout: StreetBout; raidMs: number | null; ready: boolean; from: Vec2; releasing: boolean; hud: number; rival: string; blocked: boolean } | null = null;
+  /** FIGHT-01 · el acercamiento automático va a mirar la pelea (no a avisar a una víctima). */
+  private approachTo: TilePoint | null = null;
   /** DEC-06 · el punto del probador en que está el jugador (va en `claimed`); null fuera. */
   private fittingRoom: string | null = null;
   private workout: { point: string; station: StationId; intensity: Intensity; minutes: number; startMinute: number; from: Vec2; releasing: boolean; hintAt: number; mates: Set<string>; kicks?: KickState } | null = null;
@@ -827,6 +914,7 @@ export class WorldScene extends Phaser.Scene {
     this.street = streetProfile ? new StreetLife(def, streetProfile) : null;
     // El presupuesto de la calidad (config/budgets.ts) es un tope de verdad, no sólo una medida.
     if (this.street) this.street.ceiling = BUDGETS[QUALITY.level].agents;
+    this.shouts = this.street ? new ShoutView(this) : null;
     // Un carterista de la calle (systems/Pickpocket) va a por el jugador: se lleva efectivo, nunca más de lo que lleva.
     if (this.street) {
       // Devuelve lo que de verdad se llevó: es lo que consta si se avisa a la patrulla (systems/Police).
@@ -837,12 +925,22 @@ export class WorldScene extends Phaser.Scene {
           state.as('Te han robado', () => {
             state.money = Math.round((state.money - took) * 100) / 100;
           });
+          // LIFE-02: un robo con pérdida real baja el ánimo una vez (clave por minuto de juego).
+          state.addMoodEvent(-10, `robbed:${this.absMinute()}`);
           // Se guarda ya: cargar la partida en los segundos antes del autoguardado no devuelve el dinero.
           this.persist();
         }
         // Si lo nota, lo sabe en el momento (también si no se llevó nada); si no, lo verá en la cartera.
         if (noticed) this.services.dialogue.start('Tú', [took > 0 ? `¡Eh! ¡Alguien te ha metido la mano en el bolsillo! Te faltan ${euros(took)}.` : '¡Eh! Notas una mano en el bolsillo y te apartas a tiempo: no se lleva nada.']);
         return took;
+      };
+      // CRIME-01: lo que hizo el jugador al ver un robo ya cuenta (aviso entregado, patrulla que atendió): reputación del
+      // barrio con la clave de la denuncia (Reputation.apply no la cuenta dos veces) y se guarda en el momento.
+      this.street.onWitness = ({ kind, record }) => {
+        if (kind === 'warned') this.endApproach('arrived');
+        const state = this.services.state;
+        state.addReputation(reputationZone(state.locationId), REPUTATION_TRIGGERS[kind === 'warned' ? 'witness-warn' : 'witness-police'].delta, `witness:${record}`);
+        this.persist();
       };
     }
     // Los personajes, primero: nadie de la gente anónima aparece sentado en su sitio.
@@ -871,6 +969,7 @@ export class WorldScene extends Phaser.Scene {
     this.crowdViews.push(...this.protests.map((p) => p.crowd));
     // Algún rato de trapicheo en un callejón escondido (data/alleyDeals.ts): gente de la calle, una CrowdView más.
     this.alleyDeals = alleySpotsOf(def.id).map((s) => new AlleyDealView(this, def, s, weather));
+    this.alleyTalk = null;
     this.crowdViews.push(...this.alleyDeals.map((a) => a.crowd));
     // Emergencias del barrio (data/emergencies.ts): salen del reloj; la llamada al 112 del jugador va en EventMemory.
     this.emergencies = EMERGENCIES.filter((e) => e.location === def.id).map((e) => new EmergencyView(this, def, e, weather, () => this.services.state.events.eventFlags));
@@ -930,6 +1029,10 @@ export class WorldScene extends Phaser.Scene {
     this.foreground = new ForegroundView(this, def);
     this.garlands = new StringLightsView(this, def, () => state.hour + state.minute / 60);
     this.popUps = new PopUpView(this, def, this.player, () => this.clockNow(), () => state.hour + state.minute / 60);
+    const works = WORKS.filter((w) => w.location === def.id).map((w) => new Works(w));
+    // URB-01 · la de hoy, si se canceló antes de guardar o de cambiar de sitio, sigue cancelada.
+    for (const w of works) if (state.worksCancelled(w.def.id, state.day)) w.restoreCancelled(state.day);
+    this.works = works.length ? { loc: def, list: works, view: new WorksView(this, works, this.player), minute: -1 } : null;
     // Dentro no llueve: al entrar en un local el tiempo se queda en la calle, y el mundo sigue.
     this.weatherView = def.kind === 'exterior'
       ? new WeatherView(this, def, () => weatherAt(state.day, state.hour + state.minute / 60), () => state.hour + state.minute / 60, () => [...this.crowdViews.flatMap((v) => v.people), ...this.characters.map((c) => c.sprite)])
@@ -960,6 +1063,8 @@ export class WorldScene extends Phaser.Scene {
     camera.fadeIn(TRANSITION_MS, 0, 0, 0);
     // Al llegar, un momento sin acción: un doble toque en la puerta no te vuelve a sacar (o meter) nada más entrar.
     this.readyAt = this.time.now + ARRIVAL_LOCK_MS;
+    this.arrivalPending = true;
+    this.arrivedAt = null;
 
     // Lo que pasó en el trayecto se cuenta al bajar, cuando ya se ve la estación.
     const ridden = data.byTrain ? this.services.metroEvents.takePending() : null;
@@ -989,6 +1094,8 @@ export class WorldScene extends Phaser.Scene {
       this.endTalk = null;
       this.talkSprite = null;
       this.chatEnd = null;
+      // SOCIAL-02 · Se cierra antes de aplicar lo elegido (DialogueSystem.choose), que usa el minuto en que empezó.
+      this.dateTalk = null;
     };
     dialogue.on('close', onDialogueClose);
     // Una historia cambiada en GameState (aquí o desde la consola de desarrollo) se vuelve a leer.
@@ -996,6 +1103,10 @@ export class WorldScene extends Phaser.Scene {
       this.stories.delete(id);
     };
     state.on('story', onStory);
+    // LIFE-02 · «Tienes hambre» / «Estás cansado»: el cruce lo decide systems/Needs; aquí sólo la línea discreta.
+    // En cola: si coincide con otro anuncio (metro, pelea), sale después en vez de perderse.
+    const onNeedsWarning = (text: string): void => this.services.announcer.queue(text);
+    state.on('needs-warning', onNeedsWarning);
     // El uniforme de trabajo, ya al entrar (y fuera de su sitio, la ropa de siempre).
     this.dressForWork();
     this.services.phone.attach({
@@ -1004,7 +1115,12 @@ export class WorldScene extends Phaser.Scene {
       send: (npc, action) => this.sendPhone(npc, action),
       offer: (npc) => {
         const beat = this.storyOfferFor(npc);
-        if (beat?.choices) return { accept: beat.choices[0].label, decline: beat.choices[1].label };
+        // SOCIAL-02 · Una respuesta que pisa tu turno: primero se confirma o se vuelve atrás.
+        if (beat?.choices && this.storyConfirm?.npc === npc) return { accept: 'Confirmar igualmente', decline: 'Volver atrás' };
+        if (beat?.choices) {
+          const c = beat.choices;
+          return c.length >= 3 ? { accept: c[0].label, later: c[1].label, decline: c[c.length - 1].label } : { accept: c[0].label, decline: c[1].label };
+        }
         const { state: st } = this.services;
         const home = homeOffer(npc, st.social[npc], HOMES.find((h) => h.id === st.housing.home), st.socialEvents);
         return { cancel: this.storyOf(npc)?.plan?.status === 'pending', ...home };
@@ -1057,9 +1173,12 @@ export class WorldScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.services.online.bind(null);
       remotes.clear();
+      this.works?.view.destroy();
+      this.works = null;
       this.game.events.off(Phaser.Core.Events.POST_RENDER, this.measureFrame);
       dialogue.off('close', onDialogueClose);
       state.off('story', onStory);
+      state.off('needs-warning', onNeedsWarning);
       this.services.phone.attach(null);
       // Lo que su historia iba a decir aquí se pierde con la escena: lo importante (flags, plan) ya está guardado.
       this.storyQueue = [];
@@ -1074,6 +1193,8 @@ export class WorldScene extends Phaser.Scene {
       this.services.input.releaseAll();
       this.services.input.setContext({ action: null, back: false, busy: false });
       // Si se cambia de escena entrenando, lo hecho hasta ahora cuenta y el puesto se suelta.
+      // FIGHT-01: peleando en el patio, salir del sitio es retirarse (una vez, antes de cambiar de escena).
+      this.abandonStreetFight();
       this.destroySpar();
       this.abortTraining();
       this.savePitch();
@@ -1127,8 +1248,17 @@ export class WorldScene extends Phaser.Scene {
     this.frameStart = performance.now();
     const { clock, dialogue, menu, map, input, phone } = this.services;
     input.beginFrame();
+    // UXN-03: el bloqueo de llegada cuenta desde el primer fotograma con control, no desde el reloj del fotograma
+    // anterior a create(): si la carga tarda más que ARRIVAL_LOCK_MS, una E encolada no debe cruzar de vuelta.
+    if (this.arrivalPending) {
+      this.arrivalPending = false;
+      this.arrivedAt = time;
+      this.readyAt = time + ARRIVAL_LOCK_MS;
+    }
     // El combate reserva la sala: no nacen ni atraviesan el tatami otros alumnos. Sus dos minutos se liquidan al entrar.
     if (this.spar) { this.updateSpar(time, delta); return; }
+    // FIGHT-01: peleando en el patio, igual: el reloj y el corro esperan a que acabe.
+    if (this.fight) { this.updateFight(time, delta); return; }
     // El destino ya está confirmado: durante el fundido el mapa anterior no puede pisar su posición ni su reloj.
     if (this.leaving) { this.player.halt(); return; }
     // La sala online, cada fotograma: los demás se mueven y lo propio sale como mucho 10 veces por segundo.
@@ -1283,9 +1413,11 @@ export class WorldScene extends Phaser.Scene {
     // LOD de gente: si los frames cuestan más, sale menos gente de paso; si sobra, vuelve (systems/StreetLife.crowdBudget).
     if (this.street) this.street.budget = crowdBudget(this.street.budget, this.frameMs);
     this.street?.update(delta, this.clockNow(), this.playerTile());
+    this.worksTick();
     for (const view of this.crowdViews) view.sync(time);
     this.litterView?.sync();
     for (const view of this.serviceViews) view.sync(time);
+    if (this.street) this.shouts?.sync(this.street.shoutsNow());
     // Se acaba el turno (cierra el local, se va el camarero) con el jugador esperando a la mesa: nadie vendrá.
     // Se mira cada frame, también con el menú de la mesa abierto (es «en vivo»: el mundo sigue): se cierra ese
     // menú, se cierra su cuenta como al levantarse (lo comido se paga) y sigue sentado, sin servicio. Comiendo, acaba su plato.
@@ -1320,8 +1452,17 @@ export class WorldScene extends Phaser.Scene {
     // Los eventos de calle siguen su reloj aunque el jugador mire: minutos absolutos, los de systems/StreetEvents.
     const eventMinute = this.services.state.day * 1440 + this.services.clock.minuteOfDay;
     this.streetEvents.forEach((e, i) => {
+      const was = e.phaseNow;
       e.update(eventMinute, time);
+      // CITY-02: quien pasa por la boca del callejón se gira (o no) al empezar cada asalto; y a la hora del rumor, en una
+      // noche con pelea, alguien de paso por allí lo comenta (una vez al día, la diga o no el jugador delante).
+      const mouth = e.def.lookout ?? e.def.vantage;
+      if (this.street && e.phaseNow === 'fight' && was !== 'fight') this.street.react({ x: mouth.tx, y: mouth.ty }, 6);
+      const rumor = this.street ? e.event.rumorDue(eventMinute) : null;
+      if (rumor && this.street?.rumor({ x: mouth.tx, y: mouth.ty }, 12, rumor)) e.event.rumorSaid(eventMinute);
       (this.ringBodies[i].body as Phaser.Physics.Arcade.StaticBody).enable = e.ringActive;
+      // FIGHT-01: la inscripción de esta noche, si la hay: llega su asalto, suena el vigía o ya no se presentó.
+      this.tickFightEntry(e, eventMinute);
     });
     this.protests.forEach((p) => {
       p.update(eventMinute, time);
@@ -1336,9 +1477,13 @@ export class WorldScene extends Phaser.Scene {
       }
     });
     // Trapicheo en callejones (systems/AlleyDeals): con el mismo reloj; se cortan si el jugador se queda mirando.
+    // ALLEY-01: con la oferta delante o la conversación abierta, el vendedor te está hablando: no cuenta como quedarse mirando.
+    const offering = this.alleyTalk ?? (this.activeTarget?.kind === 'alley' && this.activeTarget.action === 'offer' ? this.activeTarget.view : null);
     this.alleyDeals.forEach((a) => {
-      a.update(eventMinute, this.playerTile());
+      a.update(eventMinute, this.playerTile(), [], a === offering);
     });
+    // El plazo del encargo corre en cualquier sitio (también dormido o en el metro): vence en el primer fotograma después.
+    if (this.services.state.settleAlley()) this.persist();
     // Emergencias: el mismo reloj. La autobomba sólo es sólida si el jugador no está ya encima (nunca queda encerrado).
     this.emergencies.forEach((e, i) => {
       e.update(eventMinute, time);
@@ -1416,13 +1561,29 @@ export class WorldScene extends Phaser.Scene {
     this.player.weatherPace = getLocation(paceState.locationId).kind === 'exterior' ? weatherEffects(weatherAt(paceState.day, paceState.hour + paceState.minute / 60)).walkPace : 1;
     // Teclas y joystick, al mismo movimiento: las teclas por su lado y el stick, analógico. En bici, la física de systems/Cycling.
     if (paceState.ride.phase !== 'ON_FOOT') this.rideFrame(delta);
-    else this.player.move({
-      up: this.keyHeld('up') || this.keyHeld('upAlt'),
-      down: this.keyHeld('down') || this.keyHeld('downAlt'),
-      left: this.keyHeld('left') || this.keyHeld('leftAlt'),
-      right: this.keyHeld('right') || this.keyHeld('rightAlt'),
-      analog: input.stick,
-    });
+    else {
+      const keys = {
+        up: this.keyHeld('up') || this.keyHeld('upAlt'),
+        down: this.keyHeld('down') || this.keyHeld('downAlt'),
+        left: this.keyHeld('left') || this.keyHeld('leftAlt'),
+        right: this.keyHeld('right') || this.keyHeld('rightAlt'),
+        analog: input.stick as { x: number; y: number },
+      };
+      // CRIME-01: yendo solo hacia la víctima a la que avisa, se empuja como el joystick (misma física y choques).
+      // Cualquier dirección del jugador (tecla o stick) lo corta y manda la suya en este mismo frame.
+      if (this.approach) {
+        const manual = keys.up || keys.down || keys.left || keys.right || Math.hypot(keys.analog.x, keys.analog.y) > 0.15;
+        const offer = this.approachTo ? null : this.street?.pickpocket.decidedVictim('warn');
+        const me = { x: this.player.x / TILE - 0.5, y: (this.player.y - 1) / TILE - 0.5 };
+        // FIGHT-01: o hacia el sitio libre junto al corro, para mirar la pelea.
+        const goal = this.approachTo ? { x: this.approachTo.tx, y: this.approachTo.ty } : offer ? { x: offer.victim.x, y: offer.victim.y } : null;
+        const r = this.approach.step(delta, me, goal, manual);
+        if (r.end) this.endApproach(r.end);
+        else if (this.approachTo && !r.dir) this.endApproach('arrived');
+        else keys.analog = r.dir ?? { x: 0, y: 0 };
+      }
+      this.player.move(keys);
+    }
 
     this.syncState();
 
@@ -1565,6 +1726,8 @@ export class WorldScene extends Phaser.Scene {
       kickRight: Phaser.Input.Keyboard.KeyCodes.K,
       // MMA (systems/Sparring): la acción de lucha de la fase (clinch, derribo, fijación o escape).
       grab: Phaser.Input.Keyboard.KeyCodes.G,
+      // FIGHT-01 (systems/StreetFight): golpear en la pelea del patio. Defender es Espacio ('advance'), retirarse Esc.
+      fightHit: Phaser.Input.Keyboard.KeyCodes.F,
       bag: Phaser.Input.Keyboard.KeyCodes.I,
       map: Phaser.Input.Keyboard.KeyCodes.M,
       phone: Phaser.Input.Keyboard.KeyCodes.P,
@@ -1610,6 +1773,8 @@ export class WorldScene extends Phaser.Scene {
       case 'inspect': return target.own ? 'Atender' : target.board || target.venue || target.stallDesk ? 'Consultar' : 'Mirar';
       case 'event': return 'Mirar';
       case 'emergency': return 'Mirar';
+      case 'witness': return 'Intervenir';
+      case 'alley': return target.action === 'offer' ? 'Hablar' : 'Entregar paquete';
     }
   }
 
@@ -1728,6 +1893,12 @@ export class WorldScene extends Phaser.Scene {
     if (!out) return;
     for (const [npc, story] of Object.entries(out.stories)) this.saveStory(npc, story);
     for (const [npc, profile] of Object.entries(out.profiles)) state.setSocialProfile(npc, profile);
+    // LIFE-02: una quedada que acaba de cerrarse con el jugador y al menos una invitada presentes: +8 ánimo, una vez.
+    for (const ev of out.socialEvents.events) {
+      const was = events.events.find((e) => e.id === ev.id)?.status;
+      if (ev.status === 'closed' && (was === 'open' || was === 'running') && ev.playerPresence !== 'absent'
+        && ev.invited.some((i) => i.status === 'accepted' && i.attendance !== 'absent')) state.addMood(8, `social:${ev.id}`);
+    }
     if (out.socialEvents !== events) state.setSocialEvents(out.socialEvents);
     this.persistSoon();
   }
@@ -1829,9 +2000,24 @@ export class WorldScene extends Phaser.Scene {
       }
     }
     // Contestar por el móvil a una propuesta de su historia es lo mismo que contestarla en persona (answerStory).
-    const beat = action === 'accept-invite' || action === 'decline-invite' ? this.storyOfferFor(npc) : null;
+    const beat = action === 'accept-invite' || action === 'decline-invite' || action === 'later-invite' ? this.storyOfferFor(npc) : null;
     if (beat?.choices) {
-      const i = action === 'accept-invite' ? 0 : 1;
+      // SOCIAL-02 · El aviso de turno pendiente: «Confirmar igualmente» sigue con lo elegido; «Volver atrás», a las opciones.
+      const confirm = this.storyConfirm?.npc === npc ? this.storyConfirm : null;
+      this.storyConfirm = null;
+      // El hilo se vuelve a pintar con sus opciones (setPhone sin novedades no cambia nada más).
+      if (confirm && action !== 'accept-invite') {
+        state.setPhone(state.phone, []);
+        return;
+      }
+      const i = confirm ? confirm.index : action === 'accept-invite' ? 0 : action === 'later-invite' ? 1 : beat.choices.length - 1;
+      const clash = confirm ? null : this.storyClash(npc, beat, i);
+      if (clash) {
+        this.storyConfirm = { npc, index: i };
+        this.services.phone.notify(npc, `${clash} ¿Confirmar igualmente?`);
+        state.setPhone(state.phone, []);
+        return;
+      }
       const reply = this.answerStory(npc, beat, i).join(' ');
       const phone = postMessage(postMessage(state.phone, npc, 'me', beat.choices[i].label, now), npc, 'them', reply, now + 1);
       state.setPhone(phone, [{ npc, text: reply, plan: true }]);
@@ -1924,6 +2110,11 @@ export class WorldScene extends Phaser.Scene {
       day: characterDay(this.absMinute()), minute: Math.floor(this.services.clock.minuteOfDay), home: housing.home, owned: installedIn(housing),
       // Lo que proponga no cae encima de un turno ni de una clase (systems/Agenda.freeBetween).
       free: (day, from, until) => freeBetween(job, study, day, from, until),
+      // SOCIAL-02 · Su rutina de ese día (la del calendario) y sus compromisos: si a esa hora ya está con otros o fuera.
+      sheFree: (npc, day, minute) => {
+        const def = CHARACTERS.find((c) => c.npc === npc);
+        return !def || !committedAt(def, day, minute, this.rainyDay(day));
+      },
     };
   }
 
@@ -1964,6 +2155,8 @@ export class WorldScene extends Phaser.Scene {
     const def = STORIES[c.def.npc];
     const story = this.storyOf(c.def.npc);
     if (!def || story?.plan?.status !== 'pending') return;
+    // SOCIAL-02 · Con la charla de la quedada abierta, empezó a tiempo: la hora no corre en su contra hasta contestar.
+    if (this.dateTalk === c.def.npc) return;
     const { locationId } = this.services.state;
     const near = Math.hypot(w.tx - player.tx, w.ty - player.ty) <= 3;
     // VID-05 · En una quedada basta con estar en casa en la franja (la misma regla que HomeGathering.gatheringFacts).
@@ -2086,11 +2279,72 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     const choices = beat.choices;
-    dialogue.ask(name, [beat.say.join(' ')], choices.map((c) => c.label), (i) => {
+    const answer = (i: number): void => {
       const reply = this.answerStory(npc, beat, i, note);
       this.startTalk(sprite);
       dialogue.start(name, reply);
+    };
+    dialogue.ask(name, [beat.say.join(' ')], choices.map((c) => c.label), (i) => {
+      // SOCIAL-02 · Si pisa tu turno, se avisa antes de confirmar: confirmar sigue; volver atrás, a la misma pregunta.
+      const clash = this.storyClash(npc, beat, i);
+      if (!clash) return answer(i);
+      this.startTalk(sprite);
+      dialogue.ask('Agenda', [`${clash} La quedada es a la misma hora. El turno no se toca.`], ['Confirmar igualmente', 'Volver atrás'], (k) => {
+        if (k === 0) return answer(i);
+        this.showStoryBeat(npc, sprite, beat);
+      }, 1);
     });
+  }
+
+  /**
+   * SOCIAL-02 · Si la quedada que deja esa respuesta (con charla, PlanDef.talk) pisa el turno del jugador: el aviso. Si ella
+   * no puede ese día, no hay aviso (lo dirá ella). Sólo avisa: el trabajo no se cancela ni se cambia.
+   */
+  private storyClash(npc: string, beat: ReadyBeat, index: number): string | null {
+    const choice = beat.choices?.[index];
+    const plan = choice?.plan && STORIES[npc]?.plans[choice.plan.id];
+    if (!choice?.plan || !plan?.talk) return null;
+    const from = minuteOf(plan.from);
+    if (choice.busy && !(this.storyNow().sheFree?.(npc, choice.plan.day, from) ?? true)) return null;
+    return shiftClash(this.services.state.job, choice.plan.day, from, from + plan.talk.minutes);
+  }
+
+  /**
+   * SOCIAL-02 · La charla de la quedada (PlanDef.talk), al hablarle en su sitio y a su hora: E o el botón, nunca desde
+   * el móvil ni desde otro sitio (hace falta tenerla delante). Sólo al contestar cuenta: el plan queda cumplido una vez
+   * (systems/Story.keepTalk), se paga la consumición si llega el dinero, el bienestar va por LIFE-02 con su clave y pasa
+   * el tiempo que dura. Devuelve si la ha abierto.
+   */
+  private startDateTalk(npc: string, sprite: Character): boolean {
+    const def = STORIES[npc];
+    const story = this.storyOf(npc);
+    const at = this.storyNow();
+    const talk = def && story ? talkNow(story, def, at) : null;
+    if (!def || !talk || this.services.dialogue.isOpen) return false;
+    const { dialogue, state } = this.services;
+    const name = sprite.def.name;
+    this.player.halt();
+    this.startTalk(sprite);
+    this.dateTalk = npc;
+    dialogue.ask(name, [talk.ask], talk.choices.map((c) => c.label), (i) => {
+      this.dateTalk = null;
+      const before = state.socialOf(npc);
+      const out = keepTalk(this.storyOf(npc)!, before, def, at, i);
+      if (!out) return;
+      this.saveStory(npc, out.story, out.profile);
+      // Una clave por quedada: el bienestar no se suma dos veces (LIFE-02, GameState.addMood).
+      if (out.wellbeing) state.addMood(out.wellbeing, `social:story:${npc}:${at.day}`);
+      const paid = state.money >= talk.cost;
+      if (paid) state.as(`Consumición con ${name}`, () => { state.money = Math.round((state.money - talk.cost) * 100) / 100; });
+      this.services.clock.advanceMinutes(talk.minutes);
+      this.persist();
+      this.startTalk(sprite);
+      dialogue.start(name, [
+        ...out.reply,
+        paid ? `Pagas la consumición: ${talk.cost} €. Se os pasa la hora sin daros cuenta.` : 'No te llega para tomar nada. No pasa nada: habláis igual y se os pasa la hora sin daros cuenta.',
+      ]);
+    });
+    return true;
   }
 
   /**
@@ -2642,6 +2896,7 @@ export class WorldScene extends Phaser.Scene {
     if (!zone || state.locationId !== a.location || this.spar || this.workout || this.court || this.pitch || this.player.isBusyTraining) return;
     const fail = (message: string): void => { dialogue.start(a.name, [message]); };
     if (state.energy < 15 || state.fitness.fatigue >= 85) return fail('Descansa primero: hace falta energía 15 y cansancio menor de 85.');
+    if (state.hunger < MIN_HUNGER_TO_TRAIN) return fail(HUNGRY_TO_TRAIN);
     if (state.hour < a.hours[0] || state.hour >= a.hours[1]) return fail('La academia está cerrada.');
     const loc = getLocation(a.location);
     const path = tilePath(loc, this.playerTile(), { tx: zone.tx, ty: zone.ty });
@@ -2807,7 +3062,7 @@ export class WorldScene extends Phaser.Scene {
     const def = getStation(target.station)!;
     const { state } = this.services;
     const at = this.absMinute();
-    const q = quote(settle(state.fitness, at), target.station, intensity, state.energy, { money: state.money, hour: state.hour, minute: state.minute, at });
+    const q = quote(settle(state.fitness, at), target.station, intensity, state.energy, { money: state.money, hour: state.hour, minute: state.minute, at, hunger: state.hunger });
     if (q.blocked) { this.services.dialogue.start(def.name, [q.blocked]); return; }
     const loc = getLocation(state.locationId);
     const p = loc.points![target.point];
@@ -3113,6 +3368,11 @@ export class WorldScene extends Phaser.Scene {
       this.services.dialogue.start('Canasta', ['No tienes fuerzas ni para levantar el balón. Descansa un rato.']);
       return;
     }
+    // LIFE-02: con hambre < 15 no se empieza a hacer ejercicio (como el gimnasio y las academias).
+    if (this.services.state.hunger < MIN_HUNGER_TO_TRAIN) {
+      this.services.dialogue.start('Canasta', [HUNGRY_TO_TRAIN]);
+      return;
+    }
     try {
       this.startCourt(target);
     } catch (error) {
@@ -3280,6 +3540,10 @@ export class WorldScene extends Phaser.Scene {
     }
     if (this.services.state.energy < FUTSAL.minEnergy) {
       this.services.dialogue.start('Portería', ['No tienes fuerzas ni para chutar. Descansa un rato.']);
+      return;
+    }
+    if (this.services.state.hunger < MIN_HUNGER_TO_TRAIN) {
+      this.services.dialogue.start('Portería', [HUNGRY_TO_TRAIN]);
       return;
     }
     try {
@@ -3566,6 +3830,12 @@ export class WorldScene extends Phaser.Scene {
       dialogue.start(waiter, [`${say(lines.serve)} ${call.plates.length > 0 ? `(${call.plates.map(named).join(', ')})` : ''}`.trim()]);
     } else if (call.kind === 'finished') {
       state.energy += call.energy;
+      // LIFE-02: acabar un plato en la mesa (no una bebida) es una comida: +40 hambre y +5 ánimo, una vez por plato
+      // (TableService.credited). Para llevar va a la bolsa por otro camino y no pasa por aquí.
+      if (call.meal) {
+        state.eat(MEAL_HUNGER);
+        state.addMoodEvent(5, `meal:${this.absMinute()}`);
+      }
       this.persist();
     } else if (call.kind === 'bill') {
       dialogue.start(waiter, [say(lines.bill)]);
@@ -3647,6 +3917,8 @@ export class WorldScene extends Phaser.Scene {
       case 'station': return `station:${item.point}`;
       case 'event': return `event:${item.view.def.id}`;
       case 'emergency': return `emergency:${item.view.def.id}`;
+      case 'witness': return 'witness';
+      case 'alley': return `alley:${item.view.spot.id}:${item.action}`;
       default: return `${item.kind}:${item.name}@${at}`;
     }
   }
@@ -3669,6 +3941,12 @@ export class WorldScene extends Phaser.Scene {
     if (this.player.facing === 'up') {
       for (const e of this.emergencies) if (e.noticedFrom(this.playerTile())) events.push({ kind: 'emergency', x: this.player.x, y: this.player.y - TILE, view: e });
     }
+    // CRIME-01: un robo a otra persona a WITNESS.range tiles o menos (lo decide witnessOffer, sin marca de lejos): se
+    // ofrece en el propio jugador (la víctima puede estar más lejos que el alcance de la E, y una fachada delante no lo tapa).
+    if (!riding && this.street?.witnessOffer(this.playerTile())) events.push({ kind: 'witness', x: this.player.x, y: this.player.y - 8 });
+    // ALLEY-01: la oferta (a ≤3 tiles del vendedor, esperando) o la entrega (en el destino); en el jugador, como el robo.
+    const errand = riding ? null : this.alleyTarget();
+    if (errand) events.push({ kind: 'alley', x: this.player.x, y: this.player.y - 8, ...errand });
     // Quien atiende un local (personal: vende, da fichas, recibe denuncias): delante del jugador, gana al cliente que paga a su lado.
     const wrap = (item: Interactable): PickCandidate & { item: Interactable } => ({ id: this.idOf(item), kind: item.kind, ...anchor(item), serves: item.kind === 'npc' && this.attends(item.sprite), item });
     // Los puestos del rastro que venden ahora (CAS-03): en el centro de su puesto (dos tiles desde el ancla). Fuera de horario, ninguno.
@@ -3720,6 +3998,8 @@ export class WorldScene extends Phaser.Scene {
       : target.kind === 'inspect' ? target.name
       : target.kind === 'rack' ? target.rack.name
       : target.kind === 'event' || target.kind === 'emergency' ? target.view.def.name
+      : target.kind === 'witness' ? 'Un robo'
+      : target.kind === 'alley' ? (target.action === 'offer' ? 'Alguien esperando' : 'Entregar paquete')
       : target.kind === 'npc' ? target.def.name
       : target.kind === 'seat' ? `Sentarse · ${target.seat.def.name}`
       : target.kind === 'bike' ? (this.time.now < this.rideNoteUntil ? this.rideNote : this.services.state.ride.phase !== 'ON_FOOT' ? 'Bajar de la bici' : 'Montar en bicicleta')
@@ -3767,6 +4047,15 @@ export class WorldScene extends Phaser.Scene {
 
   /** `shopOnly`: ya se ofreció el reparto en este mostrador (VID-10) y se eligió «Comprar». */
   private interact(target: Interactable, shopOnly = false): void {
+    if (target.kind === 'witness') {
+      this.witnessRobbery();
+      return;
+    }
+    if (target.kind === 'alley') {
+      if (target.action === 'offer') this.alleyOffer(target.view);
+      else this.alleyDrop(target.view);
+      return;
+    }
     if (target.kind === 'bike') {
       const { state } = this.services;
       if (state.ride.phase !== 'ON_FOOT') this.dismountBike();
@@ -3830,7 +4119,10 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     if (target.kind === 'terminal') this.menus.openCatalog(target.name, target.catalog);
-    else if (target.kind === 'rack') this.menus.openRack(target.rack);
+    else if (target.kind === 'rack') {
+      // WORK-02: con una unidad de la reposición en la mano, el perchero es donde se coloca (o se dice que no va ahí).
+      if (!this.placeRestock(target.rack.name)) this.menus.openRack(target.rack);
+    }
     else if (target.kind === 'spot') {
       if (target.fitting) this.enterFitting(target.fitting);
       else if (target.wardrobe) this.menus.openWardrobe();
@@ -3842,7 +4134,10 @@ export class WorldScene extends Phaser.Scene {
       else this.menus.openSpot(target.name, target.activities);
     }
     else if (target.kind === 'event') this.approachEvent(target.view);
+    // FIGHT-01: la persona de la libreta, mientras se forma el corro o entre asaltos, lleva las inscripciones.
+    else if (target.kind === 'npc' && target.sprite instanceof Character && this.bookOf(target.sprite)) this.talkBookmaker(this.bookOf(target.sprite as Character)!);
     else if (target.kind === 'emergency') this.approachEmergency(target.view);
+    else if (target.kind === 'npc' && this.runnerCustomer(target.sprite)) this.serveRunner(target.sprite);
     else if (target.kind === 'npc') {
       // Personal con algo que ofrecer (la barbera, la barra): se le pide; el resto, se charla.
       const offer = this.offerOf(target.sprite);
@@ -3889,6 +4184,8 @@ export class WorldScene extends Phaser.Scene {
       } else if (this.spectatorOf(target.sprite)) {
         this.startTalk(target.sprite);
         this.talkSpectator(target.def.name, target.sprite, this.spectatorOf(target.sprite)!);
+      } else if (target.sprite instanceof Character && STORIES[target.def.id] && this.startDateTalk(target.def.id, target.sprite)) {
+        // SOCIAL-02 · Su quedada con charla, a su hora y en su sitio: va antes que la charla de siempre.
       } else {
         const talk = this.conversationWith(target.sprite);
         this.startTalk(target.sprite);
@@ -3986,10 +4283,207 @@ export class WorldScene extends Phaser.Scene {
       else if (pick === 1) {
         const who = view.nearestPerson(this.player.x, this.player.y);
         if (!who) return;
+        // FIGHT-01: si quien está más cerca es la persona de la libreta, y se apunta gente, lleva las inscripciones.
+        if (this.bookOf(who)) return this.talkBookmaker(view);
         this.startTalk(who);
         this.openDialogue(who.def.name, who.def.lines);
       }
     }, 2);
+  }
+
+  /**
+   * CRIME-01 · has visto cómo intentan robar a alguien: avisarle, llamar a la policía o no meterte. Lo decide
+   * StreetLife.intervene, que lo vuelve a comprobar al elegir (si mientras tanto se fue o pasó el momento, no hay
+   * consecuencias). Avisar no abre nada: vas tú hasta la víctima y, al llegar, cuenta.
+   */
+  private witnessRobbery(): void {
+    const { dialogue } = this.services;
+    const seen = this.street?.witnessOffer(this.playerTile());
+    if (!seen) return;
+    const options = ['Avisar a la víctima', 'Llamar a la policía', 'No involucrarme'];
+    const choices: WitnessChoice[] = ['warn', 'police', 'ignore'];
+    const what = seen.consummated ? 'Le acaban de meter la mano en el bolsillo a alguien y el que lo ha hecho se aleja.' : 'Alguien se acerca demasiado a una persona distraída, con la mano cerca de su bolsillo.';
+    dialogue.ask('Un robo', [what], options, (pick) => {
+      const choice = choices[pick];
+      const r = this.street?.intervene(choice, this.playerTile());
+      if (!r?.ok) {
+        if (choice !== 'ignore') dialogue.start('Un robo', ['Ya no hay nada que hacer: se ha ido o ha pasado el momento.']);
+        return;
+      }
+      if (choice === 'police') {
+        dialogue.start('Tú', [r.sent ? 'Llamas a la policía y cuentas lo que has visto. Una patrulla va hacia allí.' : 'Llamas a la policía y cuentas lo que has visto. Ahora mismo no tienen a nadie libre: queda apuntado.']);
+      } else if (choice === 'warn' && this.street?.pickpocket.decidedVictim('warn')) {
+        // No la tocas aún: vas solo hacia ella (Navigation.PathApproach); cualquier dirección te devuelve el control.
+        this.approach = new PathApproach(getLocation(this.services.state.locationId));
+        this.approachEnded = null;
+      }
+      this.persist();
+    }, 2);
+  }
+
+  // ------------------------------------------ WORK-02: tareas del turno de Decathlon (systems/Jobs)
+
+  /** El turno abierto si el jugador está en su lugar de trabajo; si no, null (fuera del turno o de la tienda, nada). */
+  private shiftHere(): JobProgress | null {
+    const p = this.services.state.job;
+    return p?.open && jobDef(p.job).tasks && getLocation(this.services.state.locationId).workplace === p.job ? p : null;
+  }
+
+  /** Con una unidad en la mano, el perchero la recibe (o dice adónde va). True si se ha tratado como reposición. */
+  private placeRestock(rack: string): boolean {
+    const { state, dialogue } = this.services;
+    const p = this.shiftHere();
+    if (!p?.open?.tasks.restock.holding) return false;
+    const r = placeRestockTask(p, rack);
+    if (!r.ok) {
+      dialogue.start('Tú', [r.reason]);
+      return true;
+    }
+    state.setJob(r.progress);
+    this.persist();
+    const o = r.progress.open!;
+    const next = nextRestock(o);
+    dialogue.start('Tú', [`Colocado en «${rack}». Llevas ${o.tasks.restock.placed.length} de ${o.tasks.restock.items.length}.`, next ? `Siguiente: ${getGarment(next).name}, en la sala de personal.` : 'Reposición terminada.']);
+    return true;
+  }
+
+  /** El cliente de running: el primer cliente de la tienda (no el personal) al que hablas en turno, una vez por turno. */
+  private runnerCustomer(sprite: Phaser.GameObjects.Sprite): boolean {
+    const p = this.shiftHere();
+    if (!p?.open || p.open.tasks.runner.done || !(sprite instanceof Character)) return false;
+    const agent = this.crowdViews.map((v) => v.agentOf(sprite)).find((a) => a !== undefined);
+    return !!agent && agent.kind === 'visitor' && !agent.npc && !agent.staffRole;
+  }
+
+  /** Las tres opciones exactas; asesorar enseña dos zapatillas del catálogo real (una para empezar). Sin venta ni dinero. */
+  private serveRunner(sprite: Phaser.GameObjects.Sprite): void {
+    const { state, dialogue } = this.services;
+    const p = this.shiftHere();
+    if (!p || !(sprite instanceof Character)) return;
+    const agent = this.crowdViews.map((v) => v.agentOf(sprite)).find((a) => a !== undefined);
+    const shoes = getStore(jobDef(p.job).tasks!.store).stock.map((s) => getGarment(s.garment)).filter((g) => g.category === 'zapatillas');
+    const models = [shoes.find((g) => g.startRunning), shoes.find((g) => !g.startRunning)].filter((g): g is NonNullable<typeof g> => !!g);
+    const done = (score: number, lines: string[]): void => {
+      const fresh = state.job;
+      const r = fresh?.open ? serveRunnerTask(fresh, score) : null;
+      if (!r?.ok) return;
+      state.setJob(r.progress);
+      this.persist();
+      dialogue.start('Cliente', lines);
+    };
+    dialogue.ask('Cliente', ['Necesito unas zapatillas para empezar a correr. ¿Qué me recomiendas?'], ['Preguntar por el uso y la frecuencia', 'Recomendar directamente las más caras', 'Decir que no puedes ayudarle'], (i) => {
+      if (i === 0) {
+        dialogue.ask('Cliente', ['Voy a correr dos veces por semana.'], models.map((m) => `Recomendar: ${m.name}`), (j) => {
+          if (models[j].startRunning) done(1, ['Perfecto, justo lo que buscaba para empezar. ¡Gracias por la ayuda!']);
+          else done(0, ['Mmm, no sé si son para correr. Lo pensaré.']);
+        });
+        return;
+      }
+      if (i === 1) return done(-1, ['Buscaba algo más sencillo.']);
+      done(-1, ['Vaya. Ya preguntaré a otra persona.']);
+      // Se va, como cualquier cliente que acaba su visita.
+      if (agent) agent.leaveSoon = true;
+    });
+  }
+
+  // ------------------------------------------ ALLEY-01: el encargo del callejón (systems/AlleyErrand)
+
+  /** Lo que se ofrece ahora en algún callejón de aquí (oferta o entrega), con su vista. */
+  private alleyTarget(): { view: AlleyDealView; action: 'offer' | 'drop' } | null {
+    if (!this.alleyDeals.length) return null;
+    const { state } = this.services;
+    const r = errandTarget(this.alleyDeals.map((v) => v.deal), state.alley, this.eventMinute(), state.absMinute(), this.playerTile());
+    const view = r && this.alleyDeals.find((v) => v.deal === r.deal);
+    return view ? { view, action: r.action } : null;
+  }
+
+  /** El vendedor te habla. Cada respuesta se revalida al elegir (el rato puede haberse cortado mientras tanto). */
+  private alleyOffer(view: AlleyDealView): void {
+    const { dialogue } = this.services;
+    const first = errandTarget([view.deal], this.services.state.alley, this.eventMinute(), this.services.state.absMinute(), this.playerTile());
+    if (first?.action !== 'offer' || !first.episode) return;
+    const episode = first.episode;
+    const title = 'Alguien esperando';
+    this.alleyTalk = view;
+    dialogue.ask(title, ['¿Quieres ganar algo de dinero? Es un encargo sencillo. Sin preguntas.'], ['¿Qué tengo que hacer?', 'No me interesa', 'Voy a llamar a la policía', 'Seguir mi camino'], (pick) => {
+      if (pick === 0) return this.alleyTerms(view, episode, title);
+      this.alleyTalk = null;
+      if (pick === 1) this.alleyDecline(episode, title);
+      else if (pick === 2) this.alleyReport(view, episode);
+      // «Seguir mi camino»: se cierra y nada cambia; el rato sigue y te puedes ir ya.
+    }, 3);
+  }
+
+  private alleyTerms(view: AlleyDealView, episode: string, title: string): void {
+    const { state, dialogue } = this.services;
+    dialogue.ask(title, ['Lleva este paquete cerrado al otro callejón. Te darán 60 €. Tienes hasta mañana por la noche.'], ['Aceptar encargo', 'Rechazar'], (pick) => {
+      this.alleyTalk = null;
+      if (pick !== 0) return this.alleyDecline(episode, title);
+      // El rato sigue ahí, sin cortar: si se fueron mientras tanto, no hay a quién aceptárselo.
+      const still = view.deal.episodeAt(this.eventMinute());
+      const o = still && !still.interrupted && episodeKey(view.spot.id, still.start) === episode ? acceptErrand(state.alley, view.spot.id, episode, state.absMinute()) : null;
+      if (!o?.ok) {
+        dialogue.start(title, ['Déjalo. Otro día.']);
+        return;
+      }
+      state.setAlley(o.state);
+      this.persist();
+      const to = ALLEY_SPOTS.find((s) => s.id === o.state.errand!.to)?.name ?? 'el otro callejón';
+      dialogue.start('Tú', [`Guardas el paquete cerrado. Hay que llevarlo a ${to} antes de mañana a las 23:59.`]);
+    }, 1);
+  }
+
+  private alleyDecline(episode: string, title: string): void {
+    const { state, dialogue } = this.services;
+    state.setAlley(declineErrand(state.alley, episode));
+    this.persist();
+    dialogue.start(title, ['Como quieras.']);
+  }
+
+  /**
+   * Avisar a la policía: el rato queda denunciado (una vez), se corta con la dispersión de siempre (AlleyDeals.interrupt)
+   * y se avisa de verdad (StreetLife.reportAlley → Police). La reputación, sólo si una patrulla acepta el aviso.
+   */
+  private alleyReport(view: AlleyDealView, episode: string): void {
+    const { state, dialogue } = this.services;
+    const r = reportErrand(state.alley, episode);
+    if (!r.first) return;
+    state.setAlley(r.state);
+    view.deal.interrupt(this.eventMinute(), 'player', this.playerTile());
+    const call = this.street?.reportAlley(this.playerTile());
+    if (call?.sent) state.addReputation(reputationZone(state.locationId), REPUTATION_TRIGGERS['alley-report'].delta, `alley-report:${episode}`);
+    this.persist();
+    dialogue.start('Tú', [call?.sent ? 'Llamas a la policía y cuentas lo que pasa en el callejón. Una patrulla viene hacia aquí.' : 'Llamas a la policía y cuentas lo que pasa en el callejón. Ahora mismo no tienen a nadie libre: queda apuntado.']);
+  }
+
+  /** Entregar en el destino: entrega y cobro en una sola transición (GameState.deliverAlley). */
+  private alleyDrop(view: AlleyDealView): void {
+    const { state, dialogue } = this.services;
+    const r = state.deliverAlley(view.spot.id);
+    if (!r.ok) {
+      dialogue.start(view.spot.name, [r.reason ?? 'Aquí no hay nadie esperando nada.']);
+      return;
+    }
+    this.persist();
+    dialogue.start(view.spot.name, ['Alguien sale de la sombra, coge el paquete sin mirarlo y te pone unos billetes en la mano.', `Te pagan ${euros(ERRAND.pay)}.`]);
+  }
+
+  /** CRIME-01 · Se acaba el acercamiento automático (llegó, el jugador tomó el control, sin víctima, sin camino o sin tiempo). */
+  private endApproach(why: ApproachEnd): void {
+    if (!this.approach) return;
+    this.approach = null;
+    this.approachEnded = why;
+    // Sin llegar (el jugador tomó el control, la víctima se fue, sin camino o sin tiempo): la interacción se cancela.
+    // El aviso no se entrega ni cuenta, ni se vuelve a ofrecer (la decisión ya está tomada).
+    if (why !== 'arrived' && !this.approachTo) this.street?.pickpocket.dropWarning();
+    this.approachTo = null;
+    // Con la dirección del jugador, este mismo frame ya manda la suya: no se le para.
+    if (why !== 'manual') this.player.halt();
+  }
+
+  /** Para las pruebas (scripts/qa/e2e.mjs): si va solo hacia la víctima y cómo acabó el último. */
+  get approachState(): { active: boolean; end: ApproachEnd | null } {
+    return { active: this.approach !== null, end: this.approachEnded };
   }
 
   /**
@@ -4020,6 +4514,205 @@ export class WorldScene extends Phaser.Scene {
         this.openDialogue(who.def.name, who.def.lines);
       }
     }, options.length - 1);
+  }
+
+  // ------------------------------------------------------------ FIGHT-01 · pelear en el patio
+
+  /** Minutos absolutos de systems/StreetEvents (día × 1440 + minuto del día). */
+  private eventMinute(): number {
+    return this.services.state.day * 1440 + this.services.clock.minuteOfDay;
+  }
+
+  /** La pelea de la que este sprite es el organizador, si ahora se apunta gente (corro formándose o descanso). */
+  private bookOf(sprite: Character): StreetEventView | undefined {
+    return this.streetEvents.find((v) => (v.phaseNow === 'gathering' || v.phaseNow === 'break') && v.isBookmaker(sprite));
+  }
+
+  private talkBookmaker(view: StreetEventView): void {
+    const { dialogue } = this.services;
+    const night = view.event.nightAt(this.eventMinute());
+    dialogue.ask('La persona de la libreta', [`Esta noche, ${night.fighters[0].nickname} contra ${night.fighters[1].nickname}. ¿Qué quieres?`],
+      ['Ver la pelea', 'Apuntarme a la siguiente pelea', 'Preguntar por las reglas', 'Marcharme'], (pick) => {
+        if (pick === 0) this.watchFight(view);
+        else if (pick === 1) this.signUpFight(view);
+        else if (pick === 2) dialogue.start('La persona de la libreta', FIGHT_RULES);
+      }, 3);
+  }
+
+  /** Ver la pelea: el jugador va andando (Navigation.PathApproach) a un sitio libre junto al corro; cualquier dirección lo corta. */
+  private watchFight(view: StreetEventView): void {
+    const loc = getLocation(this.services.state.locationId);
+    const spot = view.watchSpot(loc, this.playerTile());
+    const night = view.event.nightAt(this.eventMinute());
+    const names: Readonly<Record<string, string>> = { gathering: 'se forma el corro', fight: 'asalto en marcha', break: 'descanso entre asaltos', dispersing: 'se acaba', none: 'nada' };
+    this.services.announcer.say(`${night.fighters[0].nickname} (rojo) contra ${night.fighters[1].nickname} (azul) · ${names[view.phaseNow]}`);
+    if (!spot || !tilePath(loc, this.playerTile(), spot)) return;
+    this.approach = new PathApproach(loc);
+    this.approachTo = spot;
+    this.approachEnded = null;
+  }
+
+  /** Lo que el jugador tiene a medias y no casa con pelear. */
+  private fightBusy(): string | null {
+    const { state } = this.services;
+    if (this.spar || this.workout || this.court || this.pitch || this.player.isBusyTraining) return 'Ya estás con otra cosa.';
+    if (state.ride.phase !== 'ON_FOOT') return 'Primero bájate de la bici.';
+    if (state.delivery?.active) return 'Tienes un reparto a medias.';
+    return null;
+  }
+
+  private signUpFight(view: StreetEventView): void {
+    const { state, dialogue } = this.services;
+    const t = this.eventMinute();
+    const night = view.event.nightAt(t);
+    const r = fightSignUp({ night, t, energy: state.energy, hunger: state.hunger, busy: this.fightBusy(), entry: state.streetFight });
+    if (!r.ok) return dialogue.start('La persona de la libreta', [r.reason]);
+    state.streetFight = r.entry;
+    this.persist();
+    dialogue.start('La persona de la libreta', [`Apuntado para el asalto ${r.entry.round + 1}, contra ${night.fighters[1].nickname}. No te alejes: te llamo al empezar.`]);
+  }
+
+  /**
+   * Cada frame en el sitio de la pelea: la inscripción de esta noche. Llega su asalto (y el jugador está cerca): a
+   * pelear. Suena el vigía o se retira la pelea: interrumpida. No está o la noche ya pasó: retirada. Peleando al
+   * cargar la partida: el combate sigue donde se guardó (con sus tiradas ya hechas).
+   */
+  private tickFightEntry(view: StreetEventView, t: number): void {
+    const e = this.services.state.streetFight;
+    if (!e || this.fight || e.settled || (e.status !== 'signed' && e.status !== 'fighting')) return;
+    const night = view.event.nightAt(t);
+    if (night.day !== e.day) return this.settleStreetFight('retired', ['La noche de la pelea ya pasó y no te presentaste.']);
+    if (!night.happens || raided(night, t)) return this.settleStreetFight('interrupted', ['Se acabó la pelea antes de tu asalto. Nadie cobra nada.']);
+    if (e.status === 'signed' && t < night.rounds[e.round][0]) return;
+    const me = this.playerTile();
+    const a = view.def.area;
+    const near = me.tx >= a.tx - 4 && me.tx <= a.tx + a.w + 4 && me.ty >= a.ty - 4 && me.ty <= a.ty + a.h + 4;
+    if (e.status === 'signed' && (!near || this.fightBusy())) return this.settleStreetFight('retired', ['Te llamaron para tu asalto y no estabas. Cuenta como retirada.']);
+    this.startStreetFight(view, night);
+  }
+
+  /** Liquida una vez (premio y energía) y lo guarda; lo que ya se liquidó no vuelve a pagar ni a cansar. */
+  private settleStreetFight(outcome: Outcome, lines: readonly string[]): void {
+    const { state } = this.services;
+    const e = state.streetFight;
+    const r = e && settleFight(e, outcome, state.energy);
+    if (!r) return;
+    state.streetFight = r.entry;
+    if (r.money) state.as('Pelea · Patio de atrás', () => { state.money += r.money; });
+    state.energy = r.energy;
+    // LIFE-02: perder baja el ánimo una vez por inscripción. Retirarse, empatar o la redada no son derrota (StreetFight.Outcome).
+    if (outcome === 'lost') state.addMood(-8, `fight:${r.entry.day}:${r.entry.round}`);
+    this.persist();
+    if (lines.length) this.services.dialogue.start('Patio de atrás', lines);
+  }
+
+  private startStreetFight(view: StreetEventView, night: Night): void {
+    const { state, dialogue, menu, input } = this.services;
+    const e = state.streetFight!;
+    const [red, blue] = view.def.fighters;
+    const ring = view.event.ring;
+    const bout = e.bout ?? createStreetBout(hashSeed(view.def.id, night.day, e.round, 'player'), red.tx, blue.tx, ring[0].tx, ring[ring.length - 1].tx);
+    state.streetFight = { ...e, status: 'fighting', bout };
+    if (this.approach) this.endApproach('manual');
+    dialogue.close();
+    if (menu.isOpen) menu.close();
+    const fight = { view, night, bout, raidMs: raidAfterMs(night, night.rounds[e.round][0], 1000 / GAME_MINUTES_PER_REAL_SECOND), ready: false, from: { x: this.player.x, y: this.player.y }, releasing: false, hud: 0, rival: night.fighters[1].nickname, blocked: false };
+    this.fight = fight;
+    input.releaseAll();
+    this.persist();
+    // Al corro andando, por tiles que se andan (como a la academia); sin camino, derecho a su sitio sin cruzar nada sólido.
+    const loc = getLocation(state.locationId);
+    const path = tilePath(loc, this.playerTile(), red) ?? [red];
+    this.player.startTraining(red.tx * TILE + TILE / 2, (red.ty + 1) * TILE, 'right', 'boxing-guard', false, false,
+      path.map((p) => ({ x: p.tx * TILE + TILE / 2, y: (p.ty + 1) * TILE })), () => {
+        if (this.fight !== fight) return;
+        fight.ready = true;
+        this.services.fightPanel.open(`${view.def.name} · Tú contra ${fight.rival}`);
+      });
+  }
+
+  private updateFight(time: number, delta: number): void {
+    const f = this.fight;
+    if (!f || f.releasing) return;
+    const { state, input, fightPanel } = this.services;
+    input.setContext({ action: null, back: false, busy: false });
+    this.prompt.setVisible(false);
+    this.services.hint.hide();
+    const b = f.bout;
+    const red = f.view.def.fighters[0];
+    if (!f.ready || this.services.clock.isPaused || document.hidden) {
+      f.view.renderDuel(f.night, b.ox, 8, 0, time);
+      return;
+    }
+    const dt = Math.min(50, Math.max(0, delta));
+    const loc = getLocation(state.locationId);
+    // Entre los dos, sólo tiles que se andan: con algo sólido en medio no hay golpe.
+    let clear = true;
+    for (let tx = Math.floor(b.px); tx <= Math.ceil(b.ox); tx++) if (!isWalkable(loc, tx, red.ty)) clear = false;
+    const fore = this.heldAny('kickFore', 'right', 'rightAlt');
+    const back = this.heldAny('kickBack', 'left', 'leftAlt');
+    const retire = this.pressedAny(['cancel', 'cancelAlt', 'fightQuit']);
+    const attack = this.pressedAny(['fightHit']);
+    // El aviso del vigía, en su momento del asalto (StreetFight.raidAfterMs): corta el combate antes que cualquier golpe.
+    // También si alguien deshace el corro a mano (herramientas de desarrollo: StreetEvent.devResolve).
+    const now = this.eventMinute();
+    const raidNow = raided(f.view.event.nightAt(now), now);
+    const events: FightEvent[] = (raidNow || (f.raidMs !== null && b.t + dt >= f.raidMs)) && !retire
+      ? endBout(b, 'interrupted')
+      : stepStreetBout(b, dt, { move: fore === back ? 0 : fore ? 1 : -1, attack, guard: this.heldAny('advance', 'fightGuard'), retire, energy: state.energy, clear });
+    // Poses: las de la pelea de siempre (guardia 8, golpe 9; el rival, además, encaja 10 o se cubre 28).
+    const recent = (at: number | null): boolean => at !== null && b.t - at < FIGHT.showMs;
+    this.player.kickFrame(recent(b.lastP) ? 9 : 8, Math.round((b.px - red.tx) * TILE), b.guard ? 1 : 0);
+    const hitBy = [...events].reverse().find((ev) => ev.kind === 'hit');
+    if (hitBy?.kind === 'hit') f.blocked = hitBy.who === 'p' ? hitBy.blocked : f.blocked;
+    f.view.renderDuel(f.night, b.ox, recent(b.lastO) ? 9 : recent(b.lastP) ? (f.blocked ? 28 : 10) : 8, recent(b.lastO) ? 4 : 0, time);
+    for (const ev of events) {
+      if (ev.kind === 'far') fightPanel.say('No llegas: acércate (D o ▶).', false);
+      else if (ev.kind === 'hit') {
+        fightPanel.say(ev.who === 'p' ? (ev.blocked ? `${f.rival} se cubre: −${ev.damage}.` : `¡Le das! −${ev.damage}.`) : ev.blocked ? `Te cubres a tiempo: −${ev.damage}.` : `Te alcanza: −${ev.damage}.`, ev.who === 'p' ? !ev.blocked : ev.blocked);
+        this.persist();
+      } else if (ev.kind === 'end') this.finishStreetFight(ev.outcome);
+    }
+    if (!f.releasing && time - f.hud > 80) {
+      fightPanel.render(b, f.rival);
+      this.services.hud.setClockMode('paused');
+      f.hud = time;
+    }
+  }
+
+  /** Fin del combate (una vez): liquida, suelta los controles y el jugador vuelve andando adonde estaba. */
+  private finishStreetFight(outcome: Outcome): void {
+    const f = this.fight;
+    if (!f || f.releasing) return;
+    f.releasing = true;
+    const b = f.bout;
+    const lines: Readonly<Record<Outcome, string>> = {
+      won: `Ganas a ${f.rival} (${b.p}–${b.o}). La libreta paga ${FIGHT.prize} €.`,
+      lost: `${f.rival} te gana (${b.p}–${b.o}). Sin premio, y lo notas.`,
+      retired: 'Te retiras. Sin premio; el corro sigue a lo suyo.',
+      draw: `Se acaba el tiempo igualados (${b.p}–${b.o}). Nadie gana.`,
+      interrupted: '¡Silba el vigía! Se acaba todo: cada cual por su lado. Sin premio.',
+    };
+    this.settleStreetFight(outcome, []);
+    // Con el aviso del vigía, el reloj llega hasta él: el corro se deshace como siempre (StreetEvents.scatter no se toca).
+    if (outcome === 'interrupted' && f.night.raidAt !== null) this.services.clock.advanceMinutes(Math.max(0, f.night.raidAt - this.eventMinute()));
+    this.services.fightPanel.close();
+    this.services.input.releaseAll();
+    this.player.kickFrame(8, Math.round((b.px - f.view.def.fighters[0].tx) * TILE));
+    this.player.stopTraining(f.from.x, f.from.y, () => {
+      this.fight = null;
+      this.persist();
+      this.services.dialogue.start('Patio de atrás', [lines[outcome]]);
+    });
+  }
+
+  /** Salir de la escena peleando (cambiar de sitio): cuenta como retirada, una vez, antes de la transición. */
+  private abandonStreetFight(): void {
+    const f = this.fight;
+    if (!f) return;
+    this.fight = null;
+    if (!f.releasing) this.settleStreetFight('retired', []);
+    this.services.fightPanel.close();
   }
 
   private watch(view: { readonly ringRect: Phaser.Geom.Rectangle }): void {

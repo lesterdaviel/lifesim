@@ -1,4 +1,8 @@
 {
+  "env": {
+    "GATEGUARD_EXEMPT_GLOBS": "src/**,scripts/**,*.md,package.json,index.html",
+    "GATEGUARD_BASH_ROUTINE_DISABLED": "1"
+  },
   "permissions": {
     "allow": [
       "Edit(src/**)",
@@ -8,6 +12,9 @@
       "Edit(docs/**)",
       "Edit(design/**)",
       "Edit(.autodev/**)",
+      "Edit(index.html)",
+      "Edit(*.md)",
+      "Edit(package.json)",
       "Bash(npm run build)",
       "Bash(npm run check)",
       "Bash(npm run test:e2e)",
@@ -15,6 +22,8 @@
       "Bash(npx tsc --noEmit)",
       "Bash(npx vite --port 5197 --strictPort)",
       "Bash(node scripts/check-*)",
+      "Bash(node scripts/run-checks.mjs)",
+      "Bash(node scripts/run-checks.mjs *)",
       "Bash(node scripts/simulate-*)",
       "Bash(node scripts/bench-*)",
       "Bash(node scripts/qa/e2e.mjs *)",
@@ -71,7 +80,6 @@
       "Edit(.claude/**)",
       "Edit(CLAUDE.md)",
       "Edit(AGENTS.md)",
-      "Edit(package.json)",
       "Edit(scripts/agent-guard.mjs)",
       "Edit(scripts/autodev-gate.mjs)"
     ]

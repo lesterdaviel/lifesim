@@ -88,6 +88,21 @@ export interface JobDef {
   perks?: readonly (JobChoice & { unlock: string })[];
   /** Minijuego que decide el turno en lugar de la situación (data/customerService.ts). */
   minigame?: 'decathlon-cliente';
+  /**
+   * WORK-02 · tareas del turno con el jugador fichado y en la tienda (systems/Jobs: el turno se abre al fichar y se
+   * cierra en el fichaje o a su hora). Con ellas, el turno deja de ser instantáneo para este empleo.
+   */
+  tasks?: ShiftTasksDef;
+}
+
+/** WORK-02 · reposición (tres productos del catálogo real, a su perchero) y un cliente de running. */
+export interface ShiftTasksDef {
+  /** Tres prendas del catálogo de la tienda (data/retail.ts `garment`) y el perchero (RackDef.name) donde van. */
+  restock: readonly { garment: string; rack: string }[];
+  /** Dónde se recoge: el fichaje (la sala de personal hace de almacén; no hay otro en la tienda). */
+  pickup: string;
+  /** La tienda del catálogo (data/retail.ts) de la que salen los modelos que se le enseñan al cliente de running. */
+  store: string;
 }
 
 /**
@@ -115,6 +130,15 @@ export const JOBS: readonly JobDef[] = [
     quitLine: 'Devuelves el chaleco. «Suerte. Si cambias de idea, ya sabes dónde está el cartel.»',
     casual: 'work-decathlon',
     minigame: 'decathlon-cliente',
+    tasks: {
+      restock: [
+        { garment: 'zapatilla-trail-trazo', rack: 'Zapatillas' },
+        { garment: 'camiseta-tecnica', rack: 'Camisetas y sudaderas' },
+        { garment: 'cortavientos-trazo', rack: 'Chaquetas de montaña' },
+      ],
+      pickup: 'Fichaje · sala de personal',
+      store: 'decathlon',
+    },
     levels: [
       { id: 'seccion', title: 'Dependiente de sección', days: [0, 2, 4], start: 10, hours: 6, wage: 60, energy: -35 },
       { id: 'responsable', title: 'Responsable de montaña', days: [1, 3, 5], start: 9, hours: 7, wage: 84, energy: -38 },

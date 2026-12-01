@@ -185,6 +185,51 @@ export function worldRoute(fromId: string, toId: string): Leg[] | null {
   return add(at, toId) ? legs : null;
 }
 
+/** CRIME-01 · Cómo acaba un acercamiento automático del jugador. */
+export type ApproachEnd = 'arrived' | 'manual' | 'gone' | 'no-route' | 'timeout';
+
+/** Tiempo máximo (ms activos), cada cuánto se rehace el camino (el objetivo anda), y distancias en tiles. */
+export const APPROACH = { maxMs: 8_000, repathMs: 500, waypoint: 0.35, stop: 1.0 } as const;
+
+/**
+ * CRIME-01 · El jugador va solo hasta alguien (la víctima a la que avisa) por el camino de tilePath, el de los NPC. No
+ * mueve nada: cada frame dice hacia dónde empujar (la escena lo pasa a Player.move como el joystick, con su física y sus
+ * choques) o que se acabó. Las coordenadas son de tile, como las de StreetLife (el centro de un tile es su número).
+ * Se acaba si el jugador toca una dirección, si el objetivo desaparece, si no hay camino o si pasa APPROACH.maxMs.
+ */
+export class PathApproach {
+  private readonly loc: LocationDef;
+  private path: TilePoint[] = [];
+  private ms = 0;
+  private repath = 0;
+
+  constructor(loc: LocationDef) {
+    this.loc = loc;
+  }
+
+  /** `me`: el jugador; `goal`: el objetivo ahora (null si ya no está); `manual`: hay una dirección pulsada. */
+  step(deltaMs: number, me: { x: number; y: number }, goal: { x: number; y: number } | null, manual: boolean): { dir: { x: number; y: number } | null; end?: ApproachEnd } {
+    if (manual) return { dir: null, end: 'manual' };
+    if (!goal) return { dir: null, end: 'gone' };
+    this.ms += deltaMs;
+    if (this.ms > APPROACH.maxMs) return { dir: null, end: 'timeout' };
+    if (Math.hypot(goal.x - me.x, goal.y - me.y) <= APPROACH.stop) return { dir: null };
+    this.repath -= deltaMs;
+    if (this.path.length === 0 || this.repath <= 0) {
+      this.repath = APPROACH.repathMs;
+      const p = tilePath(this.loc, { tx: Math.round(me.x), ty: Math.round(me.y) }, { tx: Math.round(goal.x), ty: Math.round(goal.y) });
+      if (!p) return { dir: null, end: 'no-route' };
+      this.path = p;
+    }
+    while (this.path.length > 0 && Math.hypot(this.path[0].tx - me.x, this.path[0].ty - me.y) < APPROACH.waypoint) this.path.shift();
+    const to = this.path[0] ?? { tx: goal.x, ty: goal.y };
+    const dx = to.tx - me.x;
+    const dy = to.ty - me.y;
+    const len = Math.hypot(dx, dy);
+    return { dir: len > 0 ? { x: dx / len, y: dy / len } : null };
+  }
+}
+
 /** Camino por tiles dentro de una localización, entre dos tiles cualesquiera. */
 /** `avoid`: tiles cortados ahora mismo (obstáculos temporales, systems/Recovery). */
 export function tilePath(loc: LocationDef, from: TilePoint, to: TilePoint, avoid?: ReadonlySet<string>): TilePoint[] | null {

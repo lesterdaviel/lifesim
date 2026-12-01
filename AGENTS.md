@@ -60,11 +60,6 @@ recuadros alternos.
 
 ## Agentes
 
-`/autodev [--mode=AUTO|ECO|BALANCED|DEEP] [--audit] [--dry-run] <objetivo>` (o prefijo
-`[ECO]`…) es el único orquestador: `.claude/skills/autodev/SKILL.md`. Sin modo, AUTO:
-clasifica con evidencia y elige ECO, BALANCED o DEEP; si hay duda, BALANCED. Correcciones
-máximas 1/2/3, con 3 como techo absoluto aunque se escale. Por defecto se invocan los 6 agentes (planner, builder, evaluator y los
-especialistas de solo lectura `gameplay-qa`, `visual-qa`, `optimizer`); un especialista
-se omite sólo si claramente no aplica, diciendo cuál y por qué. Contrato de seguridad,
-principios y handoff: `CLAUDE.md` § SAFETY & CHANGE CONTROL, § PRINCIPIOS OPERATIVOS y
-§ Handoff, que son la fuente única.
+La implementación directa por defecto (agentes opcionales, `/autodev` sólo explícito), el orquestador `/autodev` (`.claude/skills/autodev/SKILL.md`), el contrato de
+seguridad, los principios y el handoff están en `CLAUDE.md` § Agentes, § SAFETY & CHANGE
+CONTROL, § PRINCIPIOS OPERATIVOS y § Handoff, que son la fuente única. Aquí no se repiten.

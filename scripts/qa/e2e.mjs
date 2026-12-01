@@ -71,12 +71,92 @@ export const CASES = [
     regression: 'check-save-torture, check-save-slots, check-persistence (sin navegador).',
   },
   {
+    id: 'works-detour', title: 'Obras en Calle Tintoreros: rodear la valla por los dos lados (URB-01 A3, A4, A15)',
+    requirement: 'Con la obra activa, las vallas se ven y chocan en los mismos tiles; se rodea por la columna libre (x22) sin pisar la huella.',
+    input: 'Fixture: primer día con obra (systems/Works.planDay), activeAt+5, district (22,22). S/D/W/A mantenidas (CDP keyDown/keyUp) norte→sur y luego sur→norte, sin teleport durante el recorrido.',
+    expected: 'worksStatus(): closed, view.bodies = vallas, view.tiles = tiles. El jugador llega al otro lado (fila ≥ 29 / ≤ 24) y ninguna muestra de su cuerpo solapa un tile de la huella.',
+    negative: 'Desde (23,24), S contra la valla: tras topar, 800 ms más no avanza (< 1 px).',
+    regression: 'check-works, check-navigation, check-prop-bodies, check-recovery; collision.',
+  },
+  {
+    id: 'works-save-load', title: 'Obras: guardar, F5, Continuar y volver a entrar sin duplicar (URB-01 A8, A9, A13)',
+    requirement: 'Con la obra activa, recargar la partida o salir y volver al barrio devuelve la misma fase y los mismos tiles, con un cuerpo por valla.',
+    input: 'Fixture como works-detour; espera al autoguardado; F5 real y Continuar. Después, fixture teleport a restaurant y de vuelta a district (no por la puerta: ver la evidencia).',
+    expected: 'Misma fase y tiles antes y después; view.bodies = vallas (sin duplicado) tras recargar y tras volver.',
+    negative: 'La ranura queda en el perfil TEMPORAL; el perfil real no se toca.',
+    regression: 'save, check-works (guardar y cargar), check-persistence, check-save-torture.',
+  },
+  {
     id: 'mobile', title: 'Móvil 390×844 con entrada táctil',
     requirement: 'En móvil, joystick y botón de acción visibles y alcanzables; el HUD no los tapa.',
     input: 'Emulación 390×844 táctil; dedo real mantenido sobre el joystick 700 ms.',
     expected: 'El jugador se mueve; elementFromPoint en el centro del joystick y del botón E es el propio control; ningún rectángulo del HUD los cruza.',
     negative: 'Sin dedo no se mueve.',
     regression: 'CV-08/CV-09, MobileControls.ts.',
+  },
+  {
+    id: 'witness-approach', title: 'Robo: avisar a la víctima con acercamiento automático (teclado) (CRIME-01)',
+    requirement: 'Tras «Avisar a la víctima», el jugador va solo hasta ella por un camino transitable y el aviso cuenta al llegar; una dirección del jugador lo corta y le devuelve el control al momento.',
+    input: 'Fixture: district 18:40, robo forzado a un NPC (dev API), jugador a 3 tiles de la víctima (sin reiniciar la escena). E real → 1. Sin tocar nada hasta que llega. Segundo robo: E → 1 y una tecla de dirección (CDP) alejándose 300 ms.',
+    expected: 'Llega a ≤ 1,5 tiles sin teclas pulsadas, +2 de reputación una vez (witness:<denuncia>); después D mueve al jugador con normalidad. Con la tecla: termina «manual», el jugador va en la dirección pulsada y el acercamiento no se reanuda.',
+    negative: 'Cortado a mano sin llegar: sin reputación; parado tras soltar (< 1 px): nada sigue empujando.',
+    regression: 'boot-move, check-navigation (PathApproach: sin camino, sin objetivo, tiempo), check-pickpocket §9.',
+  },
+  {
+    id: 'witness-approach-mobile', title: 'Robo: avisar con acercamiento automático en móvil 390×844 (CRIME-01)',
+    requirement: 'Lo mismo con los controles táctiles: botón de acción «Intervenir», opción tocada, y el joystick corta el acercamiento.',
+    input: 'Emulación 390×844 táctil. Fixture como witness-approach. Dedo en el botón de acción → toque en «Avisar a la víctima»; segundo robo: dedo en el joystick alejándose 300 ms.',
+    expected: 'Llega sin dedo en pantalla y cuenta +2 una vez; el joystick lo corta («manual») y mueve al jugador.',
+    negative: 'Sin dedo tras cortarlo, el jugador no se mueve (< 1 px).',
+    regression: 'mobile, witness-approach.',
+  },
+  {
+    id: 'alley-errand', title: 'Encargo del callejón: seguir, aceptar, recargar, entregar, denunciar, rechazar y vencer (ALLEY-01)',
+    requirement: 'El vendedor de un rato ofrece el encargo con 4 opciones exactas; aceptar crea un paquete y lo guarda; entregar en el otro callejón paga 60 € una vez; denunciar avisa a la policía (+3 sólo si va patrulla, una vez); rechazar no cambia nada; vencido, el paquete se tira desde la Bolsa y el vendedor no ofrece en 3 días.',
+    input: 'Fixture: district 21:00, rato forzado en servicio-mayor (AlleyDeal.devForce), jugador a 3 tiles del vendedor. E real → 4; E → 1 → 1; F5 + Continuar; fixture al Pasaje del Reloj; E; E otra vez; F5. Rato nuevo: E → 3. Rato nuevo: E → 2. Rato nuevo: E → 1 → 1, reloj pasado el plazo (fixture), Bolsa → «Paquete cerrado · vencido».',
+    expected: 'Texto y opciones exactos; seguir: nada cambia y el jugador anda; aceptar: 1 paquete, destino pasaje-reloj; tras F5, el mismo; entrega: +60 € una vez, también tras F5; denuncia: rato cortado, aviso «alley» en la policía, +3 una vez si sent; rechazo: «Como quieras.», sin cambios; vencido: sin cobro, se tira, servicio-mayor bloqueado.',
+    negative: 'Sin rato no hay oferta; segunda E en la entrega no paga; repetir la denuncia no suma.',
+    regression: 'check-alley-errand, check-alley-deals, check-police, boot-move.',
+  },
+  {
+    id: 'alley-errand-mobile', title: 'Encargo del callejón en móvil 390×844: botón de acción, opciones tocadas y entrega (ALLEY-01)',
+    requirement: 'Lo mismo con controles táctiles: el botón de acción abre la oferta, se tocan las opciones y el botón entrega.',
+    input: 'Emulación 390×844 táctil. Fixture como alley-errand. Dedo en el botón de acción → «¿Qué tengo que hacer?» → «Aceptar encargo»; fixture al Pasaje del Reloj; botón de acción.',
+    expected: 'Encargo aceptado con 1 paquete y +60 € una vez al entregar; el joystick mueve después.',
+    negative: 'Sin rato el botón no ofrece el encargo.',
+    regression: 'mobile, alley-errand.',
+  },
+  {
+    id: 'needs', title: 'Hambre y bienestar en el piso: Nevera, Ducha, Sofá, Cama, recargar y Bolsa (LIFE-02)',
+    requirement: 'La Nevera come una unidad de la bolsa (+40 de hambre, 20 min) y sin comida no hace nada; la ducha y el sofá suben el bienestar; dormir lo sube una vez por noche y recargar no lo repite; la Bolsa enseña Hambre y Bienestar.',
+    input: 'Fixture: piso (home) 9:00, energía 40, hambre 40 (GameState.eat), bolsa sin comida ni ingredientes. Delante de la Nevera (6,3 ↑): E → 1 → 2 (Nada). Fixture: 2 barras de pan. E → 1. Ducha (9,5 ←): E → 1. Sofá (2,11 ↑): E → 1. Cama (18,3 →): E → 2; F5 + Continuar. I (Bolsa), Esc, tecla de dirección.',
+    expected: 'Sin comida: «No llevas nada de comer…» en el menú, reloj, bolsa y hambre iguales. Nevera: +20 min, pan −1, hambre −2 por el rato +40 (tope 100), sin bienestar. Ducha: +15 min, +5 bienestar, +6 energía. Sofá: +30 min, +8 energía (tope 100), +3 bienestar. Dormir: +8 h, +70 energía (tope), +5 bienestar con la clave sleep:<día>; tras F5, bienestar, energía y claves iguales y el hambre sólo lo que baje el reloj. Bolsa: «Hambre N» y «Bienestar N» con los valores del estado. El jugador anda.',
+    negative: 'La opción apagada no cambia nada; F5 no repite el +5 de dormir.',
+    regression: 'check-needs, check-persistence, boot-move.',
+  },
+  {
+    id: 'needs-mobile', title: 'Hambre y bienestar en móvil 390×844: Nevera con el botón de acción y Bolsa tocada (LIFE-02)',
+    requirement: 'Lo mismo con controles táctiles: el botón de acción abre la Nevera, se toca la opción y el botón de la Bolsa la enseña.',
+    input: 'Emulación 390×844 táctil. Fixture como needs con 2 barras de pan. Dedo en el botón de acción → toque en «Preparar algo de comer»; toque en #bag-button; toque en «Cerrar»; joystick.',
+    expected: 'Nevera: +20 min, pan −1, hambre −2 +40; Bolsa con «Hambre N» y «Bienestar N» iguales al estado; el joystick mueve.',
+    negative: 'Sin dedo en pantalla no se repite la comida.',
+    regression: 'mobile, needs.',
+  },
+  {
+    id: 'street-fight', title: 'Pelea clandestina: apuntarse, pelear con F/Espacio, recargar a mitad y retirarse (FIGHT-01)',
+    requirement: 'El organizador ofrece las 4 opciones en el corro; apuntarse reserva el siguiente asalto; al empezar, el jugador entra andando y pelea con F y Espacio; F5 a mitad sigue el mismo combate; Esc es retirada (−10, sin premio) una sola vez.',
+    input: 'Fixture: district, la primera noche del calendario con pelea y sin aviso (StreetEvent.night) y el reloj con el corro ya formado, energía 90, jugador bajo la libreta. E real → 2. Al empezar: F lejos, D, F×4, Espacio mantenido, F5 + Continuar, F, Esc. F5 otra vez.',
+    expected: 'Menú exacto de 4 opciones; inscripción del asalto 1; aguante que baja por golpes; con guardia, 3 por golpe; tras F5 el mismo aguante y tiradas; retirada: energía −10 una vez, dinero igual; segunda inscripción rechazada.',
+    negative: 'F lejos del rival no hace daño; tras retirarse, F5 no repite liquidación.',
+    regression: 'check-street-fight, check-street-events, boot-move.',
+  },
+  {
+    id: 'street-fight-mobile', title: 'Pelea clandestina en móvil 390×844: botón de acción, opción tocada, Golpear/Defender/Retirarse (FIGHT-01)',
+    requirement: 'Lo mismo con los controles táctiles: el botón de acción abre al organizador, se toca la opción y los botones del panel pelean.',
+    input: 'Emulación 390×844 táctil. Fixture como street-fight. Dedo en el botón de acción → toque en «Apuntarme a la siguiente pelea». Al empezar: Golpear lejos, Adelante, Golpear×4, Defender mantenido, Retirarse.',
+    expected: 'Inscripción; combate con daño; con Defender, 3 por golpe; retirada −10 una vez; el joystick mueve después.',
+    negative: 'Golpear lejos no hace daño.',
+    regression: 'mobile, street-fight.',
   },
   {
     id: 'doors', title: 'Puertas de locales: 40 ciclos de entrar y salir (Cafetería Pausa y Súper Rosales)',
@@ -110,6 +190,38 @@ export const CASES = [
     input: '—', expected: '—', negative: '—',
     regression: 'H-001/R-03 del registro; check-bici.',
     why: 'Escenario de entrada real aún no escrito (compra en Campo Alto + trayecto a casa). No se inventa resultado.',
+  },
+  {
+    id: 'sara-tarde', title: 'Una tarde con Sara: la quedada en el Pausa con E, la charla, sus efectos y recargar (SOCIAL-02)',
+    requirement: 'Con la quedada aceptada, en la calle no hay charla; dentro del Pausa en la franja, E delante de Sara abre su pregunta con las tres respuestas; contestar cumple el plan una vez con sus efectos, paga 5 € y pasa una hora.',
+    input: 'Fixture: Sara conocida, plan tarde pendiente hoy (API dev), 20 €. Calle a las 19:05 → E. Pausa (15,4) a las 19:06 → E → 2. Esc. F5 + Continuar.',
+    expected: 'Calle: plan pendiente y sin charla. Pausa: pregunta y 3 respuestas exactas; amistad +4, confianza +2, −5 €, ~60 min, decisión «proyectos»; tras F5 igual.',
+    negative: 'Fuera del Pausa no se inicia; recargar no repite.',
+    regression: 'check-sara-tarde, check-story, check-phone.',
+  },
+  {
+    id: 'sara-tarde-mobile', title: 'Una tarde con Sara en móvil 390×844, sin dinero para la consumición (SOCIAL-02)',
+    requirement: 'Lo mismo con el botón de acción y las opciones tocadas; con 3 € se habla sin pagar.',
+    input: 'Emulación 390×844 táctil. Fixture como sara-tarde con 3 €. Botón de acción delante de Sara → tocar la opción 3.',
+    expected: 'Confianza +4, dinero igual (3 €), bienestar no baja, decisión «consejo»; tras F5 igual.',
+    negative: 'Sin dinero no queda saldo negativo.',
+    regression: 'sara-tarde, mobile.',
+  },
+  {
+    id: 'work-tasks', title:'Turno interactivo en Decathlon: fichar, reposición, cliente de running, cerrar y recargar (WORK-02)',
+    requirement: 'Fichar abre el turno sin cobrar; la reposición se aplaza o se acepta, se recoge en el fichaje y se coloca sólo en su perchero; el cliente de running se atiende una vez; terminar el turno cobra el sueldo de siempre una vez con las tareas en el rendimiento.',
+    input: 'Fixture: contrato de Decathlon (API dev) y reloj a las 9:50 de un día con turno, en el fichaje. E → 1 (Fichar) → 1 (decisión) → 2 (Dejarla para después) → 1 (hacerla ahora). Por cada producto: E → 1 (Recoger), fixture junto a un perchero equivocado → E, junto al suyo → E. Fixture junto a un cliente → E → 1 → modelo adecuado. E → Terminar el turno. F5 + Continuar.',
+    expected: 'Sin cobro al fichar; aplazada y luego activa; perchero equivocado «no va aquí» sin colocar; 3 colocados; cliente +1 una vez; al cerrar +60 € una vez y rendimiento = asistencia + decisión + 2; tras F5 igual y Fichar deshabilitado.',
+    negative: 'Perchero equivocado no coloca; segunda E en el fichaje tras cerrar no cobra; recargar no repite.',
+    regression: 'check-work-tasks, check-jobs, check-decathlon.',
+  },
+  {
+    id: 'work-tasks-mobile', title: 'Turno interactivo en Decathlon en móvil 390×844 (WORK-02)',
+    requirement: 'Lo mismo con controles táctiles: botón de acción, opciones tocadas, recoger y colocar un producto y cerrar el turno.',
+    input: 'Emulación 390×844 táctil. Fixture como work-tasks. Botón de acción en el fichaje → Fichar → decisión → Hacer la reposición; Recoger; junto a su perchero, botón de acción; fichaje → Terminar el turno.',
+    expected: '1 colocado (reposición 0), +60 € una vez; el joystick mueve después.',
+    negative: 'Sin turno, el perchero abre la tienda de siempre.',
+    regression: 'mobile, work-tasks.',
   },
   {
     id: 'shift', title: 'Turno de Decathlon y salario exactamente una vez',
@@ -175,7 +287,7 @@ async function harness(artifacts, mobile) {
       await sleep(150);
     }
   };
-  const KEYS = { W: ['w', 'KeyW', 87], A: ['a', 'KeyA', 65], S: ['s', 'KeyS', 83], D: ['d', 'KeyD', 68], E: ['e', 'KeyE', 69], Escape: ['Escape', 'Escape', 27], '+': ['+', 'Equal', 187], '-': ['-', 'Minus', 189], Enter: ['Enter', 'Enter', 13] };
+  const KEYS = { W: ['w', 'KeyW', 87], A: ['a', 'KeyA', 65], S: ['s', 'KeyS', 83], D: ['d', 'KeyD', 68], E: ['e', 'KeyE', 69], Escape: ['Escape', 'Escape', 27], '+': ['+', 'Equal', 187], '-': ['-', 'Minus', 189], Enter: ['Enter', 'Enter', 13], 1: ['1', 'Digit1', 49], 2: ['2', 'Digit2', 50], 3: ['3', 'Digit3', 51], 4: ['4', 'Digit4', 52], F: ['f', 'KeyF', 70], Space: [' ', 'Space', 32], I: ['i', 'KeyI', 73] };
   const key = (type, name) => { const [k, code, kc] = KEYS[name]; return send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: kc, nativeVirtualKeyCode: kc, text: type === 'keyDown' && k.length === 1 ? k : undefined }); };
   const holdKeys = async (names, ms) => { step(`teclas ${names.join('+')} ${ms} ms`); for (const n of names) await key('keyDown', n); await sleep(ms); for (const n of names) await key('keyUp', n); };
   // 180 ms: una pulsación humana. Con swiftshader el juego va a pocos fps y una de 90 ms puede caer entre dos fotogramas.
@@ -223,14 +335,23 @@ async function newGame(h) {
   await h.clickText('Continuar');
   await h.clickText('Empezar');
   await h.waitFor(() => !!window.lifesim?.game?.scene?.getScene('World')?.player, 'el jugador', 60_000);
-  await closeTalk(h);
-  // VID-12: la guía de los primeros días abre un menú al empezar; se elige con un clic, como el jugador.
-  if (await h.waitFor(() => lifesim.services.menu.isOpen && document.body.textContent.includes('Explorar libremente'), 'la guía', 4_000).catch(() => false)) {
-    await h.clickText('Explorar libremente');
-    await h.waitFor(() => !lifesim.services.menu.isOpen, 'cerrar la guía');
-  }
+  // VID-12: la guía abre su pregunta TRANSITION_MS + 500 ms tras create(). Se elige antes de closeTalk: cerrarla sin
+  // elegir deja agenda.tour en 'new' y vuelve a salir (y para el reloj) en cada entrada a un sitio.
+  await dismissGuide(h, 4_000);
   await closeTalk(h);
   h.step('partida nueva');
+}
+/**
+ * VID-12: la guía de los primeros días es una pregunta (dialogue.ask) que para el reloj. Si está abierta (o se abre en
+ * `ms`), se elige «Explorar libremente» con su tecla real (2), como el jugador, y se espera a que la partida lo apunte.
+ */
+async function dismissGuide(h, ms = 2_000) {
+  if (await h.page(() => lifesim.services.state.agenda.tour !== 'new')) return false; // ya elegida: no vuelve
+  if (!(await h.waitFor(() => lifesim.services.dialogue.choices.includes('Explorar libremente'), 'la guía', ms).catch(() => false))) return false;
+  await h.press('2');
+  await h.waitFor(() => lifesim.services.state.agenda.tour !== 'new' && !lifesim.services.dialogue.isOpen, 'la guía elegida (Explorar libremente)', 3_000);
+  h.step('guía: Explorar libremente (tecla 2)');
+  return true;
 }
 const closeTalk = (h) => h.page(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms)); const S = lifesim.services; for (let i = 0; i < 20; i++) { while (S.dialogue.isOpen) S.dialogue.close(); await w(100); } S.clock.release?.(); S.clock.setPaused(false); return true; });
 const read = (h) => h.page(() => { const S = lifesim.services, W = lifesim.game.scene.getScene('World'), st = S.state; return { loc: st.locationId, day: st.day, hour: st.hour, minute: st.minute, money: st.money, card: st.wallet?.cards?.transport ?? null, x: W.player.x, y: W.player.y, menu: S.menu.isOpen, dialogue: S.dialogue.isOpen }; });
@@ -245,9 +366,81 @@ async function place(h, loc, tx, ty, facing = 'up', hour = 9, minute = 0) {
     await w(600);
     return true;
   }, loc, tx, ty, facing, hour, minute);
+  await dismissGuide(h);
   await closeTalk(h);
   h.step(`fixture: ${loc} (${tx},${ty}) ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`);
 }
+// --- URB-01 · obras. El día y la hora salen de systems/Works.planDay (los mismos datos que el juego); el estado se lee de
+// WorldScene.worksStatus(). La acción que se prueba entra siempre como tecla real.
+/**
+ * Fixture: primer día con obra desde hoy, `afterActive` minutos tras empezar la obra, en district (tx,ty). Con `minHour`,
+ * el primer día cuya obra sigue activa a esa hora con 20 min de margen, y el reloj en max(activeAt + afterActive, minHour).
+ */
+async function worksPlace(h, tx, ty, facing = 'down', afterActive = 5, minHour = null) {
+  const at = await h.page(async (tx, ty, facing, afterActive, minHour) => {
+    const w = (ms) => new Promise((r) => setTimeout(r, ms));
+    const { WORKS } = await import('/src/data/works.ts');
+    const { planDay } = await import('/src/systems/Works.ts');
+    const S = lifesim.services, def = WORKS[0];
+    const floor = (d) => (minHour === null ? -Infinity : d * 1440 + minHour * 60);
+    const fits = (p, d) => p.happens && p.teardownAt - 20 > floor(d);
+    const from = S.state.day;
+    let d = from, why = '';
+    // Un salto de reloj dentro de la ventana con la huella ocupada cancela la obra ('occupied', política de Works): ese
+    // día no sirve de fixture y se prueba el siguiente que cumpla, hasta 4 veces. Las comprobaciones de después no cambian.
+    for (let tries = 1; tries <= 4; tries++, d++) {
+      for (let n = 0; n < 60 && !fits(planDay(def, d), d); n++) d++;
+      if (!fits(planDay(def, d), d)) return { error: `sin día con obra${minHour === null ? '' : ` activa a las ${minHour}:00`} en 60 días desde el ${from}` };
+      const p = planDay(def, d), t = Math.max(p.activeAt + afterActive, floor(d));
+      S.state.setClock(d, Math.floor((t % 1440) / 60), t % 60);
+      lifesim.game.scene.getScene('World').teleport(def.location, { tx, ty }, facing);
+      for (let i = 0; i < 60 && (S.state.locationId !== def.location || !lifesim.game.scene.getScene('World').player); i++) await w(100);
+      await w(600);
+      const s = lifesim.game.scene.getScene('World').worksStatus?.(), x = s?.works?.[0];
+      if (x?.closed !== true && (x?.phase === 'done' || !s?.view?.bodies)) { why += `día ${d}: ${x?.phase ?? 'sin estado'}, ${s?.view?.bodies ?? 0} vallas; `; continue; }
+      return { day: d, start: p.start, activeAt: p.activeAt, teardownAt: p.teardownAt, n: def.barriers.length, t, tries };
+    }
+    return { error: `la obra no se monta en 4 intentos (${why})` };
+  }, tx, ty, facing, afterActive, minHour);
+  ok(!at.error, `fixture obras: ${at.error}`);
+  await dismissGuide(h);
+  await closeTalk(h);
+  h.step(`fixture obras: día ${at.day}, activa ${at.activeAt % 1440}–${at.teardownAt % 1440} min, district (${tx},${ty}), intento ${at.tries}`);
+  return at;
+}
+/** Estado de la obra, el cuerpo del jugador (px) y la gente de la calle. */
+const worksRead = (h) => h.page(() => {
+  const W = lifesim.game.scene.getScene('World'), b = W.player.body, st = lifesim.services.state;
+  return { status: W.worksStatus?.() ?? null, body: { x: b.x, y: b.y, w: b.width, h: b.height }, x: W.player.x, y: W.player.y, loc: st.locationId, day: st.day, people: W.streetSystem?.agents.length ?? 0 };
+});
+/** Solapa el cuerpo (px) algún tile de `tiles` ('tx,ty')? */
+const bodyInTiles = (b, tiles) => tiles.some((k) => { const [tx, ty] = k.split(',').map(Number); return b.x < (tx + 1) * 16 && b.x + b.w > tx * 16 && b.y < (ty + 1) * 16 && b.y + b.h > ty * 16; });
+const WORKS_KEYS = { W: ['w', 'KeyW', 87], A: ['a', 'KeyA', 65], S: ['s', 'KeyS', 83], D: ['d', 'KeyD', 68] };
+const worksKey = (h, type, name) => { const [k, code, kc] = WORKS_KEYS[name]; return h.send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: kc, nativeVirtualKeyCode: kc, text: type === 'keyDown' ? k : undefined }); };
+/**
+ * Pulsos cortos de `name` (keyDown `pulse` ms, keyUp) releyendo el cuerpo entre pulsos, hasta `done(cuerpo en px)` o
+ * `ms`. Así para por coordenada sin pasarse (a 76 px/s un pulso de 50 ms mueve unos 4 px). Cada lectura se compara con
+ * la huella. Devuelve el tile de los pies, la posición y el cuerpo.
+ */
+async function worksLeg(h, name, done, tiles, ms, samples, pulse = 50) {
+  h.step(`tecla ${name} a pulsos de ${pulse} ms (obras)`);
+  const end = Date.now() + ms;
+  let r = await worksRead(h);
+  for (;;) {
+    samples.push(r.body);
+    if (bodyInTiles(r.body, tiles)) throw new Error(`el cuerpo pisa la huella en (${r.body.x.toFixed(1)},${r.body.y.toFixed(1)})`);
+    if (done(r.body) || Date.now() > end) break;
+    await worksKey(h, 'keyDown', name);
+    await sleep(pulse);
+    await worksKey(h, 'keyUp', name);
+    await sleep(30);
+    r = await worksRead(h);
+  }
+  return { tx: Math.floor(r.x / 16), ty: Math.floor((r.y - 1) / 16), x: r.x, y: r.y, body: r.body, done: done(r.body) };
+}
+const legText = (t) => `pies (${t.tx},${t.ty}) en ${t.x.toFixed(1)},${t.y.toFixed(1)} px, cuerpo ${t.body.x.toFixed(1)},${t.body.y.toFixed(1)} ${t.body.w}×${t.body.h}`;
+/** Espera a que la obra esté cerrada y lo visible sea lo sólido. */
+const worksClosed = (h, n) => h.waitFor((n) => { const s = lifesim.game.scene.getScene('World').worksStatus?.(); const x = s?.works?.[0]; return x?.closed && s.view.bodies === n && JSON.stringify(s.view.tiles) === JSON.stringify(x.tiles) ? s : null; }, 'la obra cerrada con sus vallas', 20_000, n);
 const menuText = (h) => h.page(() => { const S = lifesim.services; return S.menu.isOpen ? [...document.querySelectorAll('.menu__item')].filter((l) => l.offsetParent).map((l) => `${l.classList.contains('is-disabled') ? '×' : '·'}${l.textContent.replace(/\s+/g, ' ').trim()}`).join(' | ') : S.dialogue.isOpen ? `diálogo: ${document.body.innerText.slice(0, 0)}abierto` : 'cerrado'; });
 const ok = (cond, msg) => { if (!cond) throw new Error(msg); };
 const pause = (ms) => sleep(ms);
@@ -281,13 +474,16 @@ const probe = (h) => h.page(async () => {
   return {
     loc: st.locationId, tx: Math.floor(P.x / TILE), ty: Math.floor((P.y - 1) / TILE), x: P.x, y: P.y, tile: TILE, facing: P.facing,
     leaving: !!W.leaving, ready: W.time.now >= W.readyAt, black: fx.alpha >= 0.99, fadeAlpha: fx.alpha, fadeDir: fx.direction, fadeRunning: fx.isRunning, money: st.money, abs: st.day * 1440 + st.hour * 60 + st.minute,
-    blocked, children: W.children.list.length, chars: W.characters?.length ?? -1, crowd: W.crowd?.agents?.length ?? 0,
+    blocked, children: W.children.list.length, kinds: W.children.list.reduce((o, c) => { const k = `${c.type}:${c.texture?.key ?? '-'}`; o[k] = (o[k] ?? 0) + 1; return o; }, {}), chars: W.characters?.length ?? -1, crowd: W.crowd?.agents?.length ?? 0,
     scenes: G.scene.scenes.length, worlds: G.scene.getScenes(true).filter((s) => s.scene.key === 'World').length, dialogue: S.dialogue.isOpen, menu: S.menu.isOpen,
   };
 });
 /** Observador de solo lectura (cada 20 ms): cambios de sitio con su salto de reloj, delta de fotograma máx. y el instante del control. */
-const installSampler = (h) => h.page(() => {
+const installSampler = (h) => h.page(async () => {
   clearInterval(window.__e2eDoorTimer);
+  // ARRIVAL_LOCK_MS no se exporta: se lee del fuente que sirve Vite, como hace scripts/check-cross-system.ts.
+  const lockMs = Number((await import('/src/scenes/WorldScene.ts?raw')).default.match(/const ARRIVAL_LOCK_MS = (\d+)/)?.[1]);
+  if (!(lockMs > 0)) throw new Error('installSampler: no se encuentra ARRIVAL_LOCK_MS en WorldScene.ts');
   const st = lifesim.services.state, abs = () => st.day * 1440 + st.hour * 60 + st.minute;
   const s = (window.__e2eDoor = { loc: st.locationId, abs: abs(), hops: [], maxDelta: 0, maxAlpha: 0, hooked: false, fadeOutDone: false, fadeOutSamples: 0, t0: 0, tReady: 0, want: null });
   Object.assign(s, { ticks: 0, lastTickAt: performance.now(), lastError: null, lastCheck: null, maxLoopDelta: 0, maxTickGap: 0, fps: 0 });
@@ -307,7 +503,7 @@ const installSampler = (h) => h.page(() => {
     }
     if (st.locationId !== s.loc) { s.hops.push({ from: s.loc, to: st.locationId, jump: a - s.abs }); s.loc = st.locationId; }
     s.abs = a;
-    if (s.want && !s.tReady && st.locationId === s.want && W?.player && !W.leaving) { s.tReady = performance.now(); s.lockedAtControl = W.time.now < W.readyAt; } // control = poder moverse (sólo `leaving` lo para, WorldScene.ts:1133)
+    if (s.want && !s.tReady && st.locationId === s.want && W?.player && !W.leaving && W.arrivedAt != null) { s.tReady = performance.now(); s.lockedAtControl = W.arrivedAt != null && W.readyAt >= W.arrivedAt + lockMs; } // control = poder moverse (sólo `leaving` lo para). UXN-03: con el reloj del juego, no con el de este tic tardío: el bloqueo cubre ARRIVAL_LOCK_MS enteros desde el primer update() tras create() (arrivedAt)
   } catch (err) { s.lastError = String(err?.message ?? err); } }, 20); // diagnóstico: un tic que lanza no debe parar el observador en silencio
   return true;
 });
@@ -318,7 +514,7 @@ const waitArrive = (h, to) => h.waitFor((to) => !!window.__e2eDoor.tReady && lif
   throw new Error(`${e.message} · ${JSON.stringify(why)}`);
 });
 /** Una historia o un saludo puede abrir un diálogo entre ciclos: se cierra (fixture) y se cuenta. */
-const settle = async (h, m) => { if (await h.page(() => { const S = lifesim.services; const was = S.dialogue.isOpen || S.menu.isOpen; while (S.dialogue.isOpen) S.dialogue.close(); if (S.menu.isOpen) S.menu.close(); if (was) { S.clock.release?.(); S.clock.setPaused(false); } return was; })) m.interrupts++; };
+const settle = async (h, m) => { if (await dismissGuide(h, 0)) m.interrupts++; if (await h.page(() => { const S = lifesim.services; const was = S.dialogue.isOpen || S.menu.isOpen; while (S.dialogue.isOpen) S.dialogue.close(); if (S.menu.isOpen) S.menu.close(); if (was) { S.clock.release?.(); S.clock.setPaused(false); } return was; })) m.interrupts++; };
 const dirTo = (from, p) => { const dx = p.tx - from.tx, dy = p.ty - from.ty; return Math.abs(dy) >= Math.abs(dx) ? (dy > 0 ? 'S' : 'W') : (dx > 0 ? 'D' : 'A'); };
 const labelFor = (p) => (p.label?.startsWith('Salir') ? 'Salir' : 'Entrar'); // WorldScene.actionLabel para un portal sin tren
 const keyboardDriver = (h) => ({ face: (k) => h.holdKeys([k], 300), act: () => h.press('E'), touch: false });
@@ -338,9 +534,17 @@ async function cross(h, m, d, into, drv, { twice = false, hold = 0 } = {}) {
   const a = await probe(h);
   if (drv.touch) {
     const want = labelFor(portal);
-    const seen = await h.waitFor((w) => { const t = document.querySelector('.touch__label')?.textContent; return t === w ? t : null; }, `etiqueta táctil «${want}»`, 3_000, want)
-      .catch(async () => h.page(() => document.querySelector('.touch__label')?.textContent ?? '(sin etiqueta)'));
-    ok(seen === want, `A1: la etiqueta táctil dice «${seen}» y la acción es «${want}» (${a.loc} → ${to})`);
+    // La etiqueta y, si no llega, el estado que la explica. Un saludo o una historia abierta tapa la etiqueta: se cierra
+    // (fixture, cuenta en interrupts), se anota y se espera UNA vez más con el mismo plazo; la aserción no cambia.
+    const label = () => h.waitFor((w) => { const t = document.querySelector('.touch__label')?.textContent; return t === w ? t : null; }, `etiqueta táctil «${want}»`, 3_000, want)
+      .catch(async () => h.page(() => { const S = lifesim.services, W = lifesim.game.scene.getScene('World'), p = W?.player; return { label: document.querySelector('.touch__label')?.textContent ?? '(sin etiqueta)', dialogue: S.dialogue.isOpen, menu: S.menu.isOpen, now: W?.time?.now, readyAt: W?.readyAt, arrivedAt: W?.arrivedAt, leaving: W?.leaving, tile: p ? [Math.floor(p.x / 16), Math.floor((p.y - 1) / 16)] : null }; }));
+    let seen = await label();
+    if (typeof seen !== 'string' && (seen.dialogue || seen.menu)) {
+      await settle(h, m);
+      (m.extras.reintentos ??= []).push(`A1 ${d.interior}`);
+      seen = await label();
+    }
+    ok(seen === want, `A1: la etiqueta táctil dice «${typeof seen === 'string' ? seen : seen.label}» y la acción es «${want}» (${a.loc} → ${to})${typeof seen === 'string' ? '' : ` · ${JSON.stringify(seen)}`}`);
   }
   await arm(h, to);
   if (hold) await h.holdKeys(['E'], hold); else await drv.act();
@@ -353,7 +557,21 @@ async function cross(h, m, d, into, drv, { twice = false, hold = 0 } = {}) {
     (m.extras.reintentos ??= []).push(`${d.interior} ${into ? 'entrar' : 'salir'} #${m.transitions.length + 1}`);
     await arm(h, to); await drv.act();
   }
-  await waitArrive(h, to);
+  // Un diálogo que se abre después de esos 2 s también se queda con la E: si sigue en el sitio de partida, sin ningún
+  // cambio de sitio y con diálogo o menú abierto, se cierra, se anota y se repite UNA vez (como mucho una por cruce). Si
+  // no es esa firma, o vuelve a fallar, se relanza el error original.
+  try {
+    await waitArrive(h, to);
+  } catch (e) {
+    const sig = await h.page((from) => { const S = lifesim.services; return { loc: S.state.locationId, from, hops: window.__e2eDoor.hops.length, hopList: window.__e2eDoor.hops, dialogue: S.dialogue.isOpen, menu: S.menu.isOpen, choices: S.dialogue.choices }; }, a.loc).catch((x) => ({ error: x.message }));
+    const stuck = sig.loc === sig.from && !sig.hops && (sig.dialogue || sig.menu);
+    // ya se reintentó arriba: un solo reintento por cruce. La firma va en el error para ver por qué no se reintentó.
+    if (!stuck || took === 'talk') throw new Error(`${e.message} · sin reintento: took ${took}, firma ${JSON.stringify(sig)}`);
+    await settle(h, m);
+    (m.extras.reintentos ??= []).push(`${d.interior} ${into ? 'entrar' : 'salir'} #${m.transitions.length + 1} (sin control)`);
+    await arm(h, to); await drv.act();
+    await waitArrive(h, to).catch(() => { throw e; });
+  }
   await sleep(600); // ventana de observación deliberada: más que ARRIVAL_LOCK_MS (450); una reentrada saldría aquí
   const b = await probe(h), s = await sampled(h);
   const tag = `${d.interior} ${into ? 'entrar' : 'salir'} #${m.transitions.length + 1}`;
@@ -371,7 +589,7 @@ async function cross(h, m, d, into, drv, { twice = false, hold = 0 } = {}) {
   // VID-12: si la guía de los primeros días aparece tras cruzar, se anota (settle la cierra y la cuenta en el ciclo siguiente).
   if (await h.page(() => lifesim.services.menu.isOpen && document.body.textContent.includes('Explorar libremente'))) (m.extras.guia ??= []).push(tag);
   ok(b.worlds === 1, `A12 ${tag}: ${b.worlds} escenas World activas`);
-  m.transitions.push({ tag, key: `${d.interior}:${into ? 'in' : 'out'}`, ms: s.ms, maxDelta: s.maxDelta, maxAlpha: s.maxAlpha, fadeOutDone: s.fadeOutDone, fadeOutSamples: s.fadeOutSamples, maxTickGap: s.maxTickGap, lockedAtControl: s.lockedAtControl, children: b.children, chars: b.chars, crowd: b.crowd, scenes: b.scenes });
+  m.transitions.push({ tag, key: `${d.interior}:${into ? 'in' : 'out'}`, ms: s.ms, maxDelta: s.maxDelta, maxAlpha: s.maxAlpha, fadeOutDone: s.fadeOutDone, fadeOutSamples: s.fadeOutSamples, maxTickGap: s.maxTickGap, lockedAtControl: s.lockedAtControl, children: b.children, kinds: b.kinds, chars: b.chars, crowd: b.crowd, scenes: b.scenes });
   return b;
 }
 /** F5 real y Continuar en la portada; espera a tener el control. */
@@ -383,19 +601,21 @@ async function resume(h) {
   await closeTalk(h);
   await installSampler(h);
 }
+/** A12 (solo diagnóstico): hijos por tipo:textura que cambian entre el primer y el último cruce ({ clave: [antes, después] }). */
+const kindsDiff = (a = {}, b = {}) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => (a[k] ?? 0) !== (b[k] ?? 0)).map((k) => [k, [a[k] ?? 0, b[k] ?? 0]]));
 function doorSummary(m) {
   const ms = m.transitions.map((t) => t.ms).filter((x) => x !== null).sort((a, b) => a - b);
   const q = (p) => (ms.length ? Math.round(ms[Math.min(ms.length - 1, Math.ceil(p * ms.length) - 1)]) : null);
   const groups = {};
   for (const t of m.transitions) (groups[t.key] ??= []).push(t);
-  const stable = Object.fromEntries(Object.entries(groups).map(([k, g]) => [k, { hijos: [g[0].children, g.at(-1).children], npc: [g[0].chars, g.at(-1).chars], multitud: [g[0].crowd, g.at(-1).crowd], escenas: [g[0].scenes, g.at(-1).scenes] }]));
+  const stable = Object.fromEntries(Object.entries(groups).map(([k, g]) => [k, { hijos: [g[0].children, g.at(-1).children], npc: [g[0].chars, g.at(-1).chars], multitud: [g[0].crowd, g.at(-1).crowd], escenas: [g[0].scenes, g.at(-1).scenes], difTipos: kindsDiff(g[0].kinds, g.at(-1).kinds) }]));
   return { transiciones: m.transitions.length, fallos: m.failures.length, msControl: { p50: q(0.5), p95: q(0.95), max: ms.length ? Math.round(ms.at(-1)) : null }, frameDeltaMax: Math.round(Math.max(0, ...m.transitions.map((t) => t.maxDelta))), estabilidad: stable, interrupciones: m.interrupts, extras: m.extras, errores: m.failures };
 }
 /** Criterio de regresión fijado antes de medir (UXN-02.md): p95 ≤ 1000 ms, ninguna > 5000 ms, recursos finales = iniciales. */
 function doorVerdict(sum) {
   ok(sum.msControl.p95 !== null && sum.msControl.p95 <= 1000, `A13: p95 hasta el control ${sum.msControl.p95} ms > 1000 ms`);
   ok(sum.msControl.max <= 5000, `A13: una transición tarda ${sum.msControl.max} ms > 5000 ms`);
-  for (const [k, s] of Object.entries(sum.estabilidad)) for (const f of ['hijos', 'npc', 'escenas']) ok(s[f][0] === s[f][1], `A12 ${k}: ${f} ${s[f][0]} → ${s[f][1]} (multitud ${s.multitud.join(' → ')})`);
+  for (const [k, s] of Object.entries(sum.estabilidad)) for (const f of ['hijos', 'npc', 'escenas']) ok(s[f][0] === s[f][1], `A12 ${k}: ${f} ${s[f][0]} → ${s[f][1]} (multitud ${s.multitud.join(' → ')}; por tipo:textura ${JSON.stringify(s.difTipos)})`);
 }
 async function doorRun(h, ev, { cycles, mobile }) {
   const m = { transitions: [], failures: [], interrupts: 0, extras: {} };
@@ -466,7 +686,957 @@ async function doorRun(h, ev, { cycles, mobile }) {
 }
 
 // ------------------------------------------------------------------ escenarios
+// ------------------------------------------------------------------ CRIME-01: acercamiento automático a la víctima
+/**
+ * Fixture: un robo forzado a un NPC (API de desarrollo, con sus reglas de gente y zona) y el jugador a `gap` tiles de la
+ * víctima, en un tile que se anda, sin reiniciar la escena (setPosition). La víctima queda en window.__victim.
+ */
+async function robberyAt(h, gap) {
+  return h.waitFor(async (gap) => {
+    const W = lifesim.game.scene.getScene('World'), S = lifesim.services, P = W.streetSystem?.pickpocket;
+    if (!P) return null;
+    // Lo que dejó abierto el intento anterior («Ya no hay nada que hacer…») se cierra: fixture, no parte de la prueba.
+    while (S.dialogue.isOpen) S.dialogue.close();
+    if (S.menu.isOpen) S.menu.close();
+    const { isWalkable, getLocation } = await import('/src/systems/LocationSystem.ts');
+    const loc = getLocation(S.state.locationId);
+    const put = (tx, ty) => { W.player.setPosition(tx * 16 + 8, ty * 16 + 8); W.player.body.reset(W.player.x, W.player.y); };
+    let v = W.street.agents.find((a) => a.incident === 'victim');
+    if (!v) {
+      if (P.active) P.cancel();
+      // Hora punta otra vez (el reloj corre entre intentos y la calle se vacía) y lejos del grupo: que no sea al jugador.
+      if (S.state.hour !== 18) S.state.setClock(S.state.day, 18, 40);
+      put(10, 17);
+      P.resetCooldown();
+      lifesim.crime.forcePickpocket();
+      v = W.street.agents.find((a) => a.incident === 'victim');
+      if (!v) return null;
+    }
+    const vx = Math.round(v.x), vy = Math.round(v.y);
+    for (const [dx, dy] of [[gap, 0], [-gap, 0], [0, gap], [0, -gap]]) {
+      // Con sitio para alejarse: los dos tiles siguientes en la misma dirección también se andan.
+      const sx = Math.sign(dx), sy = Math.sign(dy);
+      if (![0, 1, 2].every((k) => isWalkable(loc, vx + dx + sx * k, vy + dy + sy * k))) continue;
+      put(vx + dx, vy + dy);
+      if (!W.street.witnessOffer({ tx: vx + dx, ty: vy + dy })) continue;
+      window.__victim = v;
+      return { victim: [vx, vy], player: [vx + dx, vy + dy] };
+    }
+    P.cancel();
+    return null;
+  }, `un robo a un NPC con el jugador a ${gap} tiles`, 90_000, gap);
+}
+/** Lo que se mira del acercamiento: su estado, la reputación del barrio, el jugador y su distancia a la víctima (tiles). */
+const witnessRead = (h) => h.page(() => {
+  const W = lifesim.game.scene.getScene('World'), S = lifesim.services, p = W.playerTile(), v = window.__victim;
+  const rep = S.state.reputation.vallesco;
+  const b = W.player.body;
+  return { ap: W.approachState, rep: rep?.value ?? 0, reasons: (rep?.reasons ?? []).map((r) => r.id).filter((id) => id.startsWith('witness')), x: W.player.x, y: W.player.y, dir: W.player.dir, speed: Math.hypot(b.velocity.x, b.velocity.y), anim: W.player.anims.currentAnim?.key ?? '', dist: v && W.street.agents.includes(v) ? Math.hypot(v.x - p.tx, v.y - p.ty) : null };
+});
+/** Cómo acabó el acercamiento; 'none' si no llegó a empezar en 2 s (contacto inmediato o robo ya caducado al elegir). */
+const approachEnd = async (h) => {
+  return h.waitFor((since) => {
+    const a = lifesim.game.scene.getScene('World').approachState;
+    if (!a.active && a.end) return a.end;
+    return !a.active && performance.now() - since > 2_000 ? 'none' : null;
+  }, 'el final del acercamiento', 12_000, await h.page(() => performance.now())).catch(async (e) => {
+    const why = await h.page(() => { const W = lifesim.game.scene.getScene('World'), S = lifesim.services; return { ap: W.approachState, dlg: S.dialogue.isOpen, lines: S.dialogue.lines, choices: S.dialogue.choices, menu: S.menu.isOpen, loc: S.state.locationId, pending: !!W.street?.pickpocket.decidedVictim('warn') }; });
+    throw new Error(`${e.message}: ${JSON.stringify(why)}`);
+  });
+};
+/** Fixture: olvida cómo acabó el anterior, para leer sólo el de este intento. */
+const approachReset = (h) => h.page(() => { lifesim.game.scene.getScene('World').approachEnded = null; return true; });
+/** Teclado: E, 1 y una tecla de dirección. Táctil: el botón de acción, tocar la opción y el joystick. */
+const witnessKeys = (h) => ({
+  open: () => h.press('E'), pick: () => h.press('1'), hold: (k, ms) => h.holdKeys([k], ms),
+  // La dirección ya pulsada al elegir «1»: el primer fotograma del acercamiento la ve (desde 3 tiles llega en < 1 s, más
+  // rápido que una tecla enviada después por CDP). Con el diálogo abierto la tecla no mueve a nadie.
+  pickHolding: async (k, ms) => { await worksKey(h, 'keyDown', k); await h.press('1'); await pause(ms); await worksKey(h, 'keyUp', k); },
+});
+async function witnessTouch(h) {
+  const g = await h.page(() => { const r = (s) => { const e = document.querySelector(s); if (!e?.offsetParent) return null; const q = e.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2, w: q.width }; }; return { stick: r('.touch__stick'), act: r('.touch__action') }; });
+  ok(g.stick && g.act, 'falta el joystick o el botón de acción táctil');
+  const V = { W: [0, -1], S: [0, 1], A: [-1, 0], D: [1, 0] };
+  return {
+    open: () => h.touchHold([g.act.x, g.act.y], [g.act.x, g.act.y], 180),
+    pick: async () => {
+      const at = await h.waitFor(() => { const li = [...document.querySelectorAll('.dialogue__choices li')].find((e) => /Avisar a la víctima/.test(e.textContent)); if (!li) return null; const q = li.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; }, 'la opción «Avisar a la víctima»', 3_000);
+      await h.touchHold(at, at, 120);
+    },
+    hold: (k, ms) => h.touchHold([g.stick.x, g.stick.y], [g.stick.x + V[k][0] * g.stick.w / 2, g.stick.y + V[k][1] * g.stick.w / 2], ms),
+  };
+}
+async function witnessApproach(h, ev, touch) {
+  await newGame(h);
+  await place(h, 'district', 10, 17, 'up', 18, 40);
+  await pause(3_000); // que se llene la calle a la hora punta
+  const drv = touch ? await witnessTouch(h) : witnessKeys(h);
+  const MENU = 'Avisar a la víctima|Llamar a la policía|No involucrarme';
+  // Un robo dura segundos: si se acaba entre colocar al jugador y la acción, la E va a otra cosa. Eso no es un fallo del
+  // acercamiento: se cierra lo que se abriera (fixture) y se intenta con otro robo; false.
+  const openAndWarn = async (cut) => {
+    await drv.open();
+    const menu = await h.waitFor((m) => lifesim.services.dialogue.choices.join('|') === m, 'el menú del robo con sus 3 opciones', 3_000, MENU).catch(() => false);
+    if (!menu) {
+      await h.page(() => { const S = lifesim.services; while (S.dialogue.isOpen) S.dialogue.close(); if (S.menu.isOpen) S.menu.close(); S.clock.setPaused(false); return lifesim.services.state.locationId; });
+      return false;
+    }
+    if (cut && drv.pickHolding) await drv.pickHolding(cut, 300);
+    else await drv.pick();
+    return true;
+  };
+  // 1 · Llega sola: sin teclas ni dedo, hasta ≤ 1,5 tiles; el aviso cuenta +2 una vez. Si la víctima se va antes, otro robo.
+  let done = false;
+  for (let t = 1; t <= 4 && !done; t++) {
+    const fx = await robberyAt(h, 3);
+    await approachReset(h);
+    const a = await witnessRead(h);
+    if (!(await openAndWarn())) {
+      ev.push(`llegar ${t}: el robo acabó antes de la acción; otro`);
+      continue;
+    }
+    const end = await approachEnd(h);
+    const b = await witnessRead(h);
+    ev.push(`llegar ${t}: víctima ${fx.victim} · jugador ${fx.player} → ${end}; recorre ${Math.hypot(b.x - a.x, b.y - a.y).toFixed(1)} px; queda a ${b.dist?.toFixed(2) ?? '—'} tiles; reputación ${a.rep} → ${b.rep}`);
+    if (end !== 'arrived') {
+      ok(end === 'gone' || end === 'timeout' || end === 'none', `acercamiento cortado sin causa: ${end}`);
+      ok(end === 'none' || b.rep === a.rep, 'reputación sin llegar a la víctima'); // 'none': contacto al elegir, cuenta sin acercamiento
+      continue;
+    }
+    ok(Math.hypot(b.x - a.x, b.y - a.y) > 8, 'dice que llegó sin moverse');
+    ok(b.dist === null || b.dist <= 1.5, `llegó lejos de la víctima (${b.dist} tiles)`);
+    ok(b.rep - a.rep === 2 && b.reasons.length === a.reasons.length + 1, `el aviso no cuenta +2 una vez (${a.rep} → ${b.rep})`);
+    await pause(1_500);
+    const c = await witnessRead(h);
+    ok(c.rep === b.rep && !c.ap.active, 'tras llegar, la reputación o el acercamiento siguen cambiando');
+    ok(Math.hypot(c.x - b.x, c.y - b.y) < 1, 'tras llegar, algo sigue empujando al jugador');
+    // Sin bloqueos: el control manual de siempre, justo después, alejándose de la víctima (hacia ella choca con su cuerpo).
+    // Hay farolas, bancos y gente alrededor: vale cualquier dirección libre; lo que no vale es que ninguna mueva.
+    const back = fx.player[0] > fx.victim[0] ? 'D' : fx.player[0] < fx.victim[0] ? 'A' : fx.player[1] > fx.victim[1] ? 'S' : 'W';
+    let d = c;
+    for (const k of [back, 'S', 'W', 'A', 'D']) {
+      const before = await witnessRead(h);
+      await drv.hold(k, 500);
+      d = await witnessRead(h);
+      ev.push(`después, ${k} 500 ms: (${before.x.toFixed(1)},${before.y.toFixed(1)}) → (${d.x.toFixed(1)},${d.y.toFixed(1)})`);
+      if (Math.hypot(d.x - before.x, d.y - before.y) > 6) break;
+    }
+    if (Math.hypot(d.x - c.x, d.y - c.y) <= 6) {
+      const why = await h.page(() => { const W = lifesim.game.scene.getScene('World'), S = lifesim.services; return { dlg: S.dialogue.isOpen, lines: S.dialogue.lines, menu: S.menu.isOpen, ap: W.approachState, seat: W.player.isSeating, ready: W.time.now - W.readyAt, paused: S.clock.paused, scene: lifesim.game.scene.getScenes(true).map((s) => s.scene.key) }; });
+      ok(false, `tras el acercamiento, el control manual no mueve al jugador: ${JSON.stringify(why)}`);
+    }
+    done = true;
+  }
+  ok(done, 'en 4 robos el acercamiento no llegó nunca a la víctima');
+  ev.push(`captura: ${await h.shot(touch ? 'witness-mobile' : 'witness')}`);
+  // 2 · Cortarlo a mano: una dirección (alejándose) lo termina en «manual», manda la del jugador y no vuelve a empujar.
+  done = false;
+  for (let t = 1; t <= 8 && !done; t++) {
+    await h.page(() => lifesim.game.scene.getScene('World').streetSystem.pickpocket.resetCooldown());
+    // Llegar desde 3 tiles cuesta menos de un segundo. Teclado: la dirección ya pulsada al elegir. Táctil: con el diálogo
+    // abierto el joystick no cuenta (MobileControls), así que el dedo va justo después, desde 4 tiles (el máximo).
+    const fx = await robberyAt(h, drv.pickHolding ? 3 : 4);
+    const away = fx.player[0] > fx.victim[0] ? 'D' : fx.player[0] < fx.victim[0] ? 'A' : fx.player[1] > fx.victim[1] ? 'S' : 'W';
+    await approachReset(h);
+    const a = await witnessRead(h);
+    // Teclado: la dirección ya pulsada al elegir. Táctil: el joystick justo después de tocar la opción.
+    if (!(await openAndWarn(drv.pickHolding ? away : undefined))) {
+      ev.push(`cortar ${t}: el robo acabó antes de la acción; otro`);
+      continue;
+    }
+    const pre = a;
+    if (!drv.pickHolding) await drv.hold(away, 300);
+    const end = await approachEnd(h);
+    await pause(300); // a 30 fps de swiftshader, el último fotograma con el dedo o la tecla
+    const b = await witnessRead(h);
+    await pause(600);
+    const c = await witnessRead(h);
+    ev.push(`cortar ${t}: ${away} 300 ms → ${end}; jugador mira ${b.dir}; (${pre.x.toFixed(1)},${pre.y.toFixed(1)}) → (${b.x.toFixed(1)},${b.y.toFixed(1)}); 600 ms después velocidad ${c.speed.toFixed(1)} px/s, ${c.anim}; reputación ${a.rep} → ${c.rep}`);
+    // Se fue la víctima, o llegó antes de que la dirección entrara (menos de un segundo desde 3 tiles): otro robo.
+    if (end === 'gone' || end === 'arrived' || end === 'none') continue;
+    ok(end === 'manual', `la dirección no lo corta: ${end}`);
+    ok(c.rep === a.rep, 'reputación con el acercamiento cortado sin llegar');
+    ok(!c.ap.active, 'tras cortarlo, el acercamiento vuelve a empezar');
+    // Manda la dirección del jugador: mira hacia donde pulsó (aunque la gente de la plaza le corte el paso, el cuerpo
+    // empuja hacia allí). Y al soltar, nada sigue empujando: parado y en reposo (un roce con la gente puede desplazarlo
+    // unos píxeles sin velocidad propia; eso no es el acercamiento).
+    ok(b.dir === { W: 'up', S: 'down', A: 'left', D: 'right' }[away], `tras cortarlo no manda la dirección del jugador (mira ${b.dir}, pulsó ${away})`);
+    ok(c.speed < 1 && c.anim.includes('idle'), `tras soltar, algo sigue empujando al jugador (${c.speed.toFixed(1)} px/s, ${c.anim})`);
+    done = true;
+  }
+  ok(done, 'en 8 robos no se pudo cortar el acercamiento con una dirección');
+}
+
+// ------------------------------------------------------------------ FIGHT-01: pelear en el patio
+/** Lo que se mira: inscripción, combate en curso (aguante, tiradas), energía, dinero, fase de la pelea NPC y diálogo. */
+const fightRead = (h) => h.page(() => {
+  const W = lifesim.game.scene.getScene('World'), S = lifesim.services, st = S.state, e = st.streetFight, v = W.streetEvents?.[0];
+  const b = W.fight?.bout;
+  return { entry: e ? { day: e.day, round: e.round, status: e.status, settled: e.settled } : null, fight: !!W.fight, ready: !!W.fight?.ready,
+    bout: b ? { p: b.p, o: b.o, t: Math.round(b.t), rolls: b.rolls, px: b.px, ox: b.ox } : null,
+    energy: st.energy, money: st.money, phase: v?.phaseNow ?? null, dlg: S.dialogue.isOpen, lines: S.dialogue.lines, choices: S.dialogue.choices, panel: S.fightPanel.isOpen, loc: st.locationId };
+});
+/**
+ * Fixture: la primera noche del calendario con pelea y sin aviso del vigía (la del juego, StreetEvent.night: sobrevive a F5,
+ * a diferencia de una forzada), con el corro ya formado (≈15 s antes del primer asalto); energía 90; jugador bajo la libreta.
+ */
+async function fightPlace(h) {
+  await place(h, 'district', 74, 2, 'up', 20, 0);
+  return h.page(async () => {
+    const W = lifesim.game.scene.getScene('World'), S = lifesim.services, st = S.state, ev = W.streetEvents[0].event;
+    let n = null;
+    for (let d = st.day; d < st.day + 90 && !n; d++) { const c = ev.night(d); if (c.happens && c.raidAt === null) n = c; }
+    if (!n) throw new Error('sin noche con pelea y sin aviso en 90 días');
+    // La libreta llega a su sitio en start + 8; el primer asalto, en start + 40.
+    const at = n.start + 10;
+    st.setClock(Math.floor(at / 1440), Math.floor((at % 1440) / 60), Math.floor(at % 60));
+    st.energy = 90;
+    for (let i = 0; i < 40 && !W.streetEvents[0].crowd.people.some((c) => c.visible && W.streetEvents[0].isBookmaker(c)); i++) await new Promise((r) => setTimeout(r, 100));
+    return { start: n.start, fightAt: n.fightAt, rounds: n.rounds.length, book: W.streetEvents[0].crowd.people.some((c) => c.visible && W.streetEvents[0].isBookmaker(c)) };
+  });
+}
+async function streetFight(h, ev, touch) {
+  await newGame(h);
+  const fx = await fightPlace(h);
+  ev.push(`fixture: noche del calendario start ${fx.start} · primer asalto ${fx.fightAt} · ${fx.rounds} asaltos · libreta ${fx.book}`);
+  const MENU = 'Ver la pelea|Apuntarme a la siguiente pelea|Preguntar por las reglas|Marcharme';
+  const tap = (p, ms = 150) => h.touchHold([p.x, p.y], [p.x, p.y], ms);
+  const rect = (sel) => h.page((s) => { const e = document.querySelector(s); if (!e?.offsetParent) return null; const q = e.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2, w: q.width }; }, sel);
+  // 1 · el organizador: E (o el botón de acción) y el menú exacto.
+  // Teclas mantenidas 400 ms: con SwiftShader (≈12 fps) una de 180 ms puede soltarse en el mismo fotograma en que se
+  // pulsa y Phaser la pierde (Key.onUp borra _justDown). Es tiempo de la prueba; las aserciones no cambian.
+  const key = (k) => h.holdKeys([k], 400);
+  const pickText = async (re) => {
+    const at = await h.waitFor((src) => { const li = [...document.querySelectorAll('.dialogue__choices li')].find((e) => new RegExp(src).test(e.textContent)); if (!li) return null; const q = li.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; }, `la opción ${re}`, 3_000, re);
+    await tap(at, 120);
+  };
+  if (touch) { const act = await rect('.touch__action'); ok(act, 'falta el botón de acción táctil'); await tap(act); } else await key('E');
+  // Según dónde quede el jugador, la E puede ofrecer el patio (Mirar | Hablar con alguien | Irse): como haría el
+  // jugador, «Hablar con alguien» con la persona de la libreta lleva al mismo menú.
+  if (await h.waitFor(() => lifesim.services.dialogue.choices.join('|') === 'Mirar|Hablar con alguien|Irse', 'el patio', 2_000).catch(() => false)) {
+    ev.push('E ofrece el patio: «Hablar con alguien»');
+    if (touch) await pickText('Hablar con alguien'); else await key('2');
+  }
+  const menu = await h.waitFor((m) => lifesim.services.dialogue.choices.join('|') === m, 'el menú del organizador', 4_000, MENU).catch(async () => JSON.stringify({ ...(await fightRead(h)), fps: await h.page(() => lifesim.game.loop.actualFps), why: await h.page(() => { const W = lifesim.game.scene.getScene('World'), t = W.nearestInteractable(); return { tile: W.playerTile(), facing: W.player.facing, target: t && (t.kind + ':' + (t.def?.name ?? t.view?.def?.name ?? '')), lock: W.readyAt - W.time.now, busy: W.player.isBusyTraining, approach: !!W.approach, story: W.storyQueue?.length }; }) }));
+  ok(menu === true, `sin el menú del organizador: ${menu}`);
+  ev.push(`menú: ${MENU}`);
+  if (touch) {
+    const at = await h.waitFor(() => { const li = [...document.querySelectorAll('.dialogue__choices li')].find((e) => /Apuntarme/.test(e.textContent)); if (!li) return null; const q = li.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; }, 'la opción Apuntarme', 3_000);
+    await tap(at, 120);
+  } else await key('2');
+  const signed = await h.waitFor(() => !!lifesim.services.state.streetFight, 'la inscripción', 8_000).catch(async () => JSON.stringify({ ...(await fightRead(h)), fps: await h.page(() => lifesim.game.loop.actualFps) }));
+  ok(signed === true, `sin inscripción tras elegir: ${signed}`);
+  const b = await fightRead(h);
+  ev.push(`inscripción: ${JSON.stringify(b.entry)} · fase ${b.phase} · «${b.lines.join(' ')}»`);
+  ok(b.entry.status === 'signed' && b.entry.round === 0 && !b.entry.settled, 'no queda apuntado al primer asalto');
+  await closeTalk(h);
+  // 2 · empieza su asalto: entra andando y se abre el panel.
+  await h.waitFor(() => lifesim.game.scene.getScene('World').fight?.ready, 'el combate del jugador', 40_000);
+  const c = await fightRead(h);
+  ev.push(`combate: aguante ${c.bout.p}/${c.bout.o} · distancia ${(c.bout.ox - c.bout.px).toFixed(2)} · panel ${c.panel} · estado ${c.entry.status}`);
+  ok(c.panel && c.entry.status === 'fighting' && c.bout.p === 100 && c.bout.o === 100, 'el combate no empieza bien');
+  const P = {};
+  if (touch) for (const k of ['fightHit', 'fightGuard', 'fightQuit', 'kickFore']) P[k] = await rect(`#fight-panel [data-key="${k}"]`);
+  const hit = () => (touch ? tap(P.fightHit) : key('F'));
+  // Lejos (2 tiles): golpear no hace daño.
+  await hit();
+  const far = await fightRead(h);
+  ok(far.bout.o === 100, `golpear lejos del rival hace daño (${far.bout.o})`);
+  // Acercarse (el rival también viene) y golpear, con la espera de 0,8 s entre golpes.
+  if (touch) await tap(P.kickFore, 400); else await h.holdKeys(['D'], 400);
+  for (let i = 0; i < 4; i++) { await hit(); await pause(900); }
+  const d = await fightRead(h);
+  ev.push(`tras 4 golpes: aguante ${d.bout.p}/${d.bout.o} · tiradas ${d.bout.rolls} · t ${d.bout.t} ms · distancia ${(d.bout.ox - d.bout.px).toFixed(2)}`);
+  ok(d.bout.o < 100 && (100 - d.bout.o) % 3 === 0 && d.bout.rolls >= 1, `los golpes no quitan aguante en 12 o 3 (${d.bout.o})`);
+  ok(d.bout.p < 100 && (100 - d.bout.p) % 3 === 0, `el rival no golpea en 12 o 3 (${d.bout.p})`);
+  ev.push(`captura combate: ${await h.shot(touch ? 'fight-mobile-combate' : 'fight-combate')}`);
+  // Defensa mantenida: lo que llega quita 3 por golpe (en 1,5 s, uno o dos golpes del rival).
+  const g0 = await fightRead(h);
+  // El combate corre en tiempo activo (pasos de 50 ms como mucho, como el de academia): con SwiftShader va más lento que
+  // el reloj real. Se mira el tiempo del propio combate: con ≥ 1,25 s de guardia llega al menos un golpe, y cada uno quita 3.
+  // Se mide entre que el juego ve la guardia arriba y antes de soltarla: lo que llega en el fotograma de entrada no cuenta.
+  const holding = touch ? h.touchHold([P.fightGuard.x, P.fightGuard.y], [P.fightGuard.x, P.fightGuard.y], 3500) : h.holdKeys(['Space'], 3500);
+  await h.waitFor(() => lifesim.game.scene.getScene('World').fight?.bout.guard, 'la guardia arriba', 2_000);
+  Object.assign(g0, await fightRead(h));
+  await pause(2500);
+  const g1 = await fightRead(h);
+  await holding;
+  const guardMs = g1.bout.t - g0.bout.t, taken = g0.bout.p - g1.bout.p;
+  ev.push(`guardia 3 s reales (${guardMs} ms de combate): aguante ${g0.bout.p} → ${g1.bout.p}`);
+  ok(taken % 3 === 0 && taken <= 3 * Math.ceil(guardMs / 1200), `con guardia encaja más de 3 por golpe (${g0.bout.p} → ${g1.bout.p} en ${guardMs} ms)`);
+  ok(guardMs < 1250 || taken >= 3, `con ${guardMs} ms de guardia no llega ningún golpe`);
+  if (!touch) {
+    // 3 · F5 a mitad: el mismo combate, con sus tiradas.
+    await h.page(() => { lifesim.game.scene.getScene('World').persist(); return true; });
+    const saved = await fightRead(h);
+    await resume(h);
+    await h.waitFor(() => lifesim.game.scene.getScene('World').fight?.ready, 'el combate tras recargar', 20_000);
+    const r = await fightRead(h);
+    ev.push(`F5: ${saved.bout.p}/${saved.bout.o} tiradas ${saved.bout.rolls} → ${r.bout.p}/${r.bout.o} tiradas ${r.bout.rolls} · estado ${r.entry.status}`);
+    // Tras Continuar, el combate sigue en cuanto el jugador vuelve al corro; mientras el arnés devuelve el control
+    // (closeTalk, ~2 s) el rival puede golpear (12 cada uno, sin guardia). Lo que no puede: otra tirada, otro aguante del
+    // rival o un combate que empieza de cero.
+    const lost = saved.bout.p - r.bout.p;
+    ok(r.entry.status === 'fighting' && r.bout.o === saved.bout.o && r.bout.rolls === saved.bout.rolls && lost >= 0 && lost % 12 === 0 && r.bout.t >= saved.bout.t, `tras recargar no sigue el mismo combate (${JSON.stringify({ saved: saved.bout, r: r.bout })})`);
+    await hit();
+  }
+  // 4 · retirada: −10 una vez, sin premio, y el jugador libre.
+  const e0 = await fightRead(h);
+  if (touch) await tap(P.fightQuit); else await key('Escape');
+  await h.waitFor(() => !lifesim.game.scene.getScene('World').fight, 'el fin del combate', 10_000);
+  const e1 = await fightRead(h);
+  ev.push(`retirada: energía ${e0.energy} → ${e1.energy} · dinero ${e0.money} → ${e1.money} · ${JSON.stringify(e1.entry)} · «${e1.lines.join(' ')}» · fase NPC ${e1.phase}`);
+  ok(e1.entry.status === 'retired' && e1.entry.settled && e0.energy - e1.energy === 10 && e1.money === e0.money, 'la retirada no liquida −10 sin premio');
+  ev.push(`captura: ${await h.shot(touch ? 'fight-mobile' : 'fight')}`);
+  await closeTalk(h);
+  if (!touch) {
+    // 5 · F5 después: nada se repite; y no se vuelve a apuntar esa noche.
+    await h.page(() => { lifesim.game.scene.getScene('World').persist(); return true; });
+    await resume(h);
+    await pause(800);
+    const f = await fightRead(h);
+    ok(f.entry.status === 'retired' && f.energy === e1.energy && f.money === e1.money && !f.fight, `tras F5 cambia la liquidación (${JSON.stringify(f)})`);
+    const again = await h.page(async () => { const { signUp } = await import('/src/systems/StreetFight.ts'); const W = lifesim.game.scene.getScene('World'), S = lifesim.services, t = S.state.day * 1440 + S.clock.minuteOfDay; return signUp({ night: W.streetEvents[0].event.nightAt(t), t, energy: 90, busy: null, entry: S.state.streetFight }); });
+    ev.push(`otra inscripción esa noche: ${JSON.stringify(again)}`);
+    ok(!again.ok, 'deja apuntarse dos veces la misma noche');
+  }
+  // 6 · el jugador se mueve con normalidad.
+  const pos = () => h.page(() => { const p = lifesim.game.scene.getScene('World').player; return [p.x, p.y]; });
+  const p0 = await pos();
+  if (touch) { const st = await rect('.touch__stick'); ok(st, 'sin joystick'); await h.touchHold([st.x, st.y], [st.x, st.y + st.w / 2], 500); } else await h.holdKeys(['S'], 500);
+  const p1 = await pos();
+  ev.push(`después: ${p0.map(Math.round)} → ${p1.map(Math.round)}`);
+  ok(Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 4, 'tras el combate el jugador no se mueve');
+}
+
+// --- ALLEY-01 · el encargo del callejón. El rato se fuerza con la API de desarrollo (AlleyDeal.devForce) y el estado se
+// lee de GameState.alley; lo que se prueba (abrir, elegir, entregar, tirar) entra como tecla, clic o dedo reales.
+const ALLEY_MENU = '¿Qué tengo que hacer?|No me interesa|Voy a llamar a la policía|Seguir mi camino';
+const alleyRead = (h) => h.page(() => {
+  const S = lifesim.services, W = lifesim.game.scene.getScene('World'), st = S.state;
+  const a = st.alley, t = W.alleyTarget?.();
+  const zone = Object.values(st.reputation).reduce((n, r) => n + r.value, 0);
+  return { money: st.money, rep: zone, errand: a.errand ?? null, blocked: a.blocked, declined: a.declined, reported: a.reported, target: t ? t.action : null, x: W.player.x, y: W.player.y, dlg: S.dialogue.isOpen, lines: S.dialogue.lines, choices: S.dialogue.choices };
+});
+/** Fixture: un rato en servicio-mayor ya en marcha (vendedor esperando) y el jugador a 3 tiles, a las 21:00 del día `day` (por defecto, hoy). */
+let alleyRuns = 0;
+async function alleyFixture(h, spot = 'servicio-mayor', tile = [74, 12]) {
+  // Cada rato forzado, a otra hora: un rato es su sitio y su minuto de inicio (AlleyErrand.episodeKey). Repetir la hora
+  // repetiría el rato, que con razón ya no ofrece nada (aceptado, denunciado o rechazado).
+  const minute = 10 + 8 * alleyRuns++;
+  await place(h, 'district', tile[0], tile[1], 'up', 20, minute);
+  const forced = await h.page(async (spot) => {
+    const W = lifesim.game.scene.getScene('World');
+    const v = W.alleyDeals.find((x) => x.spot.id === spot);
+    v.deal.devReset();
+    const ep = v.deal.devForce(W.eventMinute());
+    return Math.round(ep.start);
+  }, spot);
+  h.step(`fixture: rato forzado en ${spot} (inicio ${forced})`);
+  await h.waitFor(() => lifesim.game.scene.getScene('World').alleyTarget?.()?.action === 'offer', 'la oferta del vendedor', 30_000);
+}
+async function alleyDrive(h, touch) {
+  const d = await alleyDriveRaw(h, touch);
+  // Elegir: la misma pulsación perdida a pocos fps que alleyOpen; se repite (hasta 3) sólo si el diálogo no cambió.
+  const pick = async (n) => {
+    const before = await h.page(() => `${lifesim.services.dialogue.isOpen}|${lifesim.services.dialogue.choices.join('|')}`);
+    for (let i = 1; i <= 3; i++) {
+      await d.pick(n);
+      const changed = await h.waitFor((b) => `${lifesim.services.dialogue.isOpen}|${lifesim.services.dialogue.choices.join('|')}` !== b, 'la elección', 1_500, before).then(() => true, () => false);
+      if (changed) return;
+      h.step(`opción ${n}: la pulsación ${i} no llegó; otra`);
+    }
+    ok(false, `en 3 pulsaciones no se elige la opción ${n}`);
+  };
+  return { ...d, pick };
+}
+async function alleyDriveRaw(h, touch) {
+  if (!touch) return { open: () => h.press('E'), pick: (n) => h.press(String(n)), hold: (k, ms) => h.holdKeys([k], ms) };
+  const g = await h.page(() => { const r = (s) => { const e = document.querySelector(s); if (!e?.offsetParent) return null; const q = e.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2, w: q.width }; }; return { stick: r('.touch__stick'), act: r('.touch__action') }; });
+  ok(g.stick && g.act, 'falta el joystick o el botón de acción táctil');
+  const V = { W: [0, -1], S: [0, 1], A: [-1, 0], D: [1, 0] };
+  return {
+    open: () => h.touchHold([g.act.x, g.act.y], [g.act.x, g.act.y], 180),
+    pick: async (n) => {
+      const at = await h.waitFor((n) => { const li = document.querySelectorAll('.dialogue__choices li')[n - 1]; if (!li) return null; const q = li.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; }, `la opción ${n}`, 3_000, n);
+      await h.touchHold(at, at, 120);
+    },
+    hold: (k, ms) => h.touchHold([g.stick.x, g.stick.y], [g.stick.x + V[k][0] * g.stick.w / 2, g.stick.y + V[k][1] * g.stick.w / 2], ms),
+  };
+}
+const alleyChoices = (h, want, what) => h.waitFor((w) => lifesim.services.dialogue.choices.join('|') === w, what, 5_000, want);
+/**
+ * Abre la oferta con la tecla o el dedo reales. A pocos fps (swiftshader) una pulsación puede caer entre fotogramas
+ * (FIGHT-01, witness-approach): hasta 3 intentos, sólo si la oferta sigue delante y no se abrió nada; si no, falla.
+ */
+async function alleyOpen(h, d) {
+  for (let i = 1; i <= 3; i++) {
+    await d.open();
+    if (await alleyChoices(h, ALLEY_MENU, 'las 4 opciones exactas').then(() => true, () => false)) return i;
+    const still = await h.page(() => !lifesim.services.dialogue.isOpen && lifesim.game.scene.getScene('World').alleyTarget?.()?.action === 'offer');
+    ok(still, 'la E abrió otra cosa en vez de la oferta');
+    h.step(`oferta: la pulsación ${i} no llegó; otra`);
+  }
+  ok(false, 'en 3 pulsaciones la oferta no se abre');
+}
+const alleyClose = (h) => h.waitFor(() => !lifesim.services.dialogue.isOpen, 'el diálogo cerrado', 5_000);
+/** Cierra con la tecla o el dedo lo que quede abierto (líneas sin opciones). */
+async function alleyDismiss(h, d) {
+  for (let i = 0; i < 6 && (await h.page(() => lifesim.services.dialogue.isOpen)); i++) await d.open();
+  await alleyClose(h);
+}
+async function alleyReload(h) {
+  await h.reload();
+  await h.waitFor(() => document.readyState === 'complete' && [...document.querySelectorAll('button')].some((b) => b.offsetParent && /Continuar/.test(b.textContent)), 'Continuar en la portada', 60_000);
+  await h.clickText('Continuar');
+  await h.waitFor(() => !!window.lifesim?.game?.scene?.getScene('World')?.player, 'el jugador tras recargar', 60_000);
+  await closeTalk(h);
+}
+/** Aceptar y entregar (los dos recorridos); devuelve el estado tras entregar. */
+async function alleyAcceptDeliver(h, ev, d, reload) {
+  await alleyFixture(h);
+  await alleyOpen(h, d);
+  const offer = await alleyRead(h);
+  ok(offer.lines.some((l) => l === '¿Quieres ganar algo de dinero? Es un encargo sencillo. Sin preguntas.'), `texto de la oferta: ${JSON.stringify(offer.lines)}`);
+  await d.pick(1);
+  await alleyChoices(h, 'Aceptar encargo|Rechazar', 'aceptar o rechazar');
+  ok((await alleyRead(h)).lines.some((l) => /Lleva este paquete cerrado al otro callejón\. Te darán 60 €\. Tienes hasta mañana por la noche/.test(l)), 'texto del encargo');
+  await d.pick(1);
+  await h.waitFor(() => lifesim.services.state.alley.errand?.status === 'active', 'el encargo activo', 5_000);
+  await alleyDismiss(h, d);
+  const a = await alleyRead(h);
+  ev.push(`aceptado: ${a.errand.id} → ${a.errand.to}, plazo ${a.errand.deadline}; dinero ${a.money}; objetivo ahora: ${a.target}`);
+  ok(a.errand.to === 'pasaje-reloj' && a.money === offer.money && a.target === null, 'aceptar: destino, dinero u oferta repetida');
+  if (reload) {
+    await alleyReload(h);
+    const r = await alleyRead(h);
+    ev.push(`tras F5: ${r.errand?.id} ${r.errand?.status}`);
+    ok(r.errand?.id === a.errand.id && r.errand.status === 'active' && r.money === a.money, 'recargar cambia el encargo o el dinero');
+  }
+  await place(h, 'district', 57, 48, 'up', 21, 30);
+  await h.waitFor(() => lifesim.game.scene.getScene('World').alleyTarget?.()?.action === 'drop', 'la entrega en el Pasaje del Reloj', 10_000);
+  const b = await alleyRead(h);
+  await d.open();
+  await h.waitFor(() => lifesim.services.state.alley.errand?.status === 'delivered', 'el encargo entregado', 5_000);
+  const c = await alleyRead(h);
+  ev.push(`entrega: dinero ${b.money} → ${c.money}; líneas ${JSON.stringify(c.lines)}`);
+  ok(Math.round((c.money - b.money) * 100) === 6000, `la entrega no paga 60 € (${b.money} → ${c.money})`);
+  await alleyDismiss(h, d);
+  await d.open(); // otra vez en el mismo sitio: nada que entregar
+  await pause(500);
+  await alleyDismiss(h, d);
+  const e = await alleyRead(h);
+  ok(e.money === c.money && e.target === null, 'una segunda E en el destino vuelve a pagar u ofrece algo');
+  return e;
+}
+async function alleyErrand(h, ev, touch) {
+  await newGame(h);
+  const d = await alleyDrive(h, touch);
+  // Sin rato: el botón no ofrece el encargo.
+  await place(h, 'district', 74, 12, 'up', 10, 0);
+  ok((await alleyRead(h)).target === null, 'sin rato se ofrece el encargo');
+  if (!touch) {
+    // Seguir mi camino: se cierra, nada cambia, el rato sigue y el jugador anda al momento.
+    await alleyFixture(h);
+    const a = await alleyRead(h);
+    await alleyOpen(h, d);
+    await d.pick(4);
+    await alleyClose(h);
+    // El callejón tiene 2 tiles y el vigía o un comprador pueden tapar uno: vale cualquier dirección libre.
+    let b = a;
+    for (const k of ['D', 'S', 'W', 'A']) {
+      await d.hold(k, 400);
+      b = await alleyRead(h);
+      if (Math.hypot(b.x - a.x, b.y - a.y) > 6) break;
+    }
+    const cut = await h.page(() => { const W = lifesim.game.scene.getScene('World'); return !!W.alleyDeals[0].deal.episodeAt(W.eventMinute())?.interrupted; });
+    ev.push(`seguir: anda ${Math.hypot(b.x - a.x, b.y - a.y).toFixed(1)} px; encargo ${b.errand}; cortado ${cut}`);
+    ok(!b.errand && b.money === a.money && b.rep === a.rep && !cut && Math.hypot(b.x - a.x, b.y - a.y) > 6, 'seguir mi camino cambia algo o no deja andar');
+  }
+  const done = await alleyAcceptDeliver(h, ev, d, !touch);
+  if (!touch) {
+    await alleyReload(h);
+    const r = await alleyRead(h);
+    ok(r.money === done.money && r.errand?.status === 'delivered', 'tras F5 cambia el cobro o el estado');
+    // Denunciar: corta el rato, avisa a la policía y suma +3 una vez si una patrulla acepta.
+    await alleyFixture(h);
+    const a = await alleyRead(h);
+    await alleyOpen(h, d);
+    await d.pick(3);
+    await h.waitFor(() => lifesim.services.state.alley.reported.length > 0, 'la denuncia apuntada', 5_000);
+    const pol = await h.page(async () => { const P = await import('/src/systems/Police.ts'); const m = P.policeMemory(); const W = lifesim.game.scene.getScene('World'); return { last: m.incidents.at(-1), cut: W.alleyDeals[0].deal.episodeAt(W.eventMinute())?.interrupted?.why ?? null, going: W.street.agents.some((x) => x.respond?.incident === m.incidents.at(-1)?.id) }; });
+    const b = await alleyRead(h);
+    ev.push(`denuncia: ${JSON.stringify(pol)}; reputación ${a.rep} → ${b.rep}; ${JSON.stringify(b.lines)}`);
+    ok(pol.last?.kind === 'alley' && pol.cut === 'player', 'la denuncia no consta o no corta el rato');
+    const sent = b.lines.some((l) => /Una patrulla viene/.test(l));
+    ok(sent === pol.going && b.rep - a.rep === (sent ? 3 : 0) && b.money === a.money, 'reputación de la denuncia distinta de +3 con patrulla / 0 sin ella');
+    await alleyDismiss(h, d);
+    ok((await alleyRead(h)).target === null, 'tras denunciar se vuelve a ofrecer');
+    // Rechazar: «Como quieras.», sin cambios; ese rato ya no ofrece.
+    await alleyFixture(h);
+    const c = await alleyRead(h);
+    await alleyOpen(h, d);
+    await d.pick(2);
+    await h.waitFor(() => lifesim.services.dialogue.lines.includes('Como quieras.'), '«Como quieras.»', 5_000);
+    await alleyDismiss(h, d);
+    const e = await alleyRead(h);
+    ok(e.money === c.money && e.rep === c.rep && e.errand?.status === 'delivered' && e.target === null, 'rechazar cambia algo o vuelve a ofrecer');
+    // Vencer: aceptar otro, pasar el plazo (fixture de reloj), tirar el paquete desde la Bolsa y el vendedor bloqueado.
+    await alleyFixture(h);
+    await alleyOpen(h, d);
+    await d.pick(1);
+    await alleyChoices(h, 'Aceptar encargo|Rechazar', 'aceptar o rechazar');
+    await d.pick(1);
+    await h.waitFor(() => lifesim.services.state.alley.errand?.status === 'active', 'el segundo encargo activo', 5_000);
+    await alleyDismiss(h, d);
+    const f = await alleyRead(h);
+    await h.page((deadline) => { const S = lifesim.services; const day = Math.floor((deadline + 1) / 1440) + 1; S.state.setClock(day, 0, 1); return true; }, f.errand.deadline);
+    await h.waitFor(() => lifesim.services.state.alley.errand?.status === 'expired', 'el encargo vencido', 5_000);
+    await h.page(() => { lifesim.game.scene.getScene('World').menus.openBag(); return true; });
+    await h.clickText('Paquete cerrado · vencido');
+    await h.waitFor(() => lifesim.services.state.alley.errand?.discarded === true, 'el paquete tirado', 5_000);
+    await h.page(() => { lifesim.services.menu.close(); return true; });
+    const g = await alleyRead(h);
+    ev.push(`vencido: dinero ${f.money} → ${g.money}; bloqueo ${JSON.stringify(g.blocked)}`);
+    ok(g.money === f.money && g.blocked['servicio-mayor'] === f.errand.deadline + 1 + 3 * 1440, 'vencer cobra o no bloquea 3 días');
+    await alleyReload(h);
+    const r2 = await alleyRead(h);
+    ok(r2.errand?.status === 'expired' && r2.errand.discarded && r2.blocked['servicio-mayor'] === g.blocked['servicio-mayor'], 'tras F5 vuelve el paquete o el bloqueo cambia');
+    // Bloqueado: un rato en servicio-mayor dentro de los 3 días no ofrece nada.
+    await h.page(() => { const W = lifesim.game.scene.getScene('World'); W.alleyDeals[0].deal.devReset(); W.alleyDeals[0].deal.devForce(W.eventMinute()); return true; });
+    await place(h, 'district', 74, 12, 'up', 21, 0);
+    await pause(4_000);
+    ok((await alleyRead(h)).target === null, 'el vendedor bloqueado vuelve a ofrecer');
+  }
+  // Sin bloqueos tras todo: el control de siempre.
+  const p0 = await alleyRead(h);
+  let p1 = p0;
+  for (const k of ['S', 'D', 'W', 'A']) {
+    await d.hold(k, 400);
+    p1 = await alleyRead(h);
+    if (Math.hypot(p1.x - p0.x, p1.y - p0.y) > 4) break;
+  }
+  ok(Math.hypot(p1.x - p0.x, p1.y - p0.y) > 4, 'tras el encargo el jugador no se mueve');
+  ev.push(`captura: ${await h.shot(touch ? 'alley-mobile' : 'alley')}`);
+}
+
+// --- LIFE-02 · hambre y bienestar en el piso. Sitio, hora, energía, hambre y bolsa son fixture (API de desarrollo y
+// GameState); abrir el sitio, elegir la opción, la Bolsa y andar entran como tecla o dedo reales.
+const needsRead = (h) => h.page(() => {
+  const S = lifesim.services, W = lifesim.game.scene.getScene('World'), st = S.state, t = W.nearestInteractable?.();
+  return {
+    hunger: st.hunger, mood: st.mood, energy: st.energy, day: st.day, abs: st.absMinute(), last: st.needs.lastMinute, done: st.needs.done, inv: { ...st.wallet.inventory },
+    menu: S.menu.isOpen, title: document.querySelector('.menu__title')?.textContent ?? '', note: document.querySelector('.menu__note')?.textContent ?? '',
+    items: S.menu.isOpen ? [...document.querySelectorAll('.menu__item')].filter((l) => l.offsetParent).map((l) => l.textContent.replace(/\s+/g, ' ').trim()) : [],
+    dlg: S.dialogue.isOpen, lines: S.dialogue.lines, target: t ? `${t.kind}:${t.name ?? ''}` : null, x: W.player.x, y: W.player.y,
+  };
+});
+async function needsDrive(h, touch) {
+  const d = await alleyDriveRaw(h, touch);
+  const tap = (p) => h.touchHold(p, p, 120);
+  // Como clickText: una pantalla de menú recién abierta ignora elecciones durante PICK_LOCK_MS; el jugador tampoco elige antes.
+  const lock = () => h.waitFor(async () => { const m = lifesim.services.menu; if (!m.isOpen) return true; const { PICK_LOCK_MS } = await import('/src/config/constants.ts'); return performance.now() - m.shownAt > PICK_LOCK_MS; }, 'el bloqueo de elección del menú', 5_000);
+  const itemAt = (re) => h.waitFor((src) => { const li = [...document.querySelectorAll('.menu__item')].filter((l) => l.offsetParent).find((l) => new RegExp(src).test(l.textContent)); if (!li) return null; li.scrollIntoView({ block: 'center' }); const q = li.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; }, `la opción ${re}`, 3_000, re);
+  return {
+    open: d.open, hold: d.hold,
+    pick: async (n) => { await lock(); if (!touch) return h.press(String(n)); await tap(await itemAt(`^${n}\\. `)); },
+    bag: async () => {
+      if (!touch) return h.press('I');
+      const p = await h.page(() => { const b = document.querySelector('#bag-button'); if (!b?.offsetParent) return null; const q = b.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; });
+      ok(p, 'sin botón de Bolsa táctil (#bag-button) visible');
+      await tap(p);
+    },
+    close: async () => { await lock(); if (!touch) return h.press('Escape'); await tap(await itemAt('Cerrar')); },
+  };
+}
+/** Abre el menú del sitio con la tecla o el dedo; a pocos fps la pulsación puede perderse: hasta 3, sólo si no se abrió nada. */
+async function needsSpot(h, d, name) {
+  for (let i = 1; i <= 3; i++) {
+    await d.open();
+    if (await h.waitFor((n) => lifesim.services.menu.isOpen && document.querySelector('.menu__title')?.textContent === n, `el menú «${name}»`, 2_500, name).then(() => true, () => false)) return;
+    const r = await needsRead(h);
+    ok(!r.menu && !r.dlg, `la acción abrió otra cosa: ${JSON.stringify({ title: r.title, lines: r.lines, target: r.target })}`);
+    h.step(`${name}: la pulsación ${i} no llegó; otra`);
+  }
+  ok(false, `en 3 pulsaciones no se abre «${name}» (objetivo ${(await needsRead(h)).target})`);
+}
+/** Elige la opción n; se repite (hasta 3) sólo si no pasó nada (`done` sigue falso), así nunca se aplica dos veces. */
+async function needsPick(h, d, n, done, what) {
+  for (let i = 1; i <= 3; i++) {
+    await d.pick(n);
+    if (await h.waitFor(done, what, 2_000).then(() => true, () => false)) return;
+    h.step(`opción ${n}: la pulsación ${i} no llegó; otra`);
+  }
+  ok(false, `en 3 pulsaciones no se consigue ${what}`);
+}
+/** Abre el sitio, comprueba la opción n y la hace; devuelve el estado con el menú abierto y con el resultado delante. */
+async function needsDo(h, d, spot, n, label) {
+  await needsSpot(h, d, spot);
+  const a = await needsRead(h);
+  ok(a.items[n - 1]?.includes(label), `«${spot}» sin «${label}» en la opción ${n}: ${JSON.stringify(a.items)}`);
+  await needsPick(h, d, n, () => lifesim.services.dialogue.isOpen && !lifesim.services.menu.isOpen, `«${label}» hecho`);
+  return [a, await needsRead(h)];
+}
+/** Fixture: el mismo piso, otro tile, sin tocar el reloj. */
+async function needsHere(h, tx, ty, facing) {
+  const [hour, minute] = await h.page(() => [lifesim.services.state.hour, lifesim.services.state.minute]);
+  await place(h, 'home', tx, ty, facing, hour, minute);
+}
+async function needsCase(h, ev, touch) {
+  await newGame(h);
+  const d = await needsDrive(h, touch);
+  await place(h, 'home', 6, 3, 'up', 9, 0);
+  // Fixture: energía 40 y hambre 40 (lejos de los topes y por encima del aviso de 30), y la bolsa sin comida ni ingredientes
+  // (en móvil, ya con 2 barras de pan).
+  await h.page(async (food) => {
+    const { ITEMS } = await import('/src/data/items.ts');
+    const st = lifesim.services.state, w = st.wallet;
+    const inv = Object.fromEntries(Object.entries(w.inventory).filter(([id]) => !ITEMS.some((i) => i.id === id && (i.kind === 'food' || i.kind === 'ingredient'))));
+    if (food) inv.bread = 2;
+    st.wallet = { ...w, inventory: inv };
+    st.energy = 40;
+    st.eat(40 - st.hunger);
+    return true;
+  }, touch);
+  h.step('fixture: energía 40, hambre 40, bolsa sin comida');
+  if (!touch) {
+    // Sin comida: la opción está apagada; elegirla sólo dice por qué. Nada cambia.
+    await needsSpot(h, d, 'Nevera');
+    const a = await needsRead(h);
+    ok(a.items[0]?.includes('Preparar algo de comer'), `Nevera sin «Preparar algo de comer»: ${JSON.stringify(a.items)}`);
+    await needsPick(h, d, 1, () => /^No llevas nada de comer en la bolsa/.test(document.querySelector('.menu__note')?.textContent ?? ''), 'el aviso sin comida');
+    const b = await needsRead(h);
+    ev.push(`sin comida: «${b.note}»; reloj ${a.abs} → ${b.abs}; hambre ${a.hunger} → ${b.hunger}; bolsa ${JSON.stringify(b.inv)}`);
+    ok(b.menu && !b.dlg && b.abs === a.abs && b.hunger === a.hunger && b.mood === a.mood && JSON.stringify(b.inv) === JSON.stringify(a.inv), 'sin comida cambia algo');
+    await needsPick(h, d, 2, () => !lifesim.services.menu.isOpen, 'cerrar con «Nada»');
+    await h.page(() => { const st = lifesim.services.state; st.wallet = { ...st.wallet, inventory: { ...st.wallet.inventory, bread: 2 } }; return true; });
+    h.step('fixture: 2 barras de pan');
+  }
+  // Nevera con comida: 20 min, una barra menos, hambre −2 por el rato y +40.
+  const [f0, f1] = await needsDo(h, d, 'Nevera', 1, 'Preparar algo de comer');
+  const steps = Math.floor((f1.abs - f0.last) / 10);
+  ev.push(`nevera: «${f0.items[0]}»; reloj +${f1.abs - f0.abs} min; pan ${f0.inv.bread} → ${f1.inv.bread ?? 0}; hambre ${f0.hunger} → ${f1.hunger} (−${steps} del rato, +40); bienestar ${f0.mood} → ${f1.mood}`);
+  ok(f0.items[0].includes('gasta barra de pan'), 'la Nevera no dice qué gasta');
+  ok(f1.abs - f0.abs === 20 && steps === 2 && (f1.inv.bread ?? 0) === f0.inv.bread - 1, 'la Nevera no tarda 20 min o no gasta una barra');
+  ok(f1.hunger === Math.min(100, f0.hunger - steps + 40) && f1.mood === f0.mood && f1.energy === f0.energy, 'la Nevera no suma +40 de hambre o toca otra cosa');
+  await alleyDismiss(h, d);
+  if (!touch) {
+    // Ducha: 15 min, +5 bienestar, +6 energía.
+    await needsHere(h, 9, 5, 'left');
+    const [s0, s1] = await needsDo(h, d, 'Ducha', 1, 'Ducharse (15 min)');
+    ev.push(`ducha: reloj +${s1.abs - s0.abs}; bienestar ${s0.mood} → ${s1.mood}; energía ${s0.energy} → ${s1.energy}`);
+    ok(s1.abs - s0.abs === 15 && s1.mood === Math.min(100, s0.mood + 5) && s1.energy === Math.min(100, s0.energy + 6), 'la ducha no da 15 min, +5 y +6');
+    await alleyDismiss(h, d);
+    // Sofá: 30 min, +8 energía (tope 100), +3 bienestar.
+    await needsHere(h, 2, 11, 'up');
+    const [o0, o1] = await needsDo(h, d, 'Sofá', 1, 'Descansar 30 minutos');
+    ev.push(`sofá: reloj +${o1.abs - o0.abs}; energía ${o0.energy} → ${o1.energy}; bienestar ${o0.mood} → ${o1.mood}`);
+    ok(o1.abs - o0.abs === 30 && o1.energy === Math.min(100, o0.energy + 8) && o1.mood === Math.min(100, o0.mood + 3), 'el sofá no da 30 min, +8 y +3');
+    await alleyDismiss(h, d);
+    // Cama · Dormir: 8 h, +70 energía (tope), +5 bienestar con la clave de la noche; F5 no lo repite.
+    await needsHere(h, 18, 3, 'right');
+    const [c0, c1] = await needsDo(h, d, 'Cama', 2, 'Dormir (8 h)');
+    const night = `sleep:${c1.day}`;
+    ev.push(`dormir: reloj +${c1.abs - c0.abs}; energía ${c0.energy} → ${c1.energy}; bienestar ${c0.mood} → ${c1.mood}; clave ${night} ×${c1.done.filter((k) => k === night).length}`);
+    ok(c1.abs - c0.abs === 480 && c1.energy === Math.min(100, c0.energy + 70) && c1.mood === Math.min(100, c0.mood + 5) && c1.done.filter((k) => k === night).length === 1, 'dormir no da 8 h, +70 y +5 una vez');
+    await alleyReload(h); // con el diálogo del despertar aún abierto: lo guardado es lo de justo después de dormir
+    const r = await needsRead(h);
+    const drop = Math.floor((r.abs - c1.last) / 10);
+    ev.push(`tras F5: bienestar ${r.mood}, energía ${r.energy}, hambre ${c1.hunger} → ${r.hunger} (reloj +${r.abs - c1.abs}), clave ×${r.done.filter((k) => k === night).length}`);
+    ok(r.mood === c1.mood && r.energy === c1.energy && r.done.filter((k) => k === night).length === 1 && r.abs >= c1.abs && r.hunger === Math.max(0, c1.hunger - drop), 'F5 repite el bienestar de dormir o cambia los valores');
+    await alleyDismiss(h, d);
+  }
+  // Bolsa: «Hambre N» y «Bienestar N», los del estado (con el menú abierto, el reloj está parado).
+  let bag = null;
+  for (let i = 1; i <= 3 && !bag; i++) {
+    await d.bag();
+    bag = await h.waitFor(() => lifesim.services.menu.isOpen && [...document.querySelectorAll('.menu__item')].some((l) => /Hambre \d+/.test(l.textContent)), 'la Bolsa', 2_500).then(() => true, () => null);
+    if (!bag) h.step(`Bolsa: la pulsación ${i} no llegó; otra`);
+  }
+  ok(bag, 'la Bolsa no se abre');
+  const b = await needsRead(h);
+  const hl = b.items.find((l) => /Hambre \d+/.test(l)), ml = b.items.find((l) => /Bienestar \d+/.test(l));
+  ev.push(`bolsa: «${hl}» · «${ml}» (estado ${b.hunger}/${b.mood})`);
+  ok(hl?.includes(`Hambre ${b.hunger}`) && ml?.includes(`Bienestar ${b.mood}`), 'la Bolsa no enseña Hambre y Bienestar del estado');
+  await d.close();
+  await h.waitFor(() => !lifesim.services.menu.isOpen, 'la Bolsa cerrada', 3_000);
+  // Y el jugador anda: cualquier dirección libre.
+  const p0 = await needsRead(h);
+  let p1 = p0;
+  for (const k of ['S', 'A', 'W', 'D']) {
+    await d.hold(k, 400);
+    p1 = await needsRead(h);
+    if (Math.hypot(p1.x - p0.x, p1.y - p0.y) > 4) break;
+  }
+  ev.push(`anda: ${Math.hypot(p1.x - p0.x, p1.y - p0.y).toFixed(1)} px`);
+  ok(Math.hypot(p1.x - p0.x, p1.y - p0.y) > 4, 'tras las necesidades el jugador no se mueve');
+  ev.push(`captura: ${await h.shot(touch ? 'needs-mobile' : 'needs')}`);
+}
+
+// --- WORK-02 · turno interactivo en Decathlon. El contrato y la hora se ponen con la API de desarrollo (fixture); lo que
+// se prueba (fichar, elegir, recoger, colocar, atender, cerrar) entra como tecla o dedo reales.
+const DESK = 'Fichaje · sala de personal';
+const workRead = (h) => h.page(() => { const st = lifesim.services.state; const j = st.job; return { money: st.money, day: st.day, open: j?.open ?? null, shifts: j?.shifts ?? {}, dlg: lifesim.services.dialogue.isOpen, lines: lifesim.services.dialogue.lines, choices: lifesim.services.dialogue.choices }; });
+async function workFixture(h) {
+  const day = await h.page(async () => {
+    const { hire, scheduled } = await import('/src/systems/Jobs.ts');
+    const { getJob } = await import('/src/data/jobs.ts');
+    const S = lifesim.services;
+    const p = hire(getJob('decathlon'), S.state.day);
+    let d = p.from;
+    while (!scheduled(p, d)) d++;
+    S.state.setJob(p);
+    S.state.setClock(d, 9, 50);
+    return d;
+  });
+  await place(h, 'decathlon-tienda', 72, 41, 'up', 9, 50);
+  h.step(`fixture: contrato de Decathlon, día ${day} a las 9:50, en el fichaje`);
+  return day;
+}
+/** Junto a un perchero (RackDef: el tile desde el que se le habla), sin tocar el reloj. */
+async function workAt(h, tx, ty, facing = 'up') {
+  const [hour, minute] = await h.page(() => [lifesim.services.state.hour, lifesim.services.state.minute]);
+  await place(h, 'decathlon-tienda', tx, ty, facing, hour, minute);
+}
+const RACKS_AT = { Zapatillas: [10, 2], 'Camisetas y sudaderas': [20, 8], 'Chaquetas de montaña': [40, 6] };
+async function workCase(h, ev, touch) {
+  await newGame(h);
+  const m = await needsDrive(h, touch);
+  const d = await alleyDrive(h, touch);
+  const day = await workFixture(h);
+  const m0 = await workRead(h);
+  // Fichar: el turno se abre sin cobrar y la encargada pide la reposición.
+  await needsSpot(h, m, DESK);
+  await needsPick(h, m, 1, () => lifesim.services.menu.isOpen && /^Turno/.test(document.querySelector('.menu__title')?.textContent ?? ''), 'la decisión del turno');
+  await needsPick(h, m, 1, () => lifesim.services.dialogue.choices.join('|') === 'Hacer la reposición|Dejarla para después', 'la reposición pedida');
+  const a = await workRead(h);
+  ok(a.open && a.money === m0.money && !a.shifts[day], `fichar cobra o no abre el turno: ${JSON.stringify({ open: !!a.open, money: [m0.money, a.money] })}`);
+  ok(a.lines.includes('Necesitamos reponer algunos productos antes de que llegue más gente.'), `texto de la reposición: ${JSON.stringify(a.lines)}`);
+  if (!touch) {
+    await d.pick(2); // Dejarla para después
+    await h.waitFor(() => lifesim.services.state.job?.open?.tasks.restock.status === 'later', 'la reposición aplazada', 5_000);
+    await needsPick(h, m, 1, () => lifesim.services.state.job?.open?.tasks.restock.status === 'active', 'la reposición aceptada desde el fichaje');
+  } else {
+    await d.pick(1);
+    await h.waitFor(() => lifesim.services.state.job?.open?.tasks.restock.status === 'active', 'la reposición aceptada', 5_000);
+  }
+  await alleyDismiss(h, d);
+  const items = (await workRead(h)).open.tasks.restock.items;
+  const racks = await h.page(async () => (await import('/src/data/jobs.ts')).getJob('decathlon').tasks.restock.map((r) => r.rack));
+  const n = touch ? 1 : 3;
+  for (let i = 0; i < n; i++) {
+    await workAt(h, 72, 41);
+    await needsSpot(h, m, DESK);
+    await needsPick(h, m, 1, () => !!lifesim.services.state.job?.open?.tasks.restock.holding, `recoger ${items[i]}`);
+    await alleyDismiss(h, d);
+    if (!touch) {
+      // Un perchero equivocado no lo coloca: lo dice y sigue en la mano.
+      const wrong = racks.find((r) => r !== racks[i]);
+      await workAt(h, ...RACKS_AT[wrong]);
+      await d.open();
+      await h.waitFor(() => lifesim.services.dialogue.lines.some((l) => /no va aquí/.test(l)), 'el aviso de perchero equivocado', 4_000);
+      const w = await workRead(h);
+      ok(w.open.tasks.restock.holding === items[i] && w.open.tasks.restock.placed.length === i, 'el perchero equivocado coloca el producto');
+      await alleyDismiss(h, d);
+    }
+    await workAt(h, ...RACKS_AT[racks[i]]);
+    for (let k = 0; k < 3 && (await workRead(h)).open.tasks.restock.placed.length === i; k++) await d.open();
+    await h.waitFor((i) => lifesim.services.state.job?.open?.tasks.restock.placed.length === i + 1, `colocar ${items[i]}`, 4_000, i);
+    await alleyDismiss(h, d);
+  }
+  if (!touch) {
+    // El cliente de running: el primer cliente de la tienda al que hablas. Se busca uno parado y se le habla con E.
+    let served = false;
+    for (let k = 0; k < 8 && !served; k++) {
+      // Un cliente de la tienda (no personal, no yéndose); mejor uno parado. Se le habla desde el tile de debajo.
+      const c = await h.page(() => {
+        const W = lifesim.game.scene.getScene('World');
+        const all = (W.crowd?.agents ?? []).filter((g) => g.kind === 'visitor' && !g.npc && !g.staffRole && !g.leaving && !g.leaveSoon);
+        const a = all.find((g) => !g.moving) ?? all[0];
+        return { n: all.length, at: a ? [Math.round(a.x), Math.round(a.y)] : null };
+      });
+      h.step(`clientes en la tienda: ${c.n}`);
+      if (!c.at) { await pause(3_000); continue; }
+      await workAt(h, c.at[0], c.at[1] + 1, 'up');
+      await d.open();
+      const asked = await h.waitFor(() => lifesim.services.dialogue.choices.join('|') === 'Preguntar por el uso y la frecuencia|Recomendar directamente las más caras|Decir que no puedes ayudarle', 'el cliente de running', 3_000).then(() => true, () => false);
+      if (!asked) { await alleyDismiss(h, d).catch(() => {}); await h.page(() => { lifesim.services.menu.close(); return true; }); continue; }
+      ok((await workRead(h)).lines.includes('Necesito unas zapatillas para empezar a correr. ¿Qué me recomiendas?'), 'texto del cliente');
+      await d.pick(1);
+      await h.waitFor(() => lifesim.services.dialogue.lines.includes('Voy a correr dos veces por semana.'), 'la respuesta del cliente', 4_000);
+      const pickTrail = (await workRead(h)).choices.findIndex((c) => /trail/i.test(c)) + 1;
+      await d.pick(pickTrail);
+      await h.waitFor(() => lifesim.services.state.job?.open?.tasks.runner.done === true, 'la atención apuntada', 4_000);
+      await alleyDismiss(h, d);
+      served = true;
+    }
+    ok(served, 'en 8 intentos no se encuentra un cliente al que atender');
+    const r = (await workRead(h)).open.tasks.runner;
+    ok(r.score === 1, `el modelo adecuado no puntúa +1: ${JSON.stringify(r)}`);
+  }
+  // Terminar el turno en el fichaje: el sueldo de siempre una vez y las tareas en el rendimiento.
+  const before = await workRead(h);
+  const choiceScore = before.open.choice.score;
+  const expectTasks = (touch ? 0 : 1) + before.open.tasks.runner.score;
+  await workAt(h, 72, 41);
+  await needsSpot(h, m, DESK);
+  const items2 = (await needsRead(h)).items;
+  const endAt = items2.findIndex((t) => /Terminar el turno/.test(t)) + 1;
+  ok(endAt > 0, `sin «Terminar el turno»: ${JSON.stringify(items2)}`);
+  await needsPick(h, m, endAt, () => !lifesim.services.state.job?.open, 'el turno cerrado');
+  const after = await workRead(h);
+  const rec = after.shifts[day];
+  ev.push(`cierre: dinero ${before.money} → ${after.money}; registro ${JSON.stringify(rec)}; decisión ${choiceScore}; tareas ${expectTasks}`);
+  ok(Math.round((after.money - before.money) * 100) === 6000, `el turno no paga 60 € una vez (${before.money} → ${after.money})`);
+  ok(rec && rec.result === 'done' && rec.score === 1 + choiceScore + expectTasks, `rendimiento distinto de asistencia + decisión + tareas: ${JSON.stringify(rec)}`);
+  await alleyDismiss(h, d);
+  if (!touch) {
+    await alleyReload(h);
+    const re = await workRead(h);
+    ok(re.money === after.money && JSON.stringify(re.shifts[day]) === JSON.stringify(rec) && !re.open, 'tras F5 cambia el cobro o vuelve el turno abierto');
+    await needsSpot(h, m, DESK);
+    const again = (await needsRead(h)).items;
+    ok(!again.some((t) => /Terminar el turno/.test(t)), `tras cobrar se ofrece cerrar otra vez: ${JSON.stringify(again)}`);
+    await m.close();
+  }
+  // Tras cerrar el turno el fichaje vuelve a su menú (como el fichaje de siempre): se cierra con «Cerrar»/Esc.
+  if (await h.page(() => lifesim.services.menu.isOpen)) {
+    if (!touch) await h.press('Escape');
+    else {
+      const at = await h.waitFor(() => { const b = [...document.querySelectorAll('button')].find((x) => x.offsetParent && /^\s*volver\s*$/i.test(x.textContent)); if (!b) return null; const q = b.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; }, 'el botón «Volver»', 3_000);
+      await h.touchHold(at, at, 120);
+    }
+  }
+  await h.waitFor(() => !lifesim.services.menu.isOpen, 'el menú del fichaje cerrado', 4_000);
+  let p0 = await workRead(h);
+  const where0 = await h.page(() => [lifesim.game.scene.getScene('World').player.x, lifesim.game.scene.getScene('World').player.y]);
+  let moved = false;
+  for (const k of ['S', 'A', 'W', 'D']) {
+    await d.hold(k, 400);
+    const w = await h.page(() => [lifesim.game.scene.getScene('World').player.x, lifesim.game.scene.getScene('World').player.y]);
+    if (Math.hypot(w[0] - where0[0], w[1] - where0[1]) > 4) { moved = true; break; }
+  }
+  ok(moved && p0.money === after.money, 'tras el turno el jugador no se mueve');
+  ev.push(`captura: ${await h.shot(touch ? 'work-mobile' : 'work')}`);
+}
+
+// --- SOCIAL-02 · Una tarde con Sara: la quedada en el Pausa, con E (o el botón) y su charla.
+const SARA_TARDE_ASK = '¿Qué tal te está yendo todo últimamente?';
+const SARA_TARDE_CHOICES = 'Estoy bastante agotado con el trabajo|Me están saliendo bien las cosas|La verdad es que necesito un consejo';
+async function saraRead(h) {
+  return h.page(() => {
+    const S = lifesim.services;
+    const st = S.state;
+    const s = st.storyOf('sara', 64);
+    const p = st.socialOf('sara');
+    return {
+      plan: s.plan, decision: s.decisions['tarde-charla'] ?? null, friendship: p.friendship, trust: p.trust, money: st.money,
+      mood: st.needs?.mood ?? null, abs: (st.day - 1) * 1440 + st.hour * 60 + st.minute, loc: st.locationId,
+      dlg: S.dialogue.isOpen, choices: S.dialogue.choices.join('|'), line: document.querySelector('.dialogue__text')?.textContent ?? '',
+    };
+  });
+}
+/** Fixture: ya os conocéis, quedada en el Pausa hoy (aceptada como en check-sara-tarde) y el reloj a las 19:05 fuera. */
+async function saraFixture(h, money) {
+  const day = await h.page(async (money) => {
+    const { characterDay } = await import('/src/systems/Characters.ts');
+    const S = lifesim.services;
+    const st = S.state;
+    const today = characterDay((st.day - 1) * 1440 + 19 * 60);
+    const s = structuredClone(st.storyOf('sara', 64));
+    s.flags.sara_met ??= today;
+    s.plan = { id: 'tarde', day: today, status: 'pending' };
+    s.routines[String(today)] = 'plan-tarde';
+    s.dayDone = today;
+    st.setStory('sara', s);
+    st.setSocialProfile('sara', { ...st.socialOf('sara'), friendship: 30, trust: 30, encounters: 2 });
+    st.money = money;
+    return today;
+  }, money);
+  h.step(`fixture: quedada en el Pausa el día ${day}, dinero ${money} €`);
+  return day;
+}
+async function saraTarde(h, ev, touch) {
+  await newGame(h);
+  const d = await alleyDrive(h, touch);
+  await saraFixture(h, touch ? 3 : 20);
+  // Desde otro sitio (tu casa, a las 19:05): ni charla ni nada que hacer con ella; la quedada sigue pendiente.
+  await place(h, 'home', 6, 3, 'up', 19, 5);
+  await d.open();
+  const away = await saraRead(h);
+  ok(away.choices !== SARA_TARDE_CHOICES && away.plan?.status === 'pending', `fuera del Pausa no hay charla: ${JSON.stringify(away)}`);
+  for (let i = 0; i < 3 && await h.page(() => lifesim.services.menu.isOpen); i++) await h.press('Escape');
+  await closeTalk(h);
+  // En el Pausa, delante de su mesa (CAFE_TABLE_05).
+  await place(h, 'cafe', 15, 4, 'left', 19, 6);
+  const b = await saraRead(h);
+  let opened = false;
+  for (let i = 1; i <= 3 && !opened; i++) {
+    await d.open();
+    opened = await h.waitFor((w) => lifesim.services.dialogue.choices.join('|') === w, 'la charla de la quedada', 4_000, SARA_TARDE_CHOICES).then(() => true, () => false);
+    if (!opened) { h.step(`E ${i}: ${JSON.stringify(await saraRead(h))}`); await closeTalk(h); }
+  }
+  ok(opened, 'E delante de Sara no abre la charla de la quedada');
+  const q = await saraRead(h);
+  ok(q.line.includes(SARA_TARDE_ASK), `pregunta: ${q.line}`);
+  ev.push(`captura: ${await h.shot(touch ? 'sara-tarde-mobile-pregunta' : 'sara-tarde-pregunta')}`);
+  const pick = touch ? 3 : 2;
+  await d.pick(pick);
+  await h.waitFor(() => !lifesim.services.dialogue.choices.length && lifesim.services.state.storyOf('sara', 64).plan?.status === 'kept', 'la quedada cumplida', 5_000);
+  const a = await saraRead(h);
+  ev.push(`captura: ${await h.shot(touch ? 'sara-tarde-mobile-respuesta' : 'sara-tarde-respuesta')}`);
+  const want = touch ? { f: 0, t: 4, money: 0, decision: 'consejo' } : { f: 4, t: 2, money: -5, decision: 'proyectos' };
+  ok(a.friendship - b.friendship === want.f && a.trust - b.trust === want.t, `relación: amistad ${b.friendship}→${a.friendship}, confianza ${b.trust}→${a.trust}`);
+  ok(Math.round((a.money - b.money) * 100) / 100 === want.money, `consumición: ${b.money} → ${a.money}`);
+  ok(a.abs - b.abs >= 60 && a.abs - b.abs < 75, `la quedada dura 60 min: ${a.abs - b.abs}`);
+  ok(a.decision === want.decision, `lo recuerda: ${a.decision}`);
+  if (touch) ok(a.mood === null || a.mood >= b.mood, `bienestar: ${b.mood} → ${a.mood}`);
+  h.step(`quedada: amistad ${b.friendship}→${a.friendship}, confianza ${b.trust}→${a.trust}, dinero ${b.money}→${a.money}, ${a.abs - b.abs} min, bienestar ${b.mood}→${a.mood}`);
+  await closeTalk(h);
+  // Recargar: lo mismo, sin repetir; volver a hablarle ya no abre la charla.
+  await alleyReload(h);
+  const r = await saraRead(h);
+  ok(r.plan?.status === 'kept' && r.friendship === a.friendship && r.trust === a.trust && r.money === a.money, `tras recargar: ${JSON.stringify(r)}`);
+  h.step(`F5: ${JSON.stringify({ plan: r.plan, friendship: r.friendship, trust: r.trust, money: r.money })}`);
+}
+
 const RUN = {
+  async 'sara-tarde'(h, ev) {
+    await saraTarde(h, ev, false);
+  },
+  async 'sara-tarde-mobile'(h, ev) {
+    await saraTarde(h, ev, true);
+  },
+  async 'work-tasks'(h, ev) {
+    await workCase(h, ev, false);
+  },
+  async 'work-tasks-mobile'(h, ev) {
+    await workCase(h, ev, true);
+  },
+  async 'alley-errand'(h, ev) {
+    await alleyErrand(h, ev, false);
+  },
+  async 'alley-errand-mobile'(h, ev) {
+    await alleyErrand(h, ev, true);
+  },
+  async needs(h, ev) {
+    await needsCase(h, ev, false);
+  },
+  async 'needs-mobile'(h, ev) {
+    await needsCase(h, ev, true);
+  },
+  async 'street-fight'(h, ev) {
+    await streetFight(h, ev, false);
+  },
+  async 'street-fight-mobile'(h, ev) {
+    await streetFight(h, ev, true);
+  },
+  async 'witness-approach'(h, ev) {
+    await witnessApproach(h, ev, false);
+  },
+  async 'witness-approach-mobile'(h, ev) {
+    await witnessApproach(h, ev, true);
+  },
   async 'boot-move'(h, ev) {
     await newGame(h);
     const a = await read(h); await pause(700); const b = await read(h);
@@ -516,6 +1686,121 @@ const RUN = {
     ok(b.money === a.money, `dinero distinto: ${a.money} → ${b.money}`);
     ok(Math.abs(mins(b) - mins(a)) <= 1, `hora distinta: ${mins(a)} → ${mins(b)}`);
     ok(Math.hypot(b.x - a.x, b.y - a.y) <= 16, 'posición a más de 1 tile');
+  },
+  async 'works-detour'(h, ev) {
+    await newGame(h);
+    const at = await worksPlace(h, 22, 22, 'down');
+    const s0 = await worksClosed(h, at.n);
+    const tiles = s0.works[0].tiles;
+    ev.push(`día ${at.day}: ${s0.works[0].phase}, tiles ${tiles.join(' ')}, cuerpos ${s0.view.bodies}, rutas rehechas ${s0.reroutes}`);
+    const samples = [];
+    // Recorrido 1, norte → sur. Baja por x22 hasta tener el cuerpo entero en la fila 27 (y de 432 a 447): ni toca la
+    // valla de la 26 ni el bolardo de (22,28) (Dressing alleyMouths). Pasa a x23 (centro del hueco entre bolardos,
+    // x ≥ 23,5 tiles) y sólo entonces baja hasta tener el cuerpo en la fila 29.
+    const row27 = (b) => b.y >= 27 * 16 && b.y + b.h <= 28 * 16;
+    let t = await worksLeg(h, 'S', (b) => b.y >= 27 * 16 + 1, tiles, 12_000, samples);
+    ev.push(`norte→sur 1 (S por x22): ${legText(t)}`);
+    ok(row27(t.body), `norte→sur: el cuerpo no queda en la fila 27 (${legText(t)})`);
+    t = await worksLeg(h, 'D', (b) => b.x + b.w / 2 >= 23.5 * 16, tiles, 6_000, samples);
+    ev.push(`norte→sur 2 (D a x23): ${legText(t)}`);
+    ok(t.done, `norte→sur: no llega al centro de x23 (${legText(t)})`);
+    t = await worksLeg(h, 'S', (b) => b.y >= 29 * 16, tiles, 6_000, samples);
+    ev.push(`norte→sur 3 (S a la fila 29): ${legText(t)}; ${samples.length} muestras sin pisar la huella`);
+    ok(t.ty >= 29, `norte→sur: no llega al sur (${legText(t)})`);
+    const s1 = await worksRead(h);
+    // Recorrido 2, sur → norte, desde donde quedó: sube por x23 hasta tener el cuerpo en la fila 27, pasa a x22
+    // (cuerpo entero en x22: derecha ≤ 368 px, y si se pasa a la columna 21, pulsos cortos de D hasta x ≥ 352; si no, la
+    // esquina de la Frutería, x17–21 y19–24, lo frena en y=400) y sube hasta la fila 24.
+    t = await worksLeg(h, 'W', (b) => b.y + b.h <= 28 * 16 - 1, tiles, 6_000, samples);
+    ev.push(`sur→norte 1 (W por x23): ${legText(t)}`);
+    ok(row27(t.body), `sur→norte: el cuerpo no queda en la fila 27 (${legText(t)})`);
+    t = await worksLeg(h, 'A', (b) => b.x + b.w <= 23 * 16, tiles, 6_000, samples);
+    ev.push(`sur→norte 2 (A a x22): ${legText(t)}`);
+    ok(t.done, `sur→norte: el cuerpo no entra entero en x22 por la derecha (${legText(t)})`);
+    if (t.body.x < 352) {
+      t = await worksLeg(h, 'D', (b) => b.x >= 352, tiles, 3_000, samples, 20);
+      ev.push(`sur→norte 2b (D a pulsos de 20 ms, fuera de x21): ${legText(t)}`);
+    }
+    ok(t.body.x >= 352 && t.body.x + t.body.w <= 368, `sur→norte: cuerpo alineado en el carril x22 (${t.body.x.toFixed(1)}–${(t.body.x + t.body.w).toFixed(1)} px)`);
+    t = await worksLeg(h, 'W', (b) => b.y + b.h <= 25 * 16, tiles, 12_000, samples);
+    ev.push(`sur→norte 3 (W a la fila 24): ${legText(t)}; ${samples.length} muestras en total`);
+    ok(t.ty <= 24, `sur→norte: no llega al norte (${legText(t)})`);
+    // Negativo lateral: desde (22,26), junto a la valla de la fila 26, D hacia x23 no la atraviesa.
+    await worksPlace(h, 22, 26, 'right', 10);
+    await worksClosed(h, at.n);
+    await h.holdKeys(['D'], 1000);
+    const l0 = await worksRead(h);
+    await h.holdKeys(['D'], 800);
+    const l1 = await worksRead(h);
+    ev.push(`contra la valla por el lado (22,26): x ${l0.x.toFixed(1)} → ${l1.x.toFixed(1)} en 800 ms`);
+    ok(Math.abs(l1.x - l0.x) < 1, `atraviesa la valla por el lado o sigue moviéndose (Δx=${(l1.x - l0.x).toFixed(2)})`);
+    ok(!bodyInTiles(l1.body, tiles), 'el cuerpo acaba dentro de la huella (lado)');
+    // Negativo: contra la valla desde (23,24) no se avanza.
+    await worksPlace(h, 23, 24, 'down');
+    await worksClosed(h, at.n);
+    await h.holdKeys(['S'], 1500);
+    const a = await worksRead(h);
+    await h.holdKeys(['S'], 800);
+    const b = await worksRead(h);
+    ev.push(`contra la valla: y ${a.y.toFixed(1)} → ${b.y.toFixed(1)} en 800 ms`);
+    ok(Math.abs(b.y - a.y) < 1, `atraviesa la valla o sigue moviéndose (Δy=${(b.y - a.y).toFixed(2)})`);
+    ok(!bodyInTiles(b.body, tiles), 'el cuerpo acaba dentro de la huella');
+    // A15: cuerpos estables y rutas rehechas que no crecen por frame (dos ventanas de 2 s con la huella quieta).
+    const c0 = await worksRead(h); await sleep(2000); const c1 = await worksRead(h); await sleep(2000); const c2 = await worksRead(h);
+    const d1 = c1.status.reroutes - c0.status.reroutes, d2 = c2.status.reroutes - c1.status.reroutes;
+    ev.push(`cuerpos ${s1.status.view.bodies}/${c0.status.view.bodies}/${c2.status.view.bodies}; rutas rehechas +${d1}, +${d2} con ${c2.people} peatones`);
+    for (const c of [s1, c0, c1, c2]) ok(c.status.view.bodies === at.n && JSON.stringify(c.status.view.tiles) === JSON.stringify(tiles), `cuerpos o tiles cambian: ${JSON.stringify(c.status.view)}`);
+    ok(d1 <= Math.max(1, c1.people) && d2 <= Math.max(1, c2.people), `las rutas rehechas crecen por frame (+${d1}, +${d2})`);
+  },
+  async 'works-save-load'(h, ev) {
+    await newGame(h);
+    const at = await worksPlace(h, 22, 22, 'down');
+    const s0 = await worksClosed(h, at.n);
+    // El autoguardado del juego (como en `save`): se espera a que la ranura del perfil temporal lleve el día del fixture.
+    // Ranura con { version, savedAt, state } (SaveSystem): vale la que guarda la hora ya dentro de la obra.
+    await h.waitFor((d, from) => Object.keys(localStorage).filter((k) => k.startsWith('lifesim')).some((k) => { try { const s = JSON.parse(localStorage.getItem(k) ?? '')?.state; return s?.day === d && s.locationId === 'district' && s.day * 1440 + s.hour * 60 + s.minute >= from; } catch { return false; } }), 'el autoguardado con la obra activa', 30_000, at.day, at.activeAt);
+    const a = await worksRead(h);
+    await h.reload();
+    await h.waitFor(() => document.readyState === 'complete' && [...document.querySelectorAll('button')].some((b) => b.offsetParent && /Continuar/.test(b.textContent)), 'Continuar en la portada', 60_000);
+    await h.clickText('Continuar');
+    await h.waitFor(() => !!window.lifesim?.game?.scene?.getScene('World')?.player, 'el jugador tras recargar', 60_000);
+    await closeTalk(h);
+    const s1 = await worksClosed(h, at.n);
+    const b = await worksRead(h);
+    ev.push(`antes: d${a.day} ${s0.works[0].phase} ${s0.works[0].tiles.join(' ')} cuerpos ${s0.view.bodies} · tras F5: d${b.day} ${s1.works[0].phase} ${s1.works[0].tiles.join(' ')} cuerpos ${s1.view.bodies}`);
+    ok(b.loc === a.loc && b.day === a.day, `otro sitio o día tras recargar: ${a.loc} d${a.day} → ${b.loc} d${b.day}`);
+    ok(s1.works[0].phase === s0.works[0].phase, `otra fase tras recargar: ${s0.works[0].phase} → ${s1.works[0].phase}`);
+    ok(JSON.stringify(s1.works[0].tiles) === JSON.stringify(s0.works[0].tiles), 'otros tiles tras recargar');
+    ok(s1.view.bodies === at.n, `cuerpos tras recargar: ${s1.view.bodies} (vallas ${at.n})`);
+    // Salir y volver a entrar al barrio por la puerta real de Casa Tomás (el local con interior junto a Tintoreros): E
+    // real dentro y fuera, con la misma comprobación de cruce que `doors`. Casa Tomás abre a las 12:00 (data/places.ts):
+    // el fixture busca un día con la obra aún activa a esa hora. Sin respaldo: si la puerta falla, el caso falla.
+    const d = await doorData(h, 'restaurant');
+    ok(!d.error, d.error);
+    const m = { transitions: [], failures: [], interrupts: 0, extras: {} };
+    const at2 = await worksPlace(h, d.outside.tx, d.outside.ty, d.outside.facing, 15, 12);
+    // Fase según el mismo plan del juego (dentro del local worksStatus() es null).
+    const phaseNow = () => h.page(async () => {
+      const { WORKS } = await import('/src/data/works.ts');
+      const { planDay, phaseAt } = await import('/src/systems/Works.ts');
+      const st = lifesim.services.state;
+      return phaseAt(planDay(WORKS[0], st.day), st.day * 1440 + st.hour * 60 + st.minute);
+    });
+    const pre = await worksRead(h);
+    ok(pre.status?.works?.[0]?.phase === 'active', `antes de entrar, la obra no está activa: ${pre.status?.works?.[0]?.phase}`);
+    await installSampler(h);
+    const drv = keyboardDriver(h);
+    await cross(h, m, d, true, drv);
+    const inside = await worksRead(h);
+    ok(inside.status === null, `dentro de ${d.interior} hay obras: ${JSON.stringify(inside.status)}`);
+    const phIn = await phaseNow();
+    ok(phIn === 'active', `antes de salir, la obra no está activa: ${phIn}`);
+    await cross(h, m, d, false, drv);
+    const s2 = await worksClosed(h, at.n);
+    ev.push(`puerta de ${d.interior}: día ${at2.day} a las ${Math.floor((at2.t % 1440) / 60)}:${String(at2.t % 60).padStart(2, '0')}, entra (${d.inP.tx},${d.inP.ty}) y sale con E real; ${m.transitions.length} cruces, interrupciones ${m.interrupts}`);
+    ev.push(`tras volver por la puerta: ${s2.works[0].phase} ${s2.works[0].tiles.join(' ')} cuerpos ${s2.view.bodies}`);
+    ok(s2.works[0].phase === s0.works[0].phase, `al volver, otra fase: ${s0.works[0].phase} → ${s2.works[0].phase}`);
+    ok(s2.view.bodies === at.n && JSON.stringify(s2.works[0].tiles) === JSON.stringify(s0.works[0].tiles), 'al volver al barrio, cuerpos o tiles distintos');
   },
   async mobile(h, ev) {
     await newGame(h);
@@ -679,7 +1964,7 @@ async function main() {
       const t0 = Date.now(), ev = [];
       let h, status = 'PASS', error = null;
       try {
-        h = await harness(dir, c.id === 'mobile' || c.id === 'doors-mobile');
+        h = await harness(dir, c.id === 'mobile' || c.id === 'doors-mobile' || c.id === 'witness-approach-mobile' || c.id === 'street-fight-mobile' || c.id === 'alley-errand-mobile' || c.id === 'needs-mobile' || c.id === 'work-tasks-mobile' || c.id === 'sara-tarde-mobile');
         if (probe) { await newGame(h); console.log(JSON.stringify(await h.evaluate(`(${readFileSync(resolve(probe), 'utf8')})()`, 600_000), null, 2)); }
         else await RUN[c.id](h, ev);
       } catch (e) {

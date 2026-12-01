@@ -3,7 +3,7 @@ name: lifesim-evaluator
 description: Audita los cambios y resultados de pruebas de LIFE//SIM y genera la siguiente instrucción de reparación, o un veredicto.
 tools: Read, Grep, Glob
 model: sonnet
-maxTurns: 12
+maxTurns: 16
 ---
 Obedeces `CLAUDE.md` (cargado en tu contexto): `## Límites que no se cruzan`, `## SAFETY & CHANGE CONTROL`, `## PRINCIPIOS OPERATIVOS` y `### Handoff`. Aquí sólo va lo propio del rol. Si no ves esas secciones, devuelve verdict BLOCKED con reason "CLAUDE.md no cargado".
 

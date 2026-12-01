@@ -34,8 +34,9 @@ const save = (r, run, d) => { const f = store(r, run); mkdirSync(dirname(f), { r
 
 function baseline(r, argv) {
   const run = arg(argv, 'run'), files = list(arg(argv, 'files')), acceptance = list(arg(argv, 'acceptance'));
+  if (argv.includes('--extend')) return extend(r, run, files, list(arg(argv, 'authorize')));
   if (!run || !files.length || !acceptance.length) return fail('baseline necesita --run, --files y --acceptance (criterios definidos antes de editar)');
-  if (load(r, run)) return fail(`ya hay baseline para ${run}; usa otro --run`);
+  if (load(r, run)) return fail(`ya hay baseline para ${run}; usa otro --run o --extend`);
   const paths = [...new Set([...files, ...dirty(r)])];
   const snapDir = join(r, '.autodev', 'gate', `${run}.snap`);
   const hashes = {};
@@ -45,6 +46,25 @@ function baseline(r, argv) {
   }
   save(r, run, { run, created: new Date().toISOString(), head: git(['rev-parse', 'HEAD'], r).trim(), files, acceptance, authorize: list(arg(argv, 'authorize')), hashes, evidence: [], verdict: null });
   console.log(`gate: baseline ${run} · ${files.length} archivo(s) del plan · ${acceptance.length} criterio(s) · ${paths.length - files.length} cambio(s) previos registrados`);
+  return 0;
+}
+
+/** V2-08: amplía una baseline existente con archivos que el usuario autorizó a mitad de ejecución (antes: otra baseline,
+ *  que perdía la auditoría de lo anterior). El contenido actual del archivo añadido es su punto de partida. */
+function extend(r, run, files, authorize) {
+  const d = run && load(r, run);
+  if (!d) return fail(`no hay baseline para ${run}; --extend necesita una existente`);
+  if (!files.length) return fail('--extend necesita --files');
+  const snapDir = join(r, '.autodev', 'gate', `${run}.snap`);
+  for (const p of files.filter((f) => !d.files.includes(f))) {
+    d.files.push(p);
+    d.hashes[p] = sha(join(r, p));
+    if (existsSync(join(r, p))) { mkdirSync(dirname(join(snapDir, p)), { recursive: true }); copyFileSync(join(r, p), join(snapDir, p)); }
+  }
+  d.authorize = [...new Set([...d.authorize, ...authorize])];
+  (d.extended ??= []).push({ files, authorize, at: new Date().toISOString() });
+  save(r, run, d);
+  console.log(`gate: baseline ${run} ampliada · ${d.files.length} archivo(s) del plan`);
   return 0;
 }
 
@@ -93,7 +113,8 @@ export function evaluate(r, d) {
   if (!ch.length && d.files.some((p) => sha(join(r, p)) !== headSha(p, r) && d.hashes[p] === sha(join(r, p)))) {
     blocks.push('sin cambios desde la baseline, pero el plan ya difería de HEAD: ¿baseline posterior a la edición?');
   }
-  const last = Math.max(0, ...ch.filter((p) => existsSync(join(r, p))).map((p) => statSync(join(r, p)).mtimeMs));
+  // V2-08: un cambio sólo de documentación (.md) no invalida la evidencia de las pruebas ejecutadas antes.
+  const last = Math.max(0, ...ch.filter((p) => !p.endsWith('.md') && existsSync(join(r, p))).map((p) => statSync(join(r, p)).mtimeMs));
   for (const a of d.acceptance) {
     const ev = d.evidence.filter((e) => e.criterion === a && Date.parse(e.at) >= last);
     if (!ev.length) blocks.push(`${a}: sin evidencia posterior al último cambio`);
@@ -165,6 +186,10 @@ function selftest() {
     expect('falta evaluator', run('check', '--run=R'), 2, /revisión independiente/);
     run('verdict', '--run=R', '--evaluator=PASS');
     expect('PASS', run('check', '--run=R'), 0, /gate: PASS/);
+    // V2-08: --extend añade un archivo autorizado a mitad; un .md posterior no invalida la evidencia
+    expect('extend', run('baseline', '--run=R', '--extend', '--files=d.md'), 0, /ampliada/);
+    touch(); w('d.md', 'doc\n'); touch();
+    expect('md no invalida evidencia', run('check', '--run=R'), 0, /gate: PASS/);
     // fuera de alcance: el ajeno b cambia después de la baseline
     w('b.txt', 'b ajeno\notra cosa\n');
     expect('fuera de alcance', run('check', '--run=R'), 1, /fuera de alcance o concurrente: b\.txt/);

@@ -102,7 +102,7 @@ export interface ServiceHost {
 export type PlayerCall =
   | { kind: 'order'; menu: ServiceMenu; items: readonly MenuItem[]; again: boolean }
   | { kind: 'served'; plates: readonly MenuItem[] }
-  | { kind: 'finished'; energy: number }
+  | { kind: 'finished'; energy: number; meal: boolean }
   | { kind: 'bill'; total: number };
 
 /** Lo que tarda cada gesto (ms reales). */
@@ -352,15 +352,17 @@ export class TableService {
     }
     // Lo servido se come pase lo que pase en la mesa (también mientras llega otra ronda o la cuenta).
     let gained = 0;
+    let meal = false;
     for (const p of t.plates) {
       if (!p.served || p.left === 0) continue;
       p.left = Math.max(0, p.left - deltaMs);
       if (p.left === 0 && !p.credited) {
         p.credited = true;
         gained += p.item.energy;
+        meal ||= p.item.kind === 'food';
       }
     }
-    if (gained > 0 && t.party === PLAYER) this.onPlayer?.({ kind: 'finished', energy: gained });
+    if ((gained > 0 || meal) && t.party === PLAYER) this.onPlayer?.({ kind: 'finished', energy: gained, meal });
     switch (t.state) {
       case 'OCCUPIED':
         if (this.allSeated(t) && this.now >= t.due) this.request(t, 'order', 'WAITING_TO_ORDER');

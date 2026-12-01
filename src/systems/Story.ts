@@ -100,6 +100,8 @@ export interface StoryOffer {
   planDay?: number;
   /** Ya lo mandó por el móvil. */
   sent?: true;
+  /** SOCIAL-02 · Último día (del personaje) en que se puede contestar (Beat.ttl); después se olvida. */
+  until?: number;
 }
 
 export const RESCHEDULE = 'reschedule';
@@ -138,6 +140,10 @@ export interface Cond {
   home?: string;
   /** Tienes esa mejora instalada en tu casa de ahora (data/housing.ts UPGRADES). */
   has?: string;
+  /** SOCIAL-02 · Sólo hasta ese día de partida (incluido): «en los primeros siete días». */
+  maxDay?: number;
+  /** SOCIAL-02 · Sólo desde esa hora del día, HH:MM (un reloj que salta por encima la cumple igual, más tarde). */
+  after?: string;
 }
 
 export interface Effect {
@@ -160,6 +166,10 @@ export interface Choice {
   then: Effect;
   /** Elegir esto deja quedado este plan (el primer día posible desde mañana): la reparación de un plantón. */
   plan?: string;
+  /** SOCIAL-02 · El plan cae justo a tantos días del día en que lo propuso (1 = mañana, 2 = pasado), sin buscar otro. */
+  inDays?: number;
+  /** SOCIAL-02 · Si ella no puede ese día (StoryNow.sheFree), lo dice y la propuesta sigue abierta con sus otras respuestas. */
+  busy?: readonly string[];
 }
 
 /** Un microevento: lo que dice y, si hay que decidir, las opciones. */
@@ -175,6 +185,10 @@ export interface Beat {
   offer?: string;
   /** También puede llegar por el móvil, si tenéis los números: lo escribe y se contesta allí o en persona. */
   phone?: true;
+  /** SOCIAL-02 · El plan propuesto cae justo a tantos días (1 = mañana); sólo lo propone si ella está libre ese día. */
+  offerIn?: number;
+  /** SOCIAL-02 · Días que la propuesta espera respuesta (0 = sólo ese día); después se cierra sin más. */
+  ttl?: number;
 }
 
 /** Algo que escribe por el móvil cuando se cumple (el seguimiento de lo vivido): una vez cada `cooldown` días. */
@@ -204,6 +218,30 @@ export interface PlanDef {
   /** Lo que pasa si vas o si faltas, en vez de lo de siempre (StoryDef.kept/missed): un hito, una reparación. */
   kept?: { say: readonly string[]; then: Effect };
   missed?: Effect;
+  /**
+   * SOCIAL-02 · Una quedada para hablar: no basta con estar cerca, cuenta al hablarle (E o el botón) dentro de la
+   * franja `from`–`until`. Lo que se elige decide lo que pasa; sin hablarle a tiempo, es un plantón (missed).
+   */
+  talk?: TalkDef;
+}
+
+/** SOCIAL-02 · La charla de una quedada: su pregunta, las respuestas y lo que cuesta (tiempo y la consumición). */
+export interface TalkDef {
+  ask: string;
+  choices: readonly TalkChoice[];
+  /** Lo que dura, en minutos de juego. */
+  minutes: number;
+  /** La consumición: se paga si llega el dinero; si no, se habla igual. */
+  cost: number;
+}
+
+export interface TalkChoice {
+  label: string;
+  reply: readonly string[];
+  /** Su historia y vuestra relación (friendship, trust). */
+  then: Effect;
+  /** El bienestar del jugador (LIFE-02, GameState.addMood): sólo esto, sin otro bonus social encima. */
+  wellbeing?: number;
 }
 
 export interface Opener {
@@ -311,7 +349,7 @@ export function parseStory(raw: unknown, baseMood = 60): NamedStory {
 /** Una propuesta guardada; rota o de otra versión, ninguna (no hay nada que contestar). */
 function parseOffer(o: unknown): StoryOffer | null {
   if (!isRecord(o) || typeof o.beat !== 'string' || typeof o.plan !== 'string') return null;
-  return { beat: o.beat, plan: o.plan, day: num(o.day, 0), ...(typeof o.planDay === 'number' ? { planDay: o.planDay } : {}), ...(o.sent === true ? { sent: true as const } : {}) };
+  return { beat: o.beat, plan: o.plan, day: num(o.day, 0), ...(typeof o.planDay === 'number' ? { planDay: o.planDay } : {}), ...(o.sent === true ? { sent: true as const } : {}), ...(typeof o.until === 'number' && Number.isFinite(o.until) ? { until: o.until } : {}) };
 }
 
 export type StoryState = Record<string, NamedStory>;
@@ -373,6 +411,8 @@ export interface StoryNow {
   owned?: readonly string[];
   /** Si el jugador está libre ese día de `from` a `until` (minutos): sus planes no caen encima de un turno o una clase. */
   free?: (day: number, from: number, until: number) => boolean;
+  /** SOCIAL-02 · Si ella (npc) está libre ese día a esa hora según su rutina y sus compromisos (systems/Characters.committedAt). */
+  sheFree?: (npc: string, day: number, minute: number) => boolean;
 }
 
 /** Si se cumple. `salt` separa las tiradas y las esperas de cosas distintas el mismo día. */
@@ -397,6 +437,8 @@ export function matches(s: NamedStory, c: Cond, profile: SocialProfile, now: Sto
   if (c.contact !== undefined && profile.contactExchanged !== c.contact) return false;
   if (c.home && now.home !== c.home) return false;
   if (c.has && !now.owned?.includes(c.has)) return false;
+  if (c.maxDay !== undefined && now.day > c.maxDay) return false;
+  if (c.after !== undefined && now.minute < minuteOf(c.after)) return false;
   if (c.chance !== undefined && seededRng(hashSeed('story', salt, now.day))() >= c.chance) return false;
   return true;
 }
@@ -550,7 +592,8 @@ export function watchPlan(s: NamedStory, profile: SocialProfile, def: StoryDef, 
   const plan = def.plans[s.plan.id];
   if (!plan) return null;
   const during = now.minute >= minuteOf(plan.from) && now.minute < minuteOf(plan.until);
-  if (during && together) {
+  // Una quedada para hablar (PlanDef.talk) no se cumple por estar cerca: se cumple al hablarle (keepTalk).
+  if (during && together && !plan.talk) {
     const kept = plan.kept ?? def.kept;
     const next: NamedStory = { ...structuredClone(s), plan: { ...s.plan, status: 'kept' } };
     const out = applyEffect(next, profile, kept.then, now, plan.place);
@@ -558,6 +601,32 @@ export function watchPlan(s: NamedStory, profile: SocialProfile, def: StoryDef, 
   }
   if (now.minute >= minuteOf(plan.until)) return { ...missPlan(s, profile, def, now), kept: false, say: [] };
   return null;
+}
+
+/**
+ * SOCIAL-02 · La charla de la quedada de hoy, si ahora toca: plan pendiente de hoy, con charla y dentro de la franja.
+ * `now` es el minuto en que se le habló: empezar a tiempo cuenta aunque se conteste un poco después.
+ */
+export function talkNow(s: NamedStory, def: StoryDef, now: StoryNow): TalkDef | null {
+  if (s.plan?.status !== 'pending' || s.plan.day !== now.day) return null;
+  const plan = def.plans[s.plan.id];
+  if (!plan?.talk) return null;
+  return now.minute >= minuteOf(plan.from) && now.minute < minuteOf(plan.until) ? plan.talk : null;
+}
+
+/**
+ * SOCIAL-02 · Contestar en la charla de la quedada: el plan queda cumplido (una vez: ya no está pendiente) con lo que
+ * trae esa respuesta, la decisión guardada para que lo recuerde y el recuerdo compartido de la relación. Sin el
+ * «plan cumplido» de siempre (StoryDef.kept): sólo cuenta lo elegido. null si ya no toca (contestado, otro día, tarde).
+ */
+export function keepTalk(source: NamedStory, profile: SocialProfile, def: StoryDef, now: StoryNow, index: number): (Applied & { reply: string[]; wellbeing: number; talk: TalkDef }) | null {
+  const talk = talkNow(source, def, now);
+  const choice = talk?.choices[index];
+  if (!talk || !choice || !source.plan) return null;
+  const plan = def.plans[source.plan.id];
+  const next: NamedStory = { ...structuredClone(source), plan: { ...source.plan, status: 'kept' } };
+  const out = applyEffect(next, profile, choice.then, now, plan.place);
+  return { ...out, profile: planMemory(out.profile, source.plan.day, now, true, plan.place), reply: [...choice.reply], wellbeing: choice.wellbeing ?? 0, talk };
 }
 
 /**
@@ -592,11 +661,22 @@ export interface ReadyBeat {
   plan?: { id: string; day: number };
   /** Se queda como propuesta (StoryOffer) hasta que se conteste, aquí o por el móvil. */
   offer?: true;
+  /** Beat.ttl. */
+  ttl?: number;
 }
 
 /** Las propuestas viejas se olvidan sin más: nadie espera respuesta una semana. */
 const OFFER_DAYS = 4;
-const liveOffer = (s: NamedStory, now: StoryNow): StoryOffer | null => (s.offer && now.day - s.offer.day <= OFFER_DAYS ? s.offer : null);
+const liveOffer = (s: NamedStory, now: StoryNow): StoryOffer | null =>
+  (s.offer && now.day - s.offer.day <= OFFER_DAYS && (s.offer.until === undefined || now.day <= s.offer.until) ? s.offer : null);
+
+/** SOCIAL-02 · Un microevento con día fijo (offerIn) sólo se propone si ella está libre ese día a la hora del plan. */
+function offerFits(b: Beat, def: StoryDef, now: StoryNow): boolean {
+  if (b.offerIn === undefined || !b.offer) return true;
+  const plan = def.plans[b.offer];
+  const day = now.day + b.offerIn;
+  return !!plan && plan.days.includes(weekIndex(day)) && (now.sheFree?.(def.npc, day, minuteOf(plan.from)) ?? true);
+}
 
 /** Rellena {lugar} y {cuando} con un plan propuesto (aún no quedado) y lo demás con lo de siempre. */
 function fillWith(text: string, s: NamedStory, def: StoryDef, gameDay: number, plan?: { id: string; day: number }): string {
@@ -606,19 +686,21 @@ function fillWith(text: string, s: NamedStory, def: StoryDef, gameDay: number, p
 }
 
 /** Un microevento de los datos, listo: un plan propuesto cae en el primer día posible desde mañana. */
-function ready(b: Beat, s: NamedStory, def: StoryDef, now: StoryNow, gameDay: number, fixed?: { id: string; day: number }): ReadyBeat {
+function ready(b: Beat, s: NamedStory, def: StoryDef, now: StoryNow, gameDay: number, fixed?: { id: string; day: number }, base = now.day): ReadyBeat {
   // Lo que ya propuso sigue en su día mientras sea futuro y se pueda; si no, el primer día posible desde mañana.
   const planFor = (id: string): { id: string; day: number } =>
     fixed && fixed.id === id && fixed.day > now.day && def.plans[id].days.includes(weekIndex(fixed.day)) ? fixed : { id, day: planDayFrom(def.plans[id], now.day + 1, now.free) };
-  const offered = b.offer ? planFor(b.offer) : undefined;
+  // SOCIAL-02 · Con offerIn/inDays el día es fijo, contado desde el día en que lo propuso (base).
+  const offered = b.offer ? (b.offerIn !== undefined ? { id: b.offer, day: base + b.offerIn } : planFor(b.offer)) : undefined;
   return {
     id: b.id,
     say: b.say.map((t) => fillWith(t, s, def, gameDay, offered)),
     then: b.then,
     ...(offered ? { plan: offered, offer: true as const } : {}),
+    ...(b.ttl !== undefined ? { ttl: b.ttl } : {}),
     choices: b.choices?.map((c, i) => {
-      const plan = c.plan ? planFor(c.plan) : i === 0 ? offered : undefined;
-      return { label: c.label, then: c.then, reply: c.reply.map((t) => fillWith(t, s, def, gameDay, plan ?? offered)), ...(plan ? { plan } : {}) };
+      const plan = c.inDays !== undefined ? { id: c.plan ?? b.offer!, day: base + c.inDays } : c.plan ? planFor(c.plan) : i === 0 ? offered : undefined;
+      return { label: c.label, then: c.then, reply: c.reply.map((t) => fillWith(t, s, def, gameDay, plan ?? offered)), ...(plan ? { plan } : {}), ...(c.busy ? { busy: c.busy } : {}) };
     }),
   };
 }
@@ -629,7 +711,7 @@ export function offerBeat(s: NamedStory, def: StoryDef, now: StoryNow, gameDay: 
   if (!o || !def.plans[o.plan]) return null;
   if (o.beat !== RESCHEDULE) {
     const b = def.beats.find((x) => x.id === o.beat);
-    return b ? ready(b, s, def, now, gameDay, o.planDay ? { id: o.plan, day: o.planDay } : undefined) : null;
+    return b ? ready(b, s, def, now, gameDay, o.planDay ? { id: o.plan, day: o.planDay } : undefined, o.day) : null;
   }
   // La lluvia: lo dice y propone el siguiente día posible. Decir que no tampoco tiene culpa.
   const fixed = o.planDay && o.planDay > now.day && def.plans[o.plan].days.includes(weekIndex(o.planDay)) ? o.planDay : planDayFrom(def.plans[o.plan], now.day + 1, now.free);
@@ -661,7 +743,7 @@ export function beatAfterTalk(s: NamedStory, def: StoryDef, profile: SocialProfi
     if (b.once && s.beats[b.id] !== undefined) continue;
     // Con un plan quedado no propone otro: primero ese.
     if ((b.offer || b.choices?.some((c) => c.plan)) && busy) continue;
-    if (!matches(s, b.when, profile, now, b.id)) continue;
+    if (!matches(s, b.when, profile, now, b.id) || !offerFits(b, def, now)) continue;
     return ready(b, s, def, now, gameDay);
   }
   if (!matches(s, def.invite.when, profile, now, 'invite')) return null;
@@ -693,7 +775,11 @@ export function presentBeat(source: NamedStory, beat: ReadyBeat, now: StoryNow, 
   if (beat.id !== RESCHEDULE) s.beats[beat.id] = now.day;
   // Dicho otra vez: se puede volver a contestar (chooseBeat marca 'ans:' al contestar).
   if (!beat.offer) delete s.beats[`ans:${beat.id}`];
-  if (beat.offer && beat.plan) s.offer = { beat: beat.id, plan: beat.plan.id, day: s.offer?.day ?? now.day, planDay: s.offer?.planDay ?? beat.plan.day, ...(sent || s.offer?.sent ? { sent: true as const } : {}) };
+  if (beat.offer && beat.plan) {
+    const day = s.offer?.day ?? now.day;
+    const until = s.offer?.until ?? (beat.ttl !== undefined ? day + beat.ttl : undefined);
+    s.offer = { beat: beat.id, plan: beat.plan.id, day, planDay: s.offer?.planDay ?? beat.plan.day, ...(sent || s.offer?.sent ? { sent: true as const } : {}), ...(until !== undefined ? { until } : {}) };
+  }
   return s;
 }
 
@@ -710,6 +796,10 @@ export function chooseBeat(source: NamedStory, profile: SocialProfile, def: Stor
   if (!beat.offer && (source.beats[beat.id] === undefined || answered in source.beats)) return { story: source, profile, reply: [] };
   const choice = current.choices?.[index];
   if (!choice) return { story: source, profile, reply: [] };
+  // SOCIAL-02 · Ella no puede ese día (su rutina, sus compromisos): lo dice y la propuesta sigue abierta. Sin efectos.
+  if (choice.busy && choice.plan && !(now.sheFree?.(def.npc, choice.plan.day, minuteOf(def.plans[choice.plan.id]?.from ?? '00:00')) ?? true)) {
+    return { story: source, profile, reply: [...choice.busy] };
+  }
   let s = structuredClone(source);
   s.offer = null;
   if (choice.plan) s = acceptPlan(s, def, choice.plan);
@@ -736,7 +826,7 @@ export function phoneStory(source: NamedStory, def: StoryDef, profile: SocialPro
     // Por mensaje sólo lo que se contesta con sí o no: una propuesta, o una noticia sin opciones.
     if (b.choices && !b.offer) continue;
     if (b.offer && busy) continue;
-    if (!matches(source, b.when, profile, now, b.id)) continue;
+    if (!matches(source, b.when, profile, now, b.id) || !offerFits(b, def, now)) continue;
     const r = ready(b, source, def, now, gameDay);
     const story = presentBeat(source, r, now, true);
     const applied = r.then && !r.offer ? applyEffect(story, profile, r.then, now) : { story, profile };

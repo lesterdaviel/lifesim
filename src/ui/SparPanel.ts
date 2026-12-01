@@ -61,30 +61,7 @@ export class SparPanel {
   }
 
   private bind(el: HTMLButtonElement): void {
-    const name = el.dataset.key!;
-    let pointer: number | null = null;
-    el.addEventListener('pointerdown', (e) => {
-      if (pointer !== null) return;
-      e.preventDefault();
-      pointer = e.pointerId;
-      try {
-        el.setPointerCapture(e.pointerId);
-      } catch {
-        // Sin captura: el botón sigue funcionando con los eventos que le lleguen.
-      }
-      el.classList.add('is-pressed');
-      this.input.press(name);
-    });
-    const up = (e: PointerEvent): void => {
-      if (e.pointerId !== pointer) return;
-      pointer = null;
-      el.classList.remove('is-pressed');
-      this.input.release(name);
-    };
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
-    el.addEventListener('lostpointercapture', up);
-    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    holdButton(el, this.input);
   }
 
   open(title: string, b: Bout): void {
@@ -154,4 +131,32 @@ export class SparPanel {
     this.reach.textContent = slots.length ? `Distancia ${d.toFixed(1)} · ${(b.style === 'mma' && selected === 'jab' ? 'jab' : MOVES[selected].label.toLowerCase())} llega de ${lo} a ${hi}${grabReach}` : `Distancia ${d.toFixed(1)}${grabReach}`;
     this.reach.classList.toggle('is-ok', slots.length ? d >= lo && d <= hi : d <= MOVES.clinch.reach[1]);
   }
+}
+
+/** Un botón que es una tecla (data-key) mientras el dedo o el ratón lo mantienen: pulsar y soltar, como el teclado. */
+export function holdButton(el: HTMLButtonElement, input: PlayerInput): void {
+  const name = el.dataset.key!;
+  let pointer: number | null = null;
+  el.addEventListener('pointerdown', (e) => {
+    if (pointer !== null) return;
+    e.preventDefault();
+    pointer = e.pointerId;
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      // Sin captura: el botón sigue funcionando con los eventos que le lleguen.
+    }
+    el.classList.add('is-pressed');
+    input.press(name);
+  });
+  const up = (e: PointerEvent): void => {
+    if (e.pointerId !== pointer) return;
+    pointer = null;
+    el.classList.remove('is-pressed');
+    input.release(name);
+  };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('lostpointercapture', up);
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
 }

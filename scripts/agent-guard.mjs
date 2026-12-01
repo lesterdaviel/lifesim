@@ -16,6 +16,8 @@ import { fileURLToPath } from 'node:url';
 const ALLOW = [
   /^node scripts\/(check|simulate|bench)-[\w-]+\.ts( [\w=.,:-]+)*$/,
   /^npm run (build|check)$/,
+  /^node scripts\/run-checks\.mjs( --from=\d+)?$/, // V2-08: cadena de check sin npm (H-010)
+  /^npm run test:e2e -- --only=[\w,-]+( --gpu)?$/, // V2-08: e2e dirigido; perfil temporal y servidor propio (5196)
   /^git (status|diff|log|show|rev-parse)( [\w=./:@~^%-]+)*$/,
 ];
 const SUFFIX = /(\s+2>&1|\s*\|\s*(tail|head)\s+(-n\s*)?-?\d+)$/;
@@ -66,7 +68,8 @@ export function pathRule(abs, root, agent) {
   if (barrier) return { level: 'ask', why: 'barrera de seguridad del proyecto' };
   if (/^\.github\//i.test(rel) || /^(vercel\.json|netlify\.toml|\.gitlab-ci\.yml)$/i.test(rel)) return { level: 'ask', why: 'CI/CD o despliegue' };
   if (/^(\.claude\/|CLAUDE\.md$|AGENTS\.md$|\.gitignore$)/i.test(rel)) return { level: 'ask', why: `${rel}: solo dentro del alcance de la misión` };
-  if (/^(package\.json|package-lock\.json|tsconfig[\w.-]*\.json|vite\.config\.\w+)$/i.test(rel)) return { level: 'ask', why: `${rel}: configuración de build y pruebas` };
+  // package.json no pregunta por sí mismo: testRule pregunta si cambia dependencias o saca un check de la cadena.
+  if (/^(package-lock\.json|tsconfig[\w.-]*\.json|vite\.config\.\w+)$/i.test(rel)) return { level: 'ask', why: `${rel}: configuración de build y pruebas` };
   if (/^\.git(\/|$)/i.test(rel)) return { level: 'deny', why: 'escritura directa en .git' };
   return null;
 }
@@ -87,6 +90,9 @@ export function testRule(abs, root, before, after) {
     const checks = (s) => new Set(String(s).match(/scripts\/check-[\w-]+\.ts/g) || []);
     const gone = [...checks(before)].filter((c) => !checks(after).has(c));
     if (gone.length) return { level: 'ask', why: `package.json: saca ${gone.join(', ')} de la cadena de pruebas; requiere revisión independiente` };
+    // Una dependencia (nombre: "versión") que entra, sale o cambia: instalar o actualizar requiere autorización.
+    const deps = (s) => (String(s).match(/"[@\w./-]+"\s*:\s*"(?:[\^~<>=]*\d|npm:|git|file:|https?:|workspace:|latest)[^"]*"/g) || []).sort().join('\n');
+    if (deps(before) !== deps(after)) return { level: 'ask', why: 'package.json: cambia dependencias; requiere autorización' };
   }
   return null;
 }
@@ -317,6 +323,9 @@ function selftest() {
     [E(`${root}/scripts/check-x.ts`, 'assert.ok(a);\nassert.ok(b);', 'assert.ok(a);'), 'ask'], [E(`${root}/scripts/check-x.ts`, 'run();', 'run.skip();'), 'deny'],
     [E(`${root}/scripts/check-x.ts`, 'assert.ok(a);', '// assert.ok(a);'), 'deny'], [E(`${root}/scripts/check-x.ts`, 'main();', 'process.exit(0);\nmain();'), 'deny'],
     [E(`${root}/package.json`, '"check": "node scripts/check-a.ts && node scripts/check-b.ts"', '"check": "node scripts/check-a.ts"'), 'ask'],
+    [E(`${root}/package.json`, '"check": "node scripts/check-a.ts"', '"check": "node scripts/check-a.ts && node scripts/check-b.ts"'), null],
+    [E(`${root}/package.json`, '"phaser": "^3.80.1"', '"phaser": "^3.90.0"'), 'ask'], [E(`${root}/package.json`, '"vite": "^5.0.0"', '"vite": "^5.0.0",\n    "lodash": "^4.17.21"'), 'ask'],
+    [E(`${root}/tsconfig.json`, 'a', 'b'), 'ask'],
   ];
   const fails = [];
   for (const [ev, want] of cases) {

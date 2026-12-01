@@ -107,6 +107,8 @@ export const takeawayItems: readonly ItemDef[] = FOODS.filter((x) => x.takeaway 
   kind: x.kind,
   energy: x.nutrition.energy,
   use: x.use,
+  // LIFE-02 · lo que llena de verdad es comida (+40); lo demás, tentempié (systems/Needs.foodHunger).
+  ...(x.kind === 'food' && x.nutrition.hunger >= 35 ? { meal: true as const } : {}),
 }));
 
 /** Cuánto le gusta a quien tiene estos gustos (etiquetas con signo: 'queso', '-pescado'): para elegir, no para prohibir. */

@@ -3,7 +3,8 @@ import { PALETTE, TILE } from '../config/constants';
 import type { Facing, LocationDef, TilePoint } from '../types/game';
 import type { Agent } from '../systems/Crowd';
 import type { Weather } from '../systems/Weather';
-import { StreetEvent, fightFrame, type EventPhase, type Night, type Presence } from '../systems/StreetEvents';
+import { StreetEvent, fightFrame, type EventPhase, type FighterPose, type Night, type Presence } from '../systems/StreetEvents';
+import { isWalkable } from '../systems/LocationSystem';
 import type { FighterProfile, StreetEventDef } from '../data/streetEvents';
 import { PASSENGER_LOOKS } from '../data/npcs';
 import { Character } from '../entities/Character';
@@ -160,6 +161,49 @@ export class StreetEventView {
       if (c.visible && dd < d) [best, d] = [c, dd];
     }
     return best;
+  }
+
+  /** FIGHT-01 · si este sprite es la persona de la libreta (el organizador) de esta noche. */
+  isBookmaker(sprite: Character): boolean {
+    return this.crowd.agentOf(sprite)?.role === 'bookmaker';
+  }
+
+  /**
+   * FIGHT-01 · un sitio libre para mirar junto al corro: transitable, fuera del corro y de los sitios de la gente de la
+   * noche, lo más cerca posible del centro (y, a igualdad, del jugador). Null si no hay ninguno.
+   */
+  watchSpot(loc: LocationDef, from: TilePoint): TilePoint | null {
+    const d = this.def;
+    const taken = new Set([...this.event.ring, ...d.spectators, ...d.watchers, ...d.fighters, ...(d.bookmaker ? [d.bookmaker] : []), ...(d.lookout ? [d.lookout] : [])].map((p) => `${p.tx},${p.ty}`));
+    const c = this.event.center;
+    let best: TilePoint | null = null;
+    let score = Infinity;
+    for (let ty = d.area.ty; ty < d.area.ty + d.area.h + 2; ty++) {
+      for (let tx = d.area.tx; tx < d.area.tx + d.area.w; tx++) {
+        if (taken.has(`${tx},${ty}`) || !isWalkable(loc, tx, ty)) continue;
+        const s = Math.hypot(tx - c.tx, ty - c.ty) * 10 + Math.hypot(tx - from.tx, ty - from.ty) * 0.1;
+        if (Math.hypot(tx - c.tx, ty - c.ty) >= 1.5 && s < score) [best, score] = [{ tx, ty }, s];
+      }
+    }
+    return best;
+  }
+
+  /**
+   * FIGHT-01 · el jugador pelea: el luchador azul de la noche (su sitio, sus poses de perfil) es el rival, en `ox`
+   * (tiles, en la línea del corro); el rojo se aparta del corro mientras dura. Sin ese combate, update() lo pinta todo.
+   */
+  renderDuel(night: Night, ox: number, pose: FighterPose['pose'], dx: number, time: number): void {
+    const slot = this.def.fighters[1];
+    const look = PASSENGER_LOOKS[PASSENGER_LOOKS.findIndex((l) => l.id === night.fighters[1].look)];
+    const sprite = this.fighters[1];
+    this.fighters[0].place(null);
+    if (sprite.def.id !== look.id) sprite.reuse({ ...look, name: night.fighters[1].nickname, lines: [] }, night.day);
+    sprite.place({ tx: ox, ty: slot.ty, dir: 'left', moving: false }, time);
+    bakeFighter(this.scene, night.fighters[1], 1);
+    sprite.anims.stop();
+    sprite.setTexture(fightKey(look.id, 'left', pose, 1)).setScale(1);
+    sprite.shiftX(-dx);
+    for (const o of [this.impact, this.comic, this.tension, this.flow, ...this.shouts]) o.setVisible(false);
   }
 
   /** `t`: minutos absolutos (día × 1440 + minuto del día), los de systems/StreetEvents. */

@@ -2,7 +2,17 @@
 import { ingredientsOf, type ActivityDef } from '../data/activities.ts';
 import { weekIndex } from './Calendar.ts';
 import { euros, produce, spend, type Wallet } from './Commerce.ts';
-import { getItem } from '../data/items.ts';
+import { getItem, ITEMS } from '../data/items.ts';
+
+/** LIFE-02: lo que se come de la bolsa en la nevera: la primera comida o ingrediente que se lleve, en el orden de ITEMS. */
+export function bagFood(inventory: Readonly<Record<string, number>> = {}): string | undefined {
+  return ITEMS.find((i) => (i.kind === 'food' || i.kind === 'ingredient') && (inventory[i.id] ?? 0) > 0)?.id;
+}
+
+/** LIFE-02: clave del bienestar: por noche (día de despertar) o por acción completada (minuto absoluto de fin). */
+export function moodKey(def: Pick<ActivityDef, 'id' | 'moodOnce'>, endDay: number, endMinute: number): string {
+  return def.moodOnce === 'night' ? `${def.id}:${endDay}` : `${def.id}:${endMinute}`;
+}
 
 /** Lo que una actividad necesita saber del jugador para decidir si se puede. */
 export interface ActivityContext {
@@ -20,6 +30,8 @@ export interface ActivityOutcome {
   minutes: number;
   money: number;
   energy: number;
+  hunger: number;
+  mood: number;
   lines: readonly string[];
   /** Lo que sale de la bolsa (vacío si nada). */
   consumes: { item: string; qty: number }[];
@@ -39,6 +51,7 @@ export function blocker(def: ActivityDef, ctx: ActivityContext): string | null {
   if (def.cost && ctx.money < def.cost) return `No te llega: cuesta ${euros(def.cost)}.`;
   const missing = ingredientsOf(def).find((c) => (ctx.inventory?.[c.item] ?? 0) < c.qty);
   if (missing) return `Te falta: ${getItem(missing.item).name.toLowerCase()}.`;
+  if (def.eatsFromBag && !bagFood(ctx.inventory)) return 'No llevas nada de comer en la bolsa: compra comida o ingredientes y vuelve.';
   if (def.produces) {
     const r = produce({ money: ctx.money, inventory: { ...ctx.inventory }, cards: {} }, def.produces.item, def.produces.qty);
     if (!r.ok) return r.message;
@@ -64,14 +77,17 @@ export function applyOutcome(w: Wallet, out: ActivityOutcome): { ok: boolean; wa
   return { ok: true, wallet: next, message: '' };
 }
 
-/** Qué pasa al hacerla. No toca nada: quien la lanza aplica el resultado y adelanta el reloj. */
-export function perform(def: ActivityDef): ActivityOutcome {
+/** Qué pasa al hacerla. No toca nada: quien la lanza aplica el resultado y adelanta el reloj. La bolsa elige qué se come. */
+export function perform(def: ActivityDef, inventory?: Readonly<Record<string, number>>): ActivityOutcome {
+  const food = def.eatsFromBag ? bagFood(inventory) : undefined;
   return {
     minutes: def.minutes,
     money: (def.effects.money ?? 0) - (def.cost ?? 0),
     energy: def.effects.energy ?? 0,
+    hunger: def.effects.hunger ?? 0,
+    mood: def.effects.mood ?? 0,
     lines: def.lines,
-    consumes: ingredientsOf(def),
+    consumes: food ? [...ingredientsOf(def), { item: food, qty: 1 }] : ingredientsOf(def),
     produces: def.produces && { ...def.produces },
   };
 }

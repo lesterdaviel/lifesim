@@ -5,6 +5,7 @@ import type { ZoneDef, ZoneType } from '../data/zones.ts';
 import type { TilePoint } from '../types/game.ts';
 import { seededRng, type Rng } from './MetroDaily.ts';
 import { eventId, type EventInfo, type Lifecycle } from './WorldEvents.ts';
+import type { WitnessChoice } from './Police.ts';
 
 /**
  * El carterista en la calle: el mismo suceso que el del metro (MetroSystem.startPickpocket: un papel del momento entre la gente,
@@ -29,6 +30,12 @@ export const STREET_PICKPOCKET = {
   radius: 6,
   minCrowd: 6,
   fullCrowd: 14,
+  /** CITY-02: donde la gente se cruza de paso (plazas, calles de tiendas, el metro) basta menos gente; el resto, minCrowd/fullCrowd. */
+  busyCrowd: { plaza: [4, 10], commercial: [4, 10], metro: [4, 10] } as Readonly<Partial<Record<ZoneType, readonly [number, number]>>>,
+  /** CITY-02: la víctima que lo nota se queda mirando al carterista (ms activos) y un curioso cercano mira a la víctima. */
+  noticeMs: 2_000,
+  witnessMs: 3_000,
+  witnessRange: 5,
   /** Cuánto permite cada tipo de zona (0 o sin entrada: nunca). Sale de la zona (data/zones.ts), no de un nombre de barrio. */
   zoneWeight: { plaza: 1, commercial: 1, metro: 1.2, nightlife: 0.8, special_event_area: 0.6 } as Readonly<Partial<Record<ZoneType, number>>>,
   /**
@@ -77,8 +84,13 @@ export interface PickpocketHost {
   shout?(who: Person, text: string): void;
   /** Quien acude a la calle: los agentes que van o están atendiendo (systems/Police, StreetLife). */
   responders?(): string[];
-  /** Alguien lo ha visto (la víctima lo nota): se avisa a quien responde, con lo que se llevó (0 si no pudo). */
-  report?(victim: Person | 'player', amount: number): void;
+  /**
+   * Alguien lo ha visto (la víctima lo nota): se avisa a quien responde, con lo que se llevó (0 si no pudo). Devuelve el
+   * número de denuncia (systems/Police); con `record` (ya avisado, p. ej. por el jugador), actualiza ese en vez de abrir otro.
+   */
+  report?(victim: Person | 'player', amount: number, record?: number): number | void;
+  /** La víctima NPC lo ha notado (ya avisado y con el carterista en marcha): se vuelve hacia él y alguien cerca la mira. */
+  noticed?(victim: Person, thief: Person): void;
 }
 
 type Phase = 'APPROACH' | 'ATTEMPT' | 'FLEE' | 'LEAVE';
@@ -94,6 +106,31 @@ interface Incident {
   crowd: number;
   aimAt: number;
   forced: boolean;
+  /** Lo que se llevó (0 hasta el tirón o si falló). */
+  amount: number;
+  /** CRIME-01: cuándo acabó el tirón (ms de `elapsed`); desde ahí el jugador tiene WITNESS.windowMs para intervenir. */
+  endedAt?: number;
+  /** Número de denuncia (systems/Police): la identidad estable del robo, la que se guarda. */
+  record?: number;
+  /** Lo que decidió el jugador: una sola vez por robo. */
+  decided?: WitnessChoice;
+  /** Avisada a tiempo: el carterista se fue sin tirón. */
+  foiled?: boolean;
+  /** No queda nada pendiente con ella: el aviso llegó, o se abandonó (acercamiento cortado, sin camino, sin tiempo). */
+  settled?: boolean;
+}
+
+/** CRIME-01: intervenir al ver un robo a otra persona. Tiles hasta la víctima, ventana tras el tirón (ms activos), contacto. */
+export const WITNESS = { range: 4, windowMs: 10_000, contact: 1.5, thanksMs: 2_000 } as const;
+
+/** Lo que el jugador tiene delante para decidir. */
+export interface WitnessOffer {
+  victim: Person;
+  thief: Person | null;
+  /** Ya hubo tirón (con éxito o no): avisar ya no lo evita. */
+  consummated: boolean;
+  amount: number;
+  record?: number;
 }
 
 export interface Robbery {
@@ -103,20 +140,25 @@ export interface Robbery {
 
 const dist = (a: { x: number; y: number }, b: TilePoint): number => Math.hypot(a.x - b.tx, a.y - b.ty);
 
-/** Densidad 0–1 de un grupo de `n` personas: nada por debajo del mínimo, plena a `fullCrowd`. */
-export const crowdFactor = (n: number): number => Math.max(0, Math.min(1, (n - STREET_PICKPOCKET.minCrowd + 1) / (STREET_PICKPOCKET.fullCrowd - STREET_PICKPOCKET.minCrowd + 1)));
+/** Densidad 0–1 de un grupo de `n` personas en una zona `type`: nada por debajo del mínimo, plena a `fullCrowd` (busyCrowd si la zona lo tiene). */
+export const crowdFactor = (n: number, type?: ZoneType): number => {
+  const [min, full] = (type && STREET_PICKPOCKET.busyCrowd[type]) || [STREET_PICKPOCKET.minCrowd, STREET_PICKPOCKET.fullCrowd];
+  return Math.max(0, Math.min(1, (n - min + 1) / (full - min + 1)));
+};
 
 export class StreetPickpocket {
   private readonly host: PickpocketHost;
   private rng: Rng;
   private incident: Incident | null = null;
+  /** El último robo ya cerrado, mientras dura su ventana para que el jugador intervenga (CRIME-01). */
+  private recent: Incident | null = null;
   private elapsed = 0;
   private tick = 0;
   private cooldownUntil = 0;
   /** El jugador ha sido robado: la escena le quita el dinero, se lo dice y devuelve lo que de verdad se llevó. */
   onRobbed: ((r: Robbery) => number | void) | null = null;
   /** Cuántos ha habido: intentos, robos con éxito, vistos, al jugador, rechazados y sin llegar (consola y pruebas). */
-  readonly stats = { started: 0, rejected: 0, stolen: 0, noticed: 0, player: 0, aborted: 0 };
+  readonly stats = { started: 0, rejected: 0, stolen: 0, noticed: 0, player: 0, aborted: 0, foiled: 0 };
 
   constructor(host: PickpocketHost, rng: Rng = Math.random) {
     this.host = host;
@@ -134,9 +176,9 @@ export class StreetPickpocket {
   }
 
   /** El peso de la zona de ese punto: fuera de toda zona (o en una calle de barrio o un parque), 0. */
-  private zoneOk(tx: number, ty: number): number {
+  private zoneOk(tx: number, ty: number): { w: number; type?: ZoneType } {
     const z = this.host.zoneAt(tx, ty);
-    return z ? (STREET_PICKPOCKET.zoneWeight[z.type] ?? 0) : 0;
+    return z ? { w: STREET_PICKPOCKET.zoneWeight[z.type] ?? 0, type: z.type } : { w: 0 };
   }
 
   /** El mejor sitio para un robo ahora: el punto con más gente alrededor en una zona que lo permita (densidad × peso de zona). */
@@ -146,10 +188,10 @@ export class StreetPickpocket {
       if (p.kind !== 'visitor' || p.vanish || p.leader) continue;
       // Sólo los grupos junto al jugador, si se pide (el robo es a él).
       if (near && dist(p, near) > STREET_PICKPOCKET.playerRange + STREET_PICKPOCKET.radius / 2) continue;
-      const w = this.zoneOk(Math.round(p.x), Math.round(p.y));
+      const { w, type } = this.zoneOk(Math.round(p.x), Math.round(p.y));
       if (w <= 0) continue;
       const n = this.around(p.x, p.y).length;
-      const score = crowdFactor(n) * w;
+      const score = crowdFactor(n, type) * w;
       if (score > 0 && (!best || score > best.score)) best = { at: { tx: Math.round(p.x), ty: Math.round(p.y) }, crowd: n, score };
     }
     return best;
@@ -214,7 +256,7 @@ export class StreetPickpocket {
     if (!this.host.approach(thief, target)) return false;
     thief.incident = 'thief';
     if (victim !== 'player') victim.incident = 'victim';
-    this.incident = { thief, victim, phase: 'APPROACH', since: this.elapsed, phaseAt: this.elapsed, noticed: false, success: false, crowd: spot.crowd, aimAt: this.elapsed, forced };
+    this.incident = { thief, victim, phase: 'APPROACH', since: this.elapsed, phaseAt: this.elapsed, noticed: false, success: false, crowd: spot.crowd, aimAt: this.elapsed, forced, amount: 0 };
     this.stats.started++;
     return true;
   }
@@ -263,16 +305,22 @@ export class StreetPickpocket {
       } else {
         if (inc.success) amount = this.cash();
         if (inc.noticed) {
-          inc.victim.line = '¡Eh! ¡Me han robado!';
-          this.host.shout?.(inc.victim, '¡Eh! ¡Me han robado!');
+          inc.victim.line = '¡Mi cartera!';
+          this.host.shout?.(inc.victim, '¡Mi cartera!');
+          // Se queda quieta mirando (tiempo activo, Walker.delay); con la atención policial, la más larga, sin sumarse.
+          inc.victim.delay = Math.max(inc.victim.delay, STREET_PICKPOCKET.noticeMs);
         }
       }
-      // Lo han visto: se avisa a la patrulla (systems/Police). Lo que no ve nadie no lo atiende nadie.
-      if (inc.noticed) this.host.report?.(inc.victim, amount);
+      inc.amount = amount;
+      inc.endedAt = this.elapsed;
+      // Lo han visto: se avisa a la patrulla (systems/Police). Lo que no ve nadie no lo atiende nadie. Si el jugador ya
+      // avisó (CRIME-01), es la misma denuncia: se le pone lo que se llevó, sin abrir otra.
+      if (inc.noticed || inc.record !== undefined) inc.record = this.host.report?.(inc.victim, amount, inc.record) ?? inc.record;
       // Lo han visto: huye corriendo. Si no, se aleja como cualquiera.
       inc.phase = inc.noticed ? 'FLEE' : 'LEAVE';
       inc.phaseAt = this.elapsed;
       if (!this.host.leave(inc.thief, inc.noticed)) this.finish(inc);
+      else if (inc.noticed && inc.victim !== 'player') this.host.noticed?.(inc.victim, inc.thief);
     }
     // FLEE / LEAVE: hasta que sale del mapa (lo detecta `alive`).
   }
@@ -291,6 +339,8 @@ export class StreetPickpocket {
   private finish(inc: Incident): void {
     this.release(inc);
     this.incident = null;
+    // Acabado el robo, aún se puede intervenir durante su ventana (WITNESS.windowMs desde el tirón).
+    this.recent = inc.endedAt !== undefined ? inc : null;
     // Uno en el que no llegó a nada descansa menos; uno de verdad, el descanso entero.
     this.cooldownUntil = this.elapsed + (inc.phase === 'APPROACH' ? STREET_PICKPOCKET.cooldownMs / 4 : STREET_PICKPOCKET.cooldownMs);
   }
@@ -351,5 +401,77 @@ export class StreetPickpocket {
 
   get active(): boolean {
     return this.incident !== null;
+  }
+
+  // ------------------------------------------ CRIME-01: el jugador lo ve
+  /** El robo a otra persona que aún admite una decisión: víctima en la calle, sin decidir y dentro de su ventana. */
+  private open(): Incident | null {
+    for (const inc of [this.incident, this.recent]) {
+      if (!inc || inc.victim === 'player' || inc.decided) continue;
+      if (!this.host.people().includes(inc.victim)) continue;
+      if (inc.endedAt !== undefined && this.elapsed - inc.endedAt > WITNESS.windowMs) continue;
+      return inc;
+    }
+    return null;
+  }
+
+  /** Lo que el jugador puede atender ahora desde `player` (a WITNESS.range tiles o menos de la víctima); null si nada. */
+  witnessable(player: TilePoint): WitnessOffer | null {
+    const inc = this.open();
+    if (!inc || inc.victim === 'player' || dist(inc.victim, player) > WITNESS.range) return null;
+    const thief = this.host.people().includes(inc.thief) ? inc.thief : null;
+    return { victim: inc.victim, thief, consummated: inc.endedAt !== undefined, amount: inc.amount, record: inc.record };
+  }
+
+  /** Apunta la decisión (una sola vez): false si ya no se puede (decidido, caducado, sin víctima). */
+  decide(choice: WitnessChoice): boolean {
+    const inc = this.open();
+    if (!inc) return false;
+    inc.decided = choice;
+    return true;
+  }
+
+  /** La víctima de la última decisión aún válida para entregarle el aviso (en la calle y dentro de la ventana). */
+  decidedVictim(choice: WitnessChoice): WitnessOffer | null {
+    for (const inc of [this.incident, this.recent]) {
+      if (!inc || inc.victim === 'player' || inc.decided !== choice || inc.settled || !this.host.people().includes(inc.victim)) continue;
+      if (inc.endedAt !== undefined && this.elapsed - inc.endedAt > WITNESS.windowMs) continue;
+      const thief = this.host.people().includes(inc.thief) ? inc.thief : null;
+      return { victim: inc.victim, thief, consummated: inc.endedAt !== undefined, amount: inc.amount, record: inc.record };
+    }
+    return null;
+  }
+
+  /** El aviso ya se entregó a esa víctima. */
+  delivered(victim: Person): void {
+    for (const inc of [this.incident, this.recent]) if (inc && inc.victim === victim) inc.settled = true;
+  }
+
+  /** El aviso pendiente se abandona (sin entregar, sin recompensa): la decisión queda tomada y no se vuelve a ofrecer. */
+  dropWarning(): void {
+    for (const inc of [this.incident, this.recent]) if (inc && inc.decided === 'warn') inc.settled = true;
+  }
+
+  /** El número de denuncia del robo con esa víctima (el que acaba de abrir quien avisa). */
+  setRecord(victim: Person, record: number): void {
+    for (const inc of [this.incident, this.recent]) if (inc && inc.victim === victim) inc.record = record;
+  }
+
+  /**
+   * Avisada antes del tirón: el carterista lo deja y se va corriendo (leave, como al ser visto), sin robo ni denuncia
+   * nueva. Después del tirón no cambia nada (lo robado, robado está). True si lo evitó.
+   */
+  foil(victim: Person): boolean {
+    const inc = this.incident;
+    if (!inc || inc.victim !== victim || inc.endedAt !== undefined) return false;
+    inc.foiled = true;
+    inc.endedAt = this.elapsed;
+    inc.phase = 'FLEE';
+    inc.phaseAt = this.elapsed;
+    inc.thief.delay = 0;
+    victim.delay = Math.min(victim.delay, 0);
+    this.stats.foiled++;
+    if (!this.host.leave(inc.thief, true)) this.finish(inc);
+    return true;
   }
 }

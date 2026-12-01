@@ -140,7 +140,7 @@ const emptyThread = (): PhoneThread => ({ messages: [], unread: 0, today: { day:
 export type PhoneActionId =
   | 'greet' | 'doing' | 'howru' | 'casual' | 'joke' | 'flirt'
   | 'invite-coffee' | 'invite-drink' | 'propose-plan' | 'propose-date'
-  | 'confirm-plan' | 'cancel-plan' | 'accept-invite' | 'decline-invite' | 'invite-home' | 'cancel-gathering' | 'bye';
+  | 'confirm-plan' | 'cancel-plan' | 'accept-invite' | 'later-invite' | 'decline-invite' | 'invite-home' | 'cancel-gathering' | 'bye';
 
 interface ActionDef {
   label: string;
@@ -164,6 +164,8 @@ export const PHONE_ACTIONS: Readonly<Record<PhoneActionId, ActionDef>> = {
   'confirm-plan': { label: 'Confirmar el plan', text: ['¿Sigue en pie lo de {cuando}? {lugar}, {hora}.'] },
   'cancel-plan': { label: 'Cancelar el plan', text: ['Oye, lo de {cuando} no voy a poder. Lo siento.'] },
   'accept-invite': { label: 'Aceptar', text: ['¡Vale! Allí estaré.', '¡Hecho! Nos vemos.'] },
+  // SOCIAL-02 · La respuesta del medio de una propuesta de su historia (aplazarla); la resuelve WorldScene.sendPhone.
+  'later-invite': { label: 'Dejarlo para otro día', text: ['¿Lo dejamos para otro día?'] },
   'decline-invite': { label: 'Decir que no', text: ['Esta vez no puedo, lo siento.'] },
   // VID-05 · Las resuelve WorldScene.sendPhone (systems/HomeGathering), no la respuesta diferida del móvil.
   'invite-home': { label: 'Invitar a casa', text: ['¿Te vienes a casa {cuando}? A las {hora}.'] },
@@ -414,12 +416,19 @@ export function activePlan(phone: PhoneState, npc: string, now: number): SocialP
  * esperando su respuesta, tampoco (no se le bombardea).
  */
 /** Lo que añade su historia al hilo; `invite`/`gathering` salen de systems/HomeGathering.homeOffer (VID-05). */
-export interface StoryPhoneOffer { accept?: string; decline?: string; cancel?: boolean; invite?: boolean; gathering?: boolean }
+export interface StoryPhoneOffer { accept?: string; decline?: string; cancel?: boolean; invite?: boolean; gathering?: boolean; /** SOCIAL-02 · Una tercera respuesta, entre las dos. */ later?: string }
 
 export function phoneOptions(phone: PhoneState, npc: string, profile: SocialProfile, now: number, story?: StoryPhoneOffer): PhoneOption[] {
   if (!profile.contactExchanged || phone.threads[npc]?.pending) return [];
   // Una propuesta de su historia (systems/Story.phoneStory): se contesta aquí con sus palabras, o en persona.
-  if (story?.accept && story.decline) return [{ id: 'accept-invite', label: story.accept }, { id: 'decline-invite', label: story.decline }, { id: 'bye', label: PHONE_ACTIONS.bye.label }];
+  if (story?.accept && story.decline) {
+    return [
+      { id: 'accept-invite', label: story.accept },
+      ...(story.later ? [{ id: 'later-invite' as const, label: story.later }] : []),
+      { id: 'decline-invite', label: story.decline },
+      { id: 'bye', label: PHONE_ACTIONS.bye.label },
+    ];
+  }
   const m = minuteOfAbs(now);
   const social = availableSocialActions(profile, {
     day: dayOfAbs(now),

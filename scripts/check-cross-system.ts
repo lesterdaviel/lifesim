@@ -109,6 +109,8 @@ for (const placeId of ['restaurant', 'cafe']) {
   assert.ok(lock >= TRANSITION_MS + 200, `el bloqueo al llegar (${lock} ms) no cubre el fundido (${TRANSITION_MS} ms) más un doble toque`);
   assert.ok(lock <= 800, `el bloqueo al llegar (${lock} ms) se come toques deliberados`);
   assert.ok(/camera\.fadeIn\(TRANSITION_MS[^)]*\);[\s\S]{0,200}this\.readyAt = this\.time\.now \+ ARRIVAL_LOCK_MS/.test(scene), 'el bloqueo no empieza al llegar');
+  // UXN-03: el primer update() re-arma el bloqueo; si create() tarda más que ARRIVAL_LOCK_MS no se gasta en la carga.
+  assert.ok(/update\(time: number, delta: number\): void \{[\s\S]{0,400}input\.beginFrame\(\);[\s\S]{0,400}if \(this\.arrivalPending\) \{[^}]*this\.arrivalPending = false;[^}]*this\.readyAt = time \+ ARRIVAL_LOCK_MS;/.test(scene), 'el bloqueo de llegada no se re-arma en el primer update()');
   assert.ok(/const free = !dialogue\.isOpen && !menu\.isOpen && !arriving/.test(scene), 'la calle no respeta el bloqueo');
   assert.ok(/action: arriving \? null/.test(scene), 'el botón táctil ofrece la acción durante el bloqueo');
   console.log(`puertas: ${lock} ms sin acción al llegar (fundido ${TRANSITION_MS} ms + doble toque), también en el botón táctil`);

@@ -377,6 +377,8 @@ interface DevOverride {
   clearUntil?: number;
 }
 const DEV = new Map<string, DevOverride>();
+/** CITY-02: el último día (por evento) en que alguien comentó la pelea de esa noche. Del módulo: sobrevive a cambiar de sitio. */
+const RUMORED = new Map<string, number>();
 
 /**
  * Un evento en su sitio: sus noches y los caminos de su gente, calculados una
@@ -426,6 +428,25 @@ export class StreetEvent {
     }
     if (dev?.clearUntil !== undefined && t < dev.clearUntil) return { ...this.naturalAt(t), happens: false };
     return this.naturalAt(t);
+  }
+
+  /**
+   * CITY-02: la frase del rumor si toca decirla ahora: media hora desde `def.rumor.hour`, sólo si esta noche hay pelea
+   * (la del calendario, con su tirada, su día y su lluvia ya resueltos en planNight) y aún no lo ha dicho nadie ese día.
+   */
+  rumorDue(t: number): string | null {
+    const r = this.def.rumor;
+    if (!r) return null;
+    const day = Math.floor(t / 1440);
+    const m = t - day * 1440;
+    if (m < r.hour * 60 || m >= r.hour * 60 + 30 || RUMORED.get(this.def.id) === day) return null;
+    const n = this.nightAt(t);
+    return n.happens && n.day === day && n.start > t ? r.line : null;
+  }
+
+  /** Ya lo ha dicho alguien: ese día, no más (tampoco al salir y volver al barrio). */
+  rumorSaid(t: number): void {
+    RUMORED.set(this.def.id, Math.floor(t / 1440));
   }
 
   /** La noche del calendario, sin nada de desarrollo. */

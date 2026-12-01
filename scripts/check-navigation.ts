@@ -7,7 +7,7 @@ import { STREET_PROFILES } from '../src/data/streets.ts';
 import { LEVELS } from '../src/config/population.ts';
 import { allLocations, getLocation, isStandable, isWalkable, ROADWAY } from '../src/systems/LocationSystem.ts';
 import { hashSeed, seededRng } from '../src/systems/MetroDaily.ts';
-import { route } from '../src/systems/Navigation.ts';
+import { APPROACH, PathApproach, route } from '../src/systems/Navigation.ts';
 import { StreetLife, trolleyAt } from '../src/systems/StreetLife.ts';
 import { matchOn } from '../src/systems/Match.ts';
 import { onCrossing, signalAt } from '../src/systems/Signals.ts';
@@ -237,6 +237,44 @@ for (const [id, hour] of [['cuatro-rios', 18], ['puerta-central', 14]] as const)
 console.log('calle           escena          resultados (rescates: peldaños 1/2/3/4)');
 for (const r of rows) console.log(r);
 const unique = [...new Set(problems)];
+// CRIME-01 · el acercamiento automático (PathApproach): llega por el camino de tilePath sin pisar lo que no se anda, y se
+// corta con una dirección manual, sin objetivo, sin camino o pasado APPROACH.maxMs.
+{
+  const loc = getLocation('district');
+  const walk: TilePoint[] = [];
+  for (let ty = 0; ty < loc.ground.length && walk.length < 4000; ty++) for (let tx = 0; tx < loc.ground[0].length; tx++) if (isWalkable(loc, tx, ty)) walk.push({ tx, ty });
+  const from = walk[Math.floor(walk.length / 2)];
+  const goal = walk.find((p) => Math.abs(p.tx - from.tx) + Math.abs(p.ty - from.ty) === 6)!;
+  const pace = 4.75 / 60; // PLAYER_SPEED (76 px/s) en tiles por fotograma a 60 fps
+  const go = (target: { x: number; y: number } | null, manualAt = -1, maxSteps = 2_000) => {
+    const a = new PathApproach(loc);
+    const me = { x: from.tx, y: from.ty };
+    for (let i = 0; i < maxSteps; i++) {
+      const r = a.step(1000 / 60, me, target, i === manualAt);
+      if (r.end) return { end: r.end, me, i };
+      if (!r.dir) return { end: 'stopped' as const, me, i };
+      assert.ok(Math.abs(Math.hypot(r.dir.x, r.dir.y) - 1) < 1e-6, 'empuje sin normalizar');
+      me.x += r.dir.x * pace;
+      me.y += r.dir.y * pace;
+      assert.ok(isWalkable(loc, Math.round(me.x), Math.round(me.y)), `acercamiento por un tile que no se anda (${me.x.toFixed(2)},${me.y.toFixed(2)})`);
+    }
+    return { end: 'loop' as const, me, i: maxSteps };
+  };
+  const arrived = go({ x: goal.tx, y: goal.ty });
+  assert.equal(arrived.end, 'stopped', `no llega: ${arrived.end}`);
+  assert.ok(Math.hypot(arrived.me.x - goal.tx, arrived.me.y - goal.ty) <= APPROACH.stop + 1e-9, 'se para lejos');
+  assert.equal(go({ x: goal.tx, y: goal.ty }, 3).end, 'manual', 'una dirección no lo corta');
+  assert.equal(go(null).end, 'gone', 'sin objetivo sigue');
+  const wall = (() => { for (let ty = 0; ty < loc.ground.length; ty++) for (let tx = 0; tx < loc.ground[0].length; tx++) if (!isWalkable(loc, tx, ty)) return { x: tx, y: ty }; return null; })()!;
+  assert.equal(go(wall).end, 'no-route', 'sin camino sigue');
+  // Sin tiempo: el objetivo se aleja sin parar y nunca se alcanza.
+  const a = new PathApproach(loc);
+  let end: string | undefined;
+  for (let t = 0; t <= APPROACH.maxMs + 100 && !end; t += 100) end = a.step(100, { x: from.tx, y: from.ty }, { x: goal.tx, y: goal.ty }, false).end;
+  assert.equal(end, 'timeout', 'no se agota el tiempo');
+  console.log(`  acercamiento automático: llega en ${(arrived.i / 60).toFixed(1)} s a ${APPROACH.stop} tile; se corta con dirección manual, sin objetivo, sin camino y a los ${APPROACH.maxMs / 1000} s`);
+}
+
 if (unique.length) console.log(`\n${unique.length} problemas:\n  ${unique.slice(0, 40).join('\n  ')}`);
 if (!REPORT) assert.deepEqual(unique, [], 'navegación');
 console.log(REPORT ? 'check-navigation: informe' : 'check-navigation: OK');

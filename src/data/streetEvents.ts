@@ -70,8 +70,10 @@ export interface StreetEventDef {
   window: readonly [number, number];
   /** Días de la semana en que puede haber (0 lunes … 6 domingo). */
   days: readonly number[];
-  /** Probabilidad de que haya una de esas noches. */
+  /** Probabilidad de que haya una de esas noches: una tirada por noche de `days` (planNight), escalada por reputación e identidad del barrio. */
   chance: number;
+  /** CITY-02: en una noche con pelea del calendario, a esta hora (media hora) alguien de paso cerca lo comenta; sin pelea, nadie. */
+  rumor?: { hour: number; line: string };
   /** MAP-07b: qué es para el barrio. Con ella, `chance` se escala por su reputación (systems/Reputation.eventWeightFactor). */
   polarity?: EventPolarity;
   /** Corro [mín, máx] en una noche templada y seca. */
@@ -125,7 +127,8 @@ export const STREET_EVENTS: readonly StreetEventDef[] = [
     window: [21, 3],
     // Jueves a domingo, como la Órbita: la noche del barrio.
     days: [3, 4, 5, 6],
-    chance: 0.45,
+    chance: 0.7,
+    rumor: { hour: 20, line: 'Dicen que esta noche habrá movimiento en el patio de atrás.' },
     // Una pelea clandestina con apuestas: donde el barrio te tiene mala fama, sale algo más a menudo.
     polarity: 'negative',
     crowd: [5, 8],

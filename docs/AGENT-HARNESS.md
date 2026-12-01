@@ -255,6 +255,32 @@ Formato: hallazgo · dónde (`ruta:símbolo`) · prueba (comando→resultado) ·
 
 **H-006 · repetido en UXN-01 (2026-11-28):** tras `TaskStop` del servidor de 5197, vite siguió escuchando dos veces (PID 1804 y 17152); se cerró comprobando la línea de órdenes. Los especialistas con Chrome de DevTools agotan su límite de turnos antes de entregar: hay que darles encargos de ≤12 llamadas.
 
+**H-008 · URB-01b: la salida por puerta a `district` reproduce H-2 (SwiftShader) y A4 lockedAtControl (GPU)** (2026-11-29, árbol sin commit sobre `1a8b688`)
+- Prueba: `npm run test:e2e -- --only=doors` → exit 1, `maxTickGap` 6651 ms en la primera salida cafe→district (UXN-02.md:285 daba 5410 ms). Con `--gpu` (AMD RX 6600) `doors` y `works-save-load` → exit 1 «A4 … salir #2: la acción no estaba bloqueada al recuperar el movimiento»; ms a control 276 (265 en UXN-02.md:206).
+- Ambos casos corren con la obra `tintoreros-zanja` activa en `district`; el +15–23 % de H-2 no está atribuido (perfil del `create()` con y sin obra no medido).
+- Invalida si: se corrige el antidoble de A4, cambia el `create()` de `WorldScene` o `src/systems/Works.ts`.
+- Estado: **reproducido, preexistente**. Bloquea B2/B3 de URB-01b; necesita el ticket del antidoble.
+- Actualización 2026-11-30 (URB-01b-2, tras las correcciones 1 y 2, árbol sin commit sobre `1a8b688`): el bloqueo de llegada ya se re-arma en el primer `update()` (`WorldScene` arrivalPending/arrivedAt), y `check-cross-system` → exit 0. Aun así, `npm run test:e2e -- --only=doors --gpu` → exit 1: en 81 transiciones hay 1 recruce cafe→district→cafe (`hops` 2, `dialogue` false, `maxTickGap` 730 ms, p95 a control 930 ms). Con `doors-mobile --gpu` sale la misma firma en el cruce #22 (`tReady` 71665 > `readyAt` 71360). La segunda acción se procesa cuando el bloqueo de 450 ms ya ha vencido. No se sabe si el fallo es del juego o del arnés (latencia CDP).
+- A12 (hijos de la escena distintos entre el primer cruce y el último): `difTipos` solo trae tráfico, peatones, terraza, bocadillos, ramas al viento y semáforos, y cambia en los dos sentidos. Es **contenido dinámico, no una fuga**. Con igualdad estricta, A12 seguirá fallando de forma intermitente; corregir esa aserción necesita revisión independiente.
+- Guía VID-12: «Tus primeros días» paraba el reloj y volvía a salir mientras `agenda.tour==='new'`. El arnés ahora elige la opción con la tecla real 2 (`e2e.mjs:dismissGuide`). Con eso `works-save-load` pasa s0 y s1, pero falla s2: tras volver por `restaurant`, a las 12:50 no hay vallas. Falta comprobar en `Works.ts` y en `data/works.ts` si la obra ya había terminado a esa hora.
+- Siguiente: ticket URB-01c. Medir el instante real de la segunda pulsación frente a `readyAt` y perfilar el `create()` de district con y sin obra (optimizer).
+
+**V2-08 · Optimización de /autodev y primera medición** (2026-11-30)
+- Cambios: builder con Bash limitado por `agent-guard` (build, `check-*`, `run-checks.mjs`, e2e `--only`) y 3 rondas internas; `maxTurns` planner 20, builder 40, evaluator 16, especialistas 30; `scripts/run-checks.mjs` (H-010); `autodev-gate baseline --extend` y `.md` fuera de la frescura de evidencia; SKILL.md: presupuesto de reloj (ECO 15/BALANCED 45/DEEP 120 min), e2e base antes del builder, evaluator una vez por ciclo, archivos previsibles en el plan, >6 criterios → partir.
+- Las definiciones de agentes se congelan por sesión: la reanudación se lanzó con `node scripts/autodev-run.mjs --run-id=URB-01b-2-v208 … -- --permission-mode acceptEdits` (sesión nueva). `claude -p --agent lifesim-builder` confirma Bash.
+- Medido (`.autodev/runs.jsonl`, URB-01b-2-v208): 21,0 min de reloj (presupuesto 45), 0 intervenciones humanas, builder 9,1 min con 1 reanudación y 7 pruebas propias, evaluator 0,7 min, corrección 2/2 → FAIL con diagnóstico (H-008). Referencia previa en sesión interactiva: el ciclo equivalente de URB-01b-2 (builder → pruebas del orquestador → 2 rondas de evaluator) llevó ~25 min con 3 relevos manuales; URB-01b completo, ~65 min con 5 intervenciones.
+- Límite: una sola medición y un resultado FAIL; el ahorro se atribuye sobre todo a que el builder prueba y corrige sin relevo. Volver a medir en el próximo ticket con resultado PASS.
+
+**H-009 · La E delante de la puerta de Casa Tomás abre la máquina expendedora** (gameplay-qa, URB-01b)
+- Prueba: `teleport('district',{tx:29,ty:18},'up')`, jugador en (29.5,18.16), E (keyCode 69) → menú «Máquina expendedora», no la puerta (`src/data/vallesco.ts:152`). Servidor QA 5197, GPU.
+- Invalida si: cambian los props o interactables junto a `restaurant-door`.
+- Estado: **observado** (un intento). No se sabe si es un solape de colocación o el tile de prueba equivocado.
+
+**H-010 · `npm run check` se cuelga tras el primer comando; la cadena directa pasa** (2026-11-29, confirma la memoria del proyecto)
+- Prueba: `npm run check` en segundo plano: 31 líneas en ~25 min, parado en `check-regression`; `node scripts/check-regression.ts` suelto → exit 0. Cadena de `scripts.check` ejecutada comando a comando en un proceso node → «CADENA OK 169/169», 2824 líneas.
+- Invalida si: cambia el entorno de npm/Node de la máquina o la cadena `scripts.check`.
+- Estado: **reproducido**. Usar la cadena directa como evidencia de `npm run check`.
+
 **Regresiones conocidas: pendientes de verificar, no son arreglos confirmados**
 - **R-01 · NPC que camina sobre el fondo negro o las vías del metro. REPRODUCIDO, INTERMITENTE.** `npm run test:e2e -- --only=npc-tracks` en el andén de Vallesco, 3 ciclos de tren por ejecución. De 2 ejecuciones, 1 PASS y 1 **FAIL**. En el FAIL, un pasajero quedó en la vía en la fase BOARDING/BOARDING (`y=78`, borde `80`), con `onTrackAfterPhysics: 1` y `diag: invasion 1, guard 1`. Es decir, la guarda lo devolvió, pero llegó a pisar la vía tras un paso de física. Artefactos en `.autodev/e2e/2026-11-26T01-25-08-489Z/npc-tracks/`. SHA `1b148e4`, 2026-11-26. No se ha corregido: es gameplay fuera de esta misión. Ticket: **`QA-09.md`**. Alcance: solo vallesco-station. Invalida si cambian `PassengerAI.ts`, `MetroSystem.ts` o `data/zones.ts`.
 - **R-02 · Sprites y ojos al caminar con el zoom lejano.** `npm run test:e2e -- --only=visual` deja capturas `zoom-near.png` y `zoom-far.png` en `.autodev/e2e/<ejecución>/visual/` y confirma nearest-neighbor. La comparación con una referencia sigue **NO VERIFICADA**: no hay baseline aprobada, la tiene que revisar una persona. `check-eye-frame.ts` solo cubre un frame quieto.

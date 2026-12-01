@@ -47,6 +47,29 @@ export interface JobProgress {
   dismissals?: Record<string, number>;
   /** día → cómo fue el turno. Sólo los últimos días: lo anterior ya está repasado. */
   shifts: Record<string, ShiftRecord>;
+  /**
+   * WORK-02 · el turno fichado y aún sin cerrar (sólo empleos con `tasks`): la decisión del día ya tomada y las tareas.
+   * Se cierra en el fichaje o a la hora de salida (finishShift): entonces se cobra y se apunta en `shifts`, una vez.
+   */
+  open?: OpenShift;
+}
+
+/** WORK-02 · una tarea en curso del turno abierto. Ids: `<empleo>:<día>:restock` y `<empleo>:<día>:runner`. */
+export interface ShiftTasks {
+  /** offered: el responsable la ha pedido; later: aplazada; active: aceptada. Lo colocado cuenta al cerrar el turno. */
+  restock: { status: 'offered' | 'later' | 'active'; items: string[]; holding?: string; placed: string[] };
+  /** El cliente de running: una atención por turno (`done`), con su nota (−1 … +1). */
+  runner: { done: boolean; score: number };
+}
+
+export interface OpenShift {
+  day: number;
+  /** Minuto en que se fichó: decide si se llegó tarde y lo trabajado (como el fichaje instantáneo de siempre). */
+  at: number;
+  choice: JobChoice;
+  /** Minutos de más del minijuego de atención (la paciencia), que pasan al cerrar. */
+  extra: number;
+  tasks: ShiftTasks;
 }
 
 export type ShiftStatus = 'none' | 'upcoming' | 'open' | ShiftResult;
@@ -75,6 +98,8 @@ function window(def: JobDef, lvl: JobLevel, day: number): { open: number; start:
 export function statusOf(p: JobProgress, day: number, now: number): ShiftStatus {
   const rec = p.shifts[day];
   if (rec) return rec.result;
+  // WORK-02: fichado y trabajando (sin cerrar): sigue abierto aunque pase el margen de llegar.
+  if (p.open?.day === day) return 'open';
   if (!scheduled(p, day)) return 'none';
   const w = window(getJob(p.job), levelOf(p), day);
   if (now >= w.close) return 'missed';
@@ -177,7 +202,8 @@ export function settle(p: JobProgress, now: number): { progress: JobProgress; mi
   const missed: number[] = [];
   for (let d = out.checked + 1; window(def, levelOf(out), d).close <= now; d++) {
     out.checked = d;
-    if (!scheduled(out, d) || out.shifts[d]) continue;
+    // WORK-02: el turno fichado y sin cerrar no es una falta: se cierra con finishShift.
+    if (!scheduled(out, d) || out.shifts[d] || out.open?.day === d) continue;
     out.shifts[d] = { result: 'missed', score: -2, pay: 0 };
     out.strikes += 1;
     out.streak = 0;
@@ -214,6 +240,7 @@ export function onShift(p: JobProgress | null, jobId: string, day: number, now: 
 
 export function clockInBlocker(p: JobProgress, now: number, energy: number): string | null {
   if (p.status !== 'active') return 'No tienes contrato.';
+  if (p.open) return 'Ya has fichado: el turno se cierra aquí, en «Terminar el turno».';
   const def = getJob(p.job);
   const today = dayOf(now);
   const s = statusOf(p, today, now);
@@ -248,7 +275,7 @@ export interface ShiftOutcome {
  * llegar tarde (pasado el margen) cobra sólo lo trabajado, sale a la misma hora
  * y no cuenta como turno bueno. No toca el estado: devuelve el resultado.
  */
-export function work(p: JobProgress, now: number, choice: JobChoice, band?: TensionBand): ShiftOutcome {
+export function work(p: JobProgress, now: number, choice: JobChoice, band?: TensionBand, taskScore = 0): ShiftOutcome {
   const def = getJob(p.job);
   const lvl = levelOf(p);
   const today = dayOf(now);
@@ -261,10 +288,12 @@ export function work(p: JobProgress, now: number, choice: JobChoice, band?: Tens
   const tense = band === 'tense';
   const bonus = tense ? bonusAfterTension(choice.bonus ?? 0, 'tense') : (choice.bonus ?? 0);
   const pay = Math.round((lvl.wage * share + bonus) * 100) / 100;
-  const score = (late ? 0 : 1) + choice.score;
+  // WORK-02: las tareas del turno (reposición y cliente) suman al mismo rendimiento, en el mismo registro.
+  const score = (late ? 0 : 1) + choice.score + taskScore;
   const good = !late && score >= 1;
 
   const out: JobProgress = structuredClone(p);
+  delete out.open;
   out.shifts[today] = { result: late ? 'late' : 'done', score, pay };
   out.good += good ? 1 : 0;
   out.streak = good ? out.streak + 1 : 0;
@@ -284,6 +313,83 @@ export function work(p: JobProgress, now: number, choice: JobChoice, band?: Tens
   if (out.strikes < p.strikes) lines.push(`${boss} te da una palmada: «Así sí. Lo del otro día, olvidado».`);
   if (tense) lines.push('Hoy me cuesta concentrarme.');
   return { progress: out, minutes: w.end - now, money: pay, energy: Math.round(lvl.energy * share) + (choice.energy ?? 0), lines, late };
+}
+
+// ------------------------------------------------------------ WORK-02 · turno con tareas
+
+/** Hora de salida (minuto absoluto) del turno de ese día. */
+export const shiftEnd = (p: JobProgress, day: number): number => window(getJob(p.job), levelOf(p), day).end;
+
+/** Rendimiento de la reposición por lo colocado: 3 → +1; 1–2 → 0; 0 → −1. */
+export const restockScore = (placed: number): number => (placed >= 3 ? 1 : placed >= 1 ? 0 : -1);
+
+/** Fichar en un empleo con tareas: se abre el turno con la decisión del día (cobro y puntos, al cerrarlo). */
+export function openShift(p: JobProgress, now: number, choice: JobChoice, extra = 0): JobProgress {
+  const def = getJob(p.job);
+  const items = (def.tasks?.restock ?? []).map((r) => r.garment);
+  return { ...structuredClone(p), open: { day: dayOf(now), at: now, choice: { ...choice }, extra, tasks: { restock: { status: 'offered', items, placed: [] }, runner: { done: false, score: 0 } } } };
+}
+
+/** El siguiente producto por colocar (en el orden de la lista), o undefined con los tres colocados. */
+export const nextRestock = (o: OpenShift): string | undefined => o.tasks.restock.items.find((g) => !o.tasks.restock.placed.includes(g));
+
+type Tasked = { ok: true; progress: JobProgress } | { ok: false; reason: string };
+const withTasks = (p: JobProgress, f: (t: ShiftTasks) => void): JobProgress => {
+  const out = structuredClone(p);
+  f(out.open!.tasks);
+  return out;
+};
+
+/** Aceptar (`active`) o aplazar (`later`) la reposición. Ya aceptada, aplazar no la deshace. */
+export function answerRestock(p: JobProgress, accept: boolean): Tasked {
+  if (!p.open) return { ok: false, reason: 'No estás en turno.' };
+  if (p.open.tasks.restock.status === 'active') return { ok: true, progress: p };
+  return { ok: true, progress: withTasks(p, (t) => { t.restock.status = accept ? 'active' : 'later'; }) };
+}
+
+/** Recoger en el punto de recogida la siguiente unidad: una a la vez, sólo con la tarea aceptada y algo pendiente. */
+export function pickRestock(p: JobProgress): Tasked {
+  const o = p.open;
+  if (!o) return { ok: false, reason: 'No estás en turno.' };
+  if (o.tasks.restock.status !== 'active') return { ok: false, reason: 'Primero acepta la reposición.' };
+  if (o.tasks.restock.holding) return { ok: false, reason: 'Ya llevas un producto: colócalo antes.' };
+  const next = nextRestock(o);
+  if (!next) return { ok: false, reason: 'Ya está todo repuesto.' };
+  return { ok: true, progress: withTasks(p, (t) => { t.restock.holding = next; }) };
+}
+
+/** Colocar lo que se lleva en el perchero `rack` (RackDef.name). En otro perchero, no: sigue en la mano. */
+export function placeRestock(p: JobProgress, rack: string): Tasked {
+  const o = p.open;
+  const holding = o?.tasks.restock.holding;
+  if (!o || !holding) return { ok: false, reason: 'No llevas nada que colocar.' };
+  const want = getJob(p.job).tasks?.restock.find((r) => r.garment === holding)?.rack;
+  if (want !== rack) return { ok: false, reason: `Esto no va aquí: va en «${want}».` };
+  return { ok: true, progress: withTasks(p, (t) => { t.restock.placed.push(holding); delete t.restock.holding; }) };
+}
+
+/** El cliente de running, una vez por turno: la nota (−1 … +1) se apunta y ya no cambia. */
+export function serveRunner(p: JobProgress, score: number): Tasked {
+  if (!p.open) return { ok: false, reason: 'No estás en turno.' };
+  if (p.open.tasks.runner.done) return { ok: false, reason: 'Ya le has atendido.' };
+  return { ok: true, progress: withTasks(p, (t) => { t.runner = { done: true, score: Math.max(-1, Math.min(1, Math.round(score))) }; }) };
+}
+
+/**
+ * Cerrar el turno abierto: el fichaje de siempre (work, desde el minuto en que se fichó: tarde o puntual, lo trabajado
+ * y el sueldo no cambian) con las tareas sumadas al rendimiento. Lo recogido y no colocado no cuenta. Pasa el tiempo
+ * hasta la salida (nada si ya pasó). Un turno sin abrir: null.
+ */
+export function finishShift(p: JobProgress, now: number, band?: TensionBand): (ShiftOutcome & { tasks: number }) | null {
+  const o = p.open;
+  if (!o) return null;
+  const restock = restockScore(o.tasks.restock.placed.length);
+  const tasks = restock + o.tasks.runner.score;
+  const out = work(p, o.at, o.choice, band, tasks);
+  const end = shiftEnd(p, o.day);
+  const placed = o.tasks.restock.placed.length;
+  out.lines.splice(1, 0, `Reposición: ${placed} de ${o.tasks.restock.items.length} colocados (${restock >= 0 ? '+' : ''}${restock}). Cliente de running: ${o.tasks.runner.done ? `${o.tasks.runner.score >= 0 ? '+' : ''}${o.tasks.runner.score}` : 'sin atender'}.`);
+  return { ...out, minutes: Math.max(0, end - now) + (now < end ? o.extra : 0), tasks };
 }
 
 export interface PromotionCheck {
@@ -354,6 +460,31 @@ function prune(p: JobProgress): void {
 
 // ------------------------------------------------------------ guardado
 
+/** WORK-02 · el turno abierto guardado; cualquier cosa rara se descarta (el turno queda sin fichar, sin cobrar). */
+function parseOpen(v: unknown, def: JobDef): OpenShift | undefined {
+  if (!def.tasks || typeof v !== 'object' || v === null) return undefined;
+  const o = v as Record<string, unknown>;
+  const int = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x);
+  const c = o.choice as Record<string, unknown> | null;
+  if (!int(o.day) || o.day < 1 || !int(o.at) || o.at < 0 || !c || typeof c !== 'object') return undefined;
+  if (typeof c.label !== 'string' || typeof c.line !== 'string' || typeof c.score !== 'number' || !Number.isFinite(c.score)) return undefined;
+  const num = (x: unknown): number | undefined => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
+  const choice: JobChoice = { label: c.label, line: c.line, score: Math.max(-1, Math.min(1, c.score)), ...(num(c.energy) !== undefined ? { energy: num(c.energy) } : {}), ...(num(c.bonus) !== undefined ? { bonus: num(c.bonus) } : {}) };
+  const items = def.tasks.restock.map((r) => r.garment);
+  const t = (o.tasks ?? {}) as Record<string, unknown>;
+  const r = (t.restock ?? {}) as Record<string, unknown>;
+  const ru = (t.runner ?? {}) as Record<string, unknown>;
+  const status = r.status === 'active' || r.status === 'later' ? r.status : 'offered';
+  // Lo colocado: sólo productos de la tarea, sin repetir (recargar no suma colocaciones).
+  const placed = [...new Set(Array.isArray(r.placed) ? r.placed.filter((g): g is string => typeof g === 'string' && items.includes(g)) : [])];
+  const holding = typeof r.holding === 'string' && items.includes(r.holding) && !placed.includes(r.holding) && status === 'active' ? r.holding : undefined;
+  const done = ru.done === true;
+  return {
+    day: o.day, at: o.at, choice, extra: int(o.extra) && o.extra > 0 ? o.extra : 0,
+    tasks: { restock: { status, items, placed, ...(holding ? { holding } : {}) }, runner: { done, score: done && typeof ru.score === 'number' ? Math.max(-1, Math.min(1, Math.round(ru.score))) : 0 } },
+  };
+}
+
 /** Lo guardado, validado; cualquier cosa rara es «sin contrato» (una partida antigua no lo tiene). */
 export function parseJob(v: unknown): JobProgress | null {
   if (typeof v !== 'object' || v === null) return null;
@@ -377,10 +508,13 @@ export function parseJob(v: unknown): JobProgress | null {
       if (JOBS.some((j) => j.id === id) && int(day) && day > 0) dismissals[id] = day;
     }
   }
+  const open = o.status === 'active' ? parseOpen(o.open, def) : undefined;
   const progress: JobProgress = {
     job: def.id, status: o.status, level: o.level, from: o.from, checked: o.checked,
     good: Math.max(0, o.good), strikes: Math.max(0, o.strikes), streak: Math.max(0, o.streak),
     ...(int(o.ended) ? { ended: o.ended } : {}), shifts,
+    // Un turno abierto de un día ya cobrado no vuelve: no se cobra dos veces.
+    ...(open && !shifts[open.day] ? { open } : {}),
   };
   return { ...progress, ...withDismissals(dismissalsOf({ ...progress, dismissals })) };
 }
