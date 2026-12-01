@@ -232,7 +232,8 @@ export function decideProject(ev) {
     const cmd = String(input.command ?? '');
     const r = shellRule(cmd, cwd, root, agent);
     if (r?.level === 'deny' || !maskedCheck(cmd)) return r;
-    return { level: 'ask', why: 'check encadenado (|, ||, ; o salto de línea): el exit code ya no es el del check; ejecútalo solo' };
+    // deny, no ask: protege igual (no se acepta un exit code enmascarado) sin interrumpir al usuario; el agente lo repite solo.
+    return { level: 'deny', why: 'check encadenado (|, ||, ; o salto de línea): el exit code ya no es el del check; ejecútalo solo, sin | ni ;' };
   }
   if (tool === 'Edit' || tool === 'Write' || tool === 'MultiEdit' || tool === 'NotebookEdit') {
     const file = input.file_path ?? input.notebook_path;
@@ -299,9 +300,10 @@ function selftest() {
   const cases = [
     // inocuos y trabajo ordinario
     [B('git status --porcelain=v1 --untracked-files=all'), null], [B('npm run build'), null],
-    // V2-07: check encadenado → ask (antes era null: `| tail` ocultaba el exit code y el registro lo contaba PASS)
-    [B('node scripts/check-bici.ts 2>&1 | tail -3'), 'ask'], [B('npm run check 2>&1 | tail -15'), 'ask'], [B('npm run build > /dev/null 2>&1; echo "EXIT=$?"'), 'ask'],
-    [B('npm run build || true'), 'ask'], [B('npm run build 2>&1'), null], [B('npm run build && node scripts/check-x.ts'), null],
+    // V2-07: check encadenado bloqueado (`| tail` ocultaba el exit code). Desde 2026-12-01 deny en vez de ask: misma
+    // protección, sin pedir confirmación al usuario; el agente lo repite sin | ni ;.
+    [B('node scripts/check-bici.ts 2>&1 | tail -3'), 'deny'], [B('npm run check 2>&1 | tail -15'), 'deny'], [B('npm run build > /dev/null 2>&1; echo "EXIT=$?"'), 'deny'],
+    [B('npm run build || true'), 'deny'], [B('npm run build 2>&1'), null], [B('npm run build && node scripts/check-x.ts'), null],
     [B('node scripts/autodev-gate.mjs evidence --run=R --criterion=A1 --exit=0 --cmd="npm run build; x"'), null], [B('git log --oneline | head -3'), null],
     [B(`OUT="${tmpdir()}/x"; echo hi > "$OUT/log.txt"`), null], [B('git stash list'), null], [B('git diff --cached --stat'), null],
     [E(`${root}/src/systems/Cycling.ts`, 'a', 'b'), null], [W(`${root}/src/data/nuevo.ts`), null],
