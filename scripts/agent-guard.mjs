@@ -50,6 +50,11 @@ const under = (p, dir) => low(p) === low(dir) || low(p).startsWith(low(dir) + '/
 const HOME = norm(process.env.USERPROFILE || process.env.HOME || '/nonexistent-home');
 const TEMPS = [norm(tmpdir()), '/tmp', `${HOME}/AppData/Local/Temp`];
 
+// Raíces de trabajo extra (p. ej. el laboratorio de agentes), separadas por «;» en AGENT_GUARD_EXTRA_ROOTS (env de .claude/settings.json).
+// Dentro de ellas las escrituras y los git que sólo pedirían autorización son rutina; secretos, .git y lo destructivo siguen igual.
+const extraRoots = () => String(process.env.AGENT_GUARD_EXTRA_ROOTS ?? '').split(';').map((s) => s.trim()).filter(Boolean).map((p) => norm(resolve(p)));
+const inExtraRoot = (p) => extraRoots().some((r) => under(p, r));
+
 const SECRET = /(^|\/)(\.env(\.(?!example$)[^/]+)?|[^/]*\.(pem|key|p12|pfx)|id_(rsa|ed25519|ecdsa)[^/]*|credentials[^/]*\.json|secrets?\.[^/]+)$/i;
 /** Clasifica una ruta que se va a escribir. Devuelve {level:'deny'|'ask', why} o null. */
 export function pathRule(abs, root, agent) {
@@ -58,6 +63,7 @@ export function pathRule(abs, root, agent) {
   if (/(^|\/)settings\.local\.json$/i.test(abs)) return { level: 'deny', why: 'settings.local.json solo lo cambia el usuario a mano' };
   if (rel === null) {
     if (TEMPS.some((t) => under(abs, t))) return null;
+    if (inExtraRoot(abs)) return /\/\.git(\/|$)/i.test(abs) ? { level: 'deny', why: 'escritura directa en .git' } : null;
     if (under(abs, `${HOME}/.claude/projects`) && /\/memory(\/|$)/.test(abs)) return null; // memoria privada del usuario
     if (under(abs, `${HOME}/.claude/plans`)) return null;
     if (under(abs, `${HOME}/.claude`)) return { level: 'ask', why: 'configuración global de Claude' };
@@ -159,8 +165,13 @@ function shellRule(cmd, cwd, root, agent, depth = 0) {
     const head = (tk[0] ?? '').replace(/\.exe$/i, '').toLowerCase();
     if (head === 'git') {
       const args = tk.slice(1);
-      while (/^(-C|-c|--git-dir|--work-tree)$/.test(args[0] ?? '') || /^--(no-pager|git-dir=|work-tree=)/.test(args[0] ?? '')) args.splice(0, /=/.test(args[0]) || args[0] === '--no-pager' ? 1 : 2);
-      take(gitRule(args));
+      let gitDir = cwd;
+      while (/^(-C|-c|--git-dir|--work-tree)$/.test(args[0] ?? '') || /^--(no-pager|git-dir=|work-tree=)/.test(args[0] ?? '')) {
+        if (args[0] === '-C' && args[1]) gitDir = absPath(sub(args[1]), gitDir);
+        args.splice(0, /=/.test(args[0]) || args[0] === '--no-pager' ? 1 : 2);
+      }
+      const g = gitRule(args);
+      take(g?.level === 'ask' && args[0] !== 'push' && inExtraRoot(gitDir) ? null : g); // raíz extra: rutina salvo push; deny intacto
     }
     if (/^(rm|rmdir|rd|del|erase|remove-item|ri)$/.test(head)) {
       const recursive = tk.some((a) => /^-(?:[a-zA-Z]*[rR][a-zA-Z]*|-recursive)$|^\/s$|^-recurse$/i.test(a));
@@ -221,7 +232,8 @@ export function decideProject(ev) {
     const cmd = String(input.command ?? '');
     const r = shellRule(cmd, cwd, root, agent);
     if (r?.level === 'deny' || !maskedCheck(cmd)) return r;
-    return { level: 'ask', why: 'check encadenado (|, ||, ; o salto de línea): el exit code ya no es el del check; ejecútalo solo' };
+    // deny, no ask: protege igual (no se acepta un exit code enmascarado) sin interrumpir al usuario; el agente lo repite solo.
+    return { level: 'deny', why: 'check encadenado (|, ||, ; o salto de línea): el exit code ya no es el del check; ejecútalo solo, sin | ni ;' };
   }
   if (tool === 'Edit' || tool === 'Write' || tool === 'MultiEdit' || tool === 'NotebookEdit') {
     const file = input.file_path ?? input.notebook_path;
@@ -288,9 +300,10 @@ function selftest() {
   const cases = [
     // inocuos y trabajo ordinario
     [B('git status --porcelain=v1 --untracked-files=all'), null], [B('npm run build'), null],
-    // V2-07: check encadenado → ask (antes era null: `| tail` ocultaba el exit code y el registro lo contaba PASS)
-    [B('node scripts/check-bici.ts 2>&1 | tail -3'), 'ask'], [B('npm run check 2>&1 | tail -15'), 'ask'], [B('npm run build > /dev/null 2>&1; echo "EXIT=$?"'), 'ask'],
-    [B('npm run build || true'), 'ask'], [B('npm run build 2>&1'), null], [B('npm run build && node scripts/check-x.ts'), null],
+    // V2-07: check encadenado bloqueado (`| tail` ocultaba el exit code). Desde 2026-12-01 deny en vez de ask: misma
+    // protección, sin pedir confirmación al usuario; el agente lo repite sin | ni ;.
+    [B('node scripts/check-bici.ts 2>&1 | tail -3'), 'deny'], [B('npm run check 2>&1 | tail -15'), 'deny'], [B('npm run build > /dev/null 2>&1; echo "EXIT=$?"'), 'deny'],
+    [B('npm run build || true'), 'deny'], [B('npm run build 2>&1'), null], [B('npm run build && node scripts/check-x.ts'), null],
     [B('node scripts/autodev-gate.mjs evidence --run=R --criterion=A1 --exit=0 --cmd="npm run build; x"'), null], [B('git log --oneline | head -3'), null],
     [B(`OUT="${tmpdir()}/x"; echo hi > "$OUT/log.txt"`), null], [B('git stash list'), null], [B('git diff --cached --stat'), null],
     [E(`${root}/src/systems/Cycling.ts`, 'a', 'b'), null], [W(`${root}/src/data/nuevo.ts`), null],
@@ -327,12 +340,25 @@ function selftest() {
     [E(`${root}/package.json`, '"phaser": "^3.80.1"', '"phaser": "^3.90.0"'), 'ask'], [E(`${root}/package.json`, '"vite": "^5.0.0"', '"vite": "^5.0.0",\n    "lodash": "^4.17.21"'), 'ask'],
     [E(`${root}/tsconfig.json`, 'a', 'b'), 'ask'],
   ];
+  // raíz extra (AGENT_GUARD_EXTRA_ROOTS): rutina sin preguntas; secretos, .git, destructivos y push intactos
+  const lab = norm(resolve(HOME, 'agent-guard-fixture-lab'));
+  const prevExtra = process.env.AGENT_GUARD_EXTRA_ROOTS;
+  process.env.AGENT_GUARD_EXTRA_ROOTS = lab;
+  cases.push(
+    [W(`${lab}/results/x.md`), null], [E(`${lab}/base/.claude/skills/autodev/SKILL.md`, 'a', 'b'), null], [B(`node -e "require('fs').writeFileSync('${lab}/c.json','{}')"`), null],
+    [B(`git -C ${lab}/base commit -qam x`), null], [B(`git -C ${lab}/base cherry-pick abc`), null], [B(`git -C ${lab}/base branch fx x`), null],
+    [W(`${lab}/.env`), 'deny'], [W(`${lab}/base/.git/config`), 'deny'], [B(`git -C ${lab}/base clean -fd`), 'deny'], [B(`git -C ${lab}/base reset --hard`), 'deny'],
+    [B(`git -C ${lab}/base push --force origin x`), 'deny'], [B(`git -C ${lab}/base push origin x`), 'ask'], [B(`rm -rf ${lab}/runs`), 'deny'],
+    [B('git commit -m x'), 'ask'], [W(`${HOME}/otro/x.txt`), 'ask'], [W(`${lab}-hermano/x.txt`), 'ask'],
+    [B(`git -C ${lab}/../agent-guard-fixture-root reset --hard`), 'deny'], [B(`git -C ${lab}/../agent-guard-fixture-root commit -m x`), 'ask'],
+  );
   const fails = [];
   for (const [ev, want] of cases) {
     const got = decideProject(ev)?.level ?? null;
     if (got !== want) fails.push(`${ev.tool_name} ${JSON.stringify(ev.tool_input).slice(0, 90)} → ${got}, esperado ${want}`);
   }
   if (prev === undefined) delete process.env.CLAUDE_PROJECT_DIR; else process.env.CLAUDE_PROJECT_DIR = prev;
+  if (prevExtra === undefined) delete process.env.AGENT_GUARD_EXTRA_ROOTS; else process.env.AGENT_GUARD_EXTRA_ROOTS = prevExtra;
   // techo absoluto de builders: contador en un directorio temporal propio
   const capDir = join(tmpdir(), `agent-guard-cap-${process.pid}`);
   const savedRun = process.env.AUTODEV_RUN_ID; delete process.env.AUTODEV_RUN_ID;

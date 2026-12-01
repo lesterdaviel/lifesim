@@ -47,6 +47,8 @@ npm run test:e2e  # recorridos jugables con entradas reales, en un perfil tempor
 
 Proporcional al cambio: durante el trabajo, `npm run build` y los `check-*` del área;
 al final, la cadena `check` una vez y sólo los casos e2e del área tocada (`-- --only=<id>`).
+Excepción: en `/autodev` modo ECO no se exige la cadena completa al cerrar; bastan la build, los
+`check-*` que cubren los criterios y el e2e dirigido si aplica.
 La suite e2e entera, sólo si el usuario la pide. Una prueba que ya pasó no se repite si
 nada de lo que cubre ha cambiado. Si una prueba falla por la propia prueba (tiempos,
 fixture), se diagnostica una vez y se documenta; no se relanza en bucle.
@@ -66,39 +68,27 @@ recuadros alternos.
 
 ## Agentes
 
-Opus es el modelo principal y el del builder; no se cambia por Sonnet.
-
-**Por defecto, implementación directa:** la sesión principal inspecciona sólo lo afectado,
-implementa y verifica (§ «Antes de dar algo por terminado»), sin plan formal, sin delegar
-y sin auditorías. Los agentes de `.claude/agents/` (`gameplay-qa`, `visual-qa`,
-`optimizer`, planner/builder/evaluator) son herramientas opcionales: sólo se usan si el
-usuario los pide. Si una tarea parece de riesgo alto (arquitectura, migración del
-guardado, motor), se propone `/autodev`; no se lanza.
-
-**Autonomía operativa (permanente):**
-- Sin preguntas innecesarias antes de implementar ni aprobación de planes intermedios; no
-  se interrumpe la ejecución para validar decisiones técnicas ordinarias.
-- Las ambigüedades menores se resuelven con criterio técnico, a partir de la arquitectura
-  y las convenciones del proyecto. Entre varias soluciones válidas, la más sencilla,
-  robusta y mantenible.
-- `AskUserQuestion` sólo ante una ambigüedad crítica que impida avanzar.
-- Se pide autorización sólo para operaciones destructivas, cambios irreversibles o
-  decisiones críticas de producto que no se puedan inferir (y lo que ya exige § SAFETY).
-- El informe final resume en pocas líneas las decisiones relevantes tomadas así.
+Implementación directa y autonomía operativa: reglas globales de `~/.claude/CLAUDE.md`
+(§ AGENTS & AUTONOMY). Aquí sólo lo propio del proyecto: Opus es también el modelo del
+builder (no se cambia por Sonnet); los agentes de `.claude/agents/` (`gameplay-qa`,
+`visual-qa`, `optimizer`, planner/builder/evaluator) son opcionales, y la verificación es
+la de § «Antes de dar algo por terminado». Si una tarea parece de riesgo alto
+(arquitectura, migración del guardado, motor), se propone `/autodev`; no se lanza.
 
 `/autodev` sólo se usa cuando el usuario lo escribe expresamente (también dentro de un texto pegado).
 `/autodev [--mode=AUTO|ECO|BALANCED|DEEP] [--audit] [--dry-run] <objetivo>` (o prefijo
-`[ECO]`…) es entonces el único orquestador: `.claude/skills/autodev/SKILL.md`. Sin modo, AUTO:
+`[ECO]`…) es entonces el único orquestador: el skill global `~/.claude/skills/autodev/SKILL.md` con el adaptador
+de este proyecto, `.claude/autodev.md` (roles, Gate, verificación, especialistas). Sin modo, AUTO:
 clasifica con evidencia y elige ECO (alias `FAST`), BALANCED o DEEP; si hay duda, BALANCED.
-DEEP queda para alta complejidad. Correcciones máximas 1/2/3, con 3 como techo absoluto
-aunque se escale. Hay 6 agentes (`.claude/agents/`): dentro de `/autodev`,
-`lifesim-planner`, `lifesim-builder` y `lifesim-evaluator` no se omiten nunca. Los especialistas de solo lectura
-`gameplay-qa`, `visual-qa` y `optimizer` se invocan cuando aplican a la tarea (si hay
-duda, se invocan; en ECO, sólo el principal), y el informe dice cuáles se omiten y por
-qué. Pueden ir en paralelo entre sí según `SKILL.md` §2, nunca mientras el builder edita.
+DEEP queda para alta complejidad. Una corrección por defecto en todos los modos; una segunda
+sólo por un defecto material concreto con evidencia de progreso (techo 2). Hay 6 agentes (`.claude/agents/`): dentro
+de `/autodev`, `lifesim-planner` y `lifesim-builder` siempre; `lifesim-evaluator` siempre en BALANCED y DEEP, y en ECO
+sólo si el riesgo lo pide (skill global §1.1). Los especialistas de solo lectura `gameplay-qa`, `visual-qa` y `optimizer`
+se invocan sólo por necesidad concreta (un criterio que exige navegador, captura o medición, o un bloqueo), nunca
+«por si acaso», y el informe dice cuáles se omiten y por qué. En paralelo sólo entre sí y nunca mientras el builder edita.
 
-Contratos por rol: el frontmatter y el cuerpo de cada `.claude/agents/*.md` y
-`SKILL.md`. Hallazgos verificables y regresiones pendientes: `docs/AGENT-HARNESS.md`
+Contratos por rol: el frontmatter y el cuerpo de cada `.claude/agents/*.md`, el skill global y
+`.claude/autodev.md`. Hallazgos verificables y regresiones pendientes: `docs/AGENT-HARNESS.md`
 § Registro de hallazgos. Antes de reutilizar una entrada, comprueba su condición de
 invalidación. Todos obedecen `## SAFETY & CHANGE CONTROL` y `## PRINCIPIOS OPERATIVOS`;
 si un rol choca con ellas, ganan ellas. Este texto no bloquea nada por sí solo. Lo que

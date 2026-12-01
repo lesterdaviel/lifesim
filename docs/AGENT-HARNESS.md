@@ -42,7 +42,7 @@ El arnés ejecuta `npm run build`, `node scripts/check-seats.ts` y `npm run test
 
 ## AGENT-V2-01 — baseline y decisiones (2026-11-26)
 
-Lo de arriba describe la instalación original y se conserva como histórico. Hoy el orquestador vivo es `/autodev` (`.claude/skills/autodev/SKILL.md`, «no hay arnés externo»). `scripts/agent-harness.mjs` sigue en el repo como modo heredado y lee las mismas definiciones de agente.
+Lo de arriba describe la instalación original y se conserva como histórico. Hoy el orquestador vivo es `/autodev` global (`~/.claude/skills/autodev/SKILL.md`) con el adaptador `.claude/autodev.md` («no hay arnés externo»). `scripts/agent-harness.mjs` sigue en el repo como modo heredado y lee las mismas definiciones de agente.
 
 **Baseline.** Rama `vid-12-guia`, SHA `1b148e4`, árbol limpio, Claude Code 2.1.330. `npm run build`: exit 0, con el aviso preexistente de chunks de más de 500 kB.
 
@@ -50,7 +50,7 @@ Lo de arriba describe la instalación original y se conserva como histórico. Ho
 
 | Rol | Definición | Herramientas (las que limitan de verdad) | Modelo · maxTurns |
 |---|---|---|---|
-| Orquestador | `.claude/skills/autodev/SKILL.md` (`disable-model-invocation: true`) | las de la sesión; no edita por contrato | el de la sesión |
+| Orquestador | `~/.claude/skills/autodev/SKILL.md` + `.claude/autodev.md` (`disable-model-invocation: true`) | las de la sesión; no edita por contrato | el de la sesión |
 | Planner | `.claude/agents/lifesim-planner.md` | Read, Grep, Glob | sonnet · 10 |
 | Builder | `.claude/agents/lifesim-builder.md` | Read, Grep, Glob, Edit, Write (sin Bash) | claude-opus-5-5 (y `model: "opus"` en la llamada) · 24 |
 | Evaluator | `.claude/agents/lifesim-evaluator.md` | Read, Grep, Glob | sonnet · 12 |
