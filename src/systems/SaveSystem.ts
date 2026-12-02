@@ -41,6 +41,9 @@ import { parseWellbeing, startWellbeing } from './Wellbeing.ts';
 import { parseDelivery } from './Delivery.ts';
 import { parseBikes } from './Cycling.ts';
 import { parseDiary } from './Diary.ts';
+import { parseLifeStage, startLifeStage } from './LifeStage.ts';
+import { parseLifeMode } from './Biography.ts';
+import { parseNpcLife } from './NpcAging.ts';
 import { homeDoor, installAll, parseHousing, reaches, startHousing } from './Housing.ts';
 import { parseRoommate } from './Roommate.ts';
 
@@ -99,6 +102,7 @@ export function createInitialState(): GameStateData {
     parish: emptyParish(),
     pregnancy: emptyPregnancy(),
     identity: startIdentity(),
+    lifeStage: startLifeStage(INITIAL_CLOCK.day),
   };
 }
 
@@ -454,6 +458,14 @@ function parseState(value: unknown): GameStateData | null {
     ...(s.bikes === undefined ? {} : { bikes: parseBikes(s.bikes) }),
     // VID-11 · sin diario guardado carga sin la clave; uno dañado se lee vacío (systems/Diary.parseDiary).
     ...(s.diary === undefined ? {} : { diary: parseDiary(s.diary) }),
+    // VID-13 · sin la clave (SAVE_VERSION sigue en 12) carga sin ella: vuelve igual y GameState pone 25 años desde el día
+    // cargado. Una dañada se lee como 25 años, contando los 7 días desde el día cargado.
+    ...(s.lifeStage === undefined ? {} : { lifeStage: parseLifeStage(s.lifeStage, Math.floor(total / 1440) + 1) }),
+    // VID-14 · sin la clave carga sin ella ('free', systems/Biography.parseLifeMode); `ended` sólo si es true.
+    ...(s.lifeMode === undefined ? {} : { lifeMode: parseLifeMode(s.lifeMode) }),
+    ...(s.ended === true ? { ended: true as const } : {}),
+    // BIO-03a · sin la clave carga sin ella (edades de NAMED_PEOPLE); dañada, sólo lo válido de AGING_NPCS (NpcAging.parseNpcLife).
+    ...(s.npcLife === undefined ? {} : { npcLife: parseNpcLife(s.npcLife) }),
     ledger: parseLedger(s.ledger),
     // Sin préstamo guardado (partida anterior a la Fase 3a, SAVE_VERSION sigue en 4) carga sin la clave, como `paid`:
     // vuelve igual que se guardó y GameState empieza sin préstamo. Uno dañado se lee como «sin préstamo».

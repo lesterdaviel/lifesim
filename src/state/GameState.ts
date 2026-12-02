@@ -37,6 +37,10 @@ import { getDelivery } from '../data/deliveries';
 import { bikeShareCharge, rentPublicBike as addPublicBike, type BikesState, type Spot as BikeSpot } from '../systems/Cycling';
 import { BIKE_SHARE_FARE } from '../data/bikeShare';
 import { addEntries, diaryFromGatherings, diaryFromJobChange, diaryFromProjects, emptyDiary, type Diary, type NewDiaryEntry } from '../systems/Diary';
+import { buildBiography, endsAtAge, lifeEndEntry, parseLifeMode, type Biography, type LifeMode } from '../systems/Biography';
+import { advance as advanceStage, canAdvance, lifeStageEntry, lifeStageEntryId, parseLifeStage, type AdvanceContext, type LifeStageState } from '../systems/LifeStage';
+import { advanceNpcs, type NpcLifeState } from '../systems/NpcAging';
+import { nightOwner } from '../systems/Calendar';
 import { getJob } from '../data/jobs';
 import { getNpc } from '../data/npcs';
 import type { ConsequenceState } from '../systems/Consequences';
@@ -201,6 +205,13 @@ export class GameState extends Phaser.Events.EventEmitter {
   private _bikes: BikesState;
   /** VID-11 · diario de vida (systems/Diary). Vacío, el snapshot no lleva la clave. */
   private _diary: Diary;
+  /** VID-13 · edad y etapa (systems/LifeStage). Siempre definido: se serializa siempre. */
+  private _lifeStage: LifeStageState;
+  /** VID-14 · modo de vida y cierre (systems/Biography). Sin la clave: 'free' y sin cerrar. */
+  private _lifeMode: LifeMode;
+  private _ended: boolean;
+  /** BIO-03a · edad de los personajes que envejecen (systems/NpcAging). Sin avances, undefined y sin la clave. */
+  private _npcLife: NpcLifeState | undefined;
 
   /** Movimientos de la cartera, con su motivo. */
   private _ledger: Movement[];
@@ -346,6 +357,11 @@ export class GameState extends Phaser.Events.EventEmitter {
     this._needs = parseNeeds(initial.needs, this.absNow(), this._energy);
     this._bikes = structuredClone(initial.bikes ?? { v: 1, list: [] });
     this._diary = structuredClone(initial.diary ?? emptyDiary());
+    // Sin la clave (partida anterior a VID-13): 25 años, y los 7 días cuentan desde hoy.
+    this._lifeStage = parseLifeStage(initial.lifeStage, initial.day);
+    this._lifeMode = parseLifeMode(initial.lifeMode);
+    this._ended = initial.ended === true;
+    this._npcLife = initial.npcLife === undefined ? undefined : structuredClone(initial.npcLife);
 
     this._ledger = structuredClone(initial.ledger ?? []);
 
@@ -538,6 +554,99 @@ export class GameState extends Phaser.Events.EventEmitter {
   private noteDiary(list: readonly NewDiaryEntry[]): void {
     const next = addEntries(this._diary, list);
     if (next !== this._diary) this.setDiary(next);
+  }
+
+  // VID-13 · edad y etapa (systems/LifeStage).
+  get lifeStage(): LifeStageState {
+    return { ...this._lifeStage };
+  }
+
+  /** Lo que impide ahora cumplir años (null: nada). `commitments` sale de systems/Agenda; quien llama lo calcula. */
+  lifeStageBlock(commitments: AdvanceContext['commitments']): string | null {
+    const ticket = this._hospital?.ticket;
+    const fight = this._streetFight;
+    return canAdvance(this._lifeStage, {
+      day: this._day,
+      now: this.absNow(),
+      metro: this.metroJourney !== null,
+      offMap: this._offMap !== null,
+      shift: !!this._job?.open,
+      delivery: !!this._delivery?.active,
+      errand: this._alley.errand?.status === 'active',
+      fight: !!fight && (fight.status === 'fighting' || (fight.status === 'signed' && fight.day === nightOwner(this._day, this._hour))),
+      gathering: !!this._socialEvents?.events.some((e) => e.status === 'running'),
+      hospital: ticket?.status === 'waiting' || ticket?.status === 'called',
+      commitments,
+    });
+  }
+
+  /**
+   * Cumplir un año desde `fromAge` (la edad que se confirmó): revalida, sube la edad, reinicia los 7 días y lo apunta
+   * en el Diario (`etapa:<edad>`). No toca el reloj, el dinero, las cuentas ni las relaciones. Repetido, no hace nada.
+   * BIO-03b: los cambios de vida de los NPC van al Diario y, sólo con vínculo, a un aviso; ninguno escribe relaciones.
+   */
+  advanceLifeStage(fromAge: number, commitments: AdvanceContext['commitments']): boolean {
+    if (this._ended || this.lifeStageBlock(commitments)) return false;
+    const next = advanceStage(this._lifeStage, fromAge, this._day);
+    if (!next) return false;
+    this._lifeStage = next;
+    this.noteDiary([lifeStageEntry(next.age, this.absNow())]);
+    // BIO-03a · los que envejecen cumplen uno con el jugador, una vez por avance (antes del aviso: BootScene los repinta).
+    // BIO-03b · y, como mucho, una transición cada uno (systems/NpcAging.advanceNpcs): Diario siempre; aviso sólo con
+    // quien el jugador tiene vínculo; las relaciones no se escriben.
+    const life = advanceNpcs(this._npcLife, lifeStageEntryId(next.age), { day: this._day, now: this.absNow(), stories: this._stories, phone: this._phone });
+    this._npcLife = life.state;
+    this.noteDiary(life.entries);
+    for (const n of life.notices) {
+      const p = this.socialOf(n.npc);
+      if (p.encounters <= 0 && !p.contactExchanged) continue;
+      this.emit('npc-life', n.text);
+    }
+    this.emit('lifeStage');
+    // VID-14 · en 'full', llegar a END_AGE cierra la vida una vez: `fin:<edad>` en el Diario, biografía y 'lifeEnded'
+    // (main.ts la archiva). No toca dinero, ledger, tarjetas, casa ni crédito.
+    if (endsAtAge(this._lifeMode, next.age)) {
+      this._ended = true;
+      this.noteDiary([lifeEndEntry(next.age, this.absNow())]);
+      this.emit('lifeEnded', this.biography());
+    }
+    return true;
+  }
+
+  /** BIO-03a · copia; undefined sin avances (las edades salen de NAMED_PEOPLE, NpcAging.ageOf). */
+  get npcLife(): NpcLifeState | undefined {
+    return this._npcLife === undefined ? undefined : structuredClone(this._npcLife);
+  }
+
+  get lifeMode(): LifeMode {
+    return this._lifeMode;
+  }
+
+  get ended(): boolean {
+    return this._ended;
+  }
+
+  /** Cambiar de modo sólo vale para los avances que vengan; con la vida cerrada, no hace nada. */
+  setLifeMode(mode: LifeMode): boolean {
+    if (this._ended || mode === this._lifeMode) return false;
+    this._lifeMode = mode;
+    this.emit('lifeStage');
+    return true;
+  }
+
+  /** La biografía de esta vida (systems/Biography.buildBiography), sólo lectura. */
+  biography(): Biography {
+    return buildBiography({
+      identity: this._identity, day: this._day, lifeStage: this._lifeStage, lifeMode: this._lifeMode, diary: this._diary,
+      job: this._job, lifeProjects: this._lifeProjects, social: this._social, money: this._money, cards: this._cards,
+      household: this._household, credit: this._credit,
+    }, (npc) => {
+      try {
+        return getNpc(npc).name;
+      } catch {
+        return npc;
+      }
+    });
   }
 
   /**
@@ -1330,7 +1439,7 @@ export class GameState extends Phaser.Events.EventEmitter {
     const now = this.absNow();
     return {
       known: (npc) => (this._social[npc]?.encounters ?? 0) > 0,
-      asleep: (npc) => statusOf(npc, noon).state === 'asleep',
+      asleep: (npc) => statusOf(npc, noon, undefined, this._npcLife).state === 'asleep',
       busy: (npc) => this._stories[npc]?.plan?.status === 'pending' || activePlan(this._phone, npc, now) !== undefined,
     };
   }
@@ -1607,6 +1716,11 @@ export class GameState extends Phaser.Events.EventEmitter {
         },
       }),
       ...(this._diary.entries.length === 0 ? {} : { diary: structuredClone(this._diary) }),
+      lifeStage: { ...this._lifeStage },
+      // Sin la clave se lee 'free': sólo se escribe 'full' (así un guardado en 'free' no cambia).
+      ...(this._lifeMode === 'full' ? { lifeMode: this._lifeMode } : {}),
+      ...(this._ended ? { ended: true as const } : {}),
+      ...(this._npcLife === undefined ? {} : { npcLife: structuredClone(this._npcLife) }),
 
       ledger: structuredClone(this._ledger),
 

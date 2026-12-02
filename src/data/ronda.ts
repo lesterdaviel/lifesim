@@ -76,7 +76,7 @@ const RONDA_8: LocationDef = {
     // Cocina contra el tabique del baño; salón con el sofá frente a la tele y el comedor al fondo.
     at('fridge', 1, 6), at('sink', 3, 6), at('stove', 4, 6),
     at('sofa', 7, 7), at('table', 8, 8), at('tv', 8, 9),
-    at('dining-table', 13, 7), at('plant', 16, 6),
+    at('dining-table', 13, 7), at('plant', 16, 6), at('wall-calendar', 6, 1),
     ...many('pendant', [[4, 8], [9, 4], [2, 3], [15, 3], [13, 6]]),
   ],
   ambient: '#ffe6c8',
@@ -88,6 +88,7 @@ const RONDA_8: LocationDef = {
     { tx: 9, ty: 1, name: 'Espejo', activities: [], wardrobe: true },
     { tx: 8, ty: 9, name: 'Tele', activities: ['watch-tv'] },
     { tx: 15, ty: 4, name: 'Ordenador · catálogo del hogar', activities: [], housing: true },
+    { tx: 6, ty: 1, name: 'Calendario', activities: [], lifeStage: true },
   ],
   inspects: [
     { tx: 14, ty: 2, name: 'Ventana del despacho', lines: ['Da a la vía y, detrás, a los árboles del Parque del Olmo. De noche se ven las farolas del paso a nivel.'] },
@@ -143,7 +144,7 @@ const MAYOR_17: LocationDef = {
   props: [
     at('mirror', 1, 1), at('sink', 1, 2), at('toilet', 4, 2), at('shower', 1, 4),
     at('wardrobe', 6, 3), at('mirror', 8, 1), at('window', 10, 1), at('desk', 9, 2), at('chair-up', 9, 3), at('bed', 12, 3),
-    at('fridge', 1, 6), at('sink', 3, 6), at('stove', 4, 6),
+    at('fridge', 1, 6), at('sink', 3, 6), at('stove', 4, 6), at('wall-calendar', 7, 1),
     at('sofa', 10, 6), at('tv', 10, 8),
     ...many('pendant', [[2, 3], [8, 3], [6, 7]]),
   ],
@@ -156,6 +157,7 @@ const MAYOR_17: LocationDef = {
     { tx: 8, ty: 1, name: 'Espejo', activities: [], wardrobe: true },
     { tx: 10, ty: 8, name: 'Tele', activities: ['watch-tv'] },
     { tx: 9, ty: 4, name: 'Ordenador · catálogo del hogar', activities: [], housing: true },
+    { tx: 7, ty: 1, name: 'Calendario', activities: [], lifeStage: true },
   ],
   inspects: [
     { tx: 10, ty: 2, name: 'Ventana a la Mayor', lines: ['Debajo, la Calle Mayor: el horno a las siete, el Rincón hasta la una y, en medio, todo el barrio pasando.'] },

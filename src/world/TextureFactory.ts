@@ -27,7 +27,8 @@ import { colorsOf, drawHuman, PLAYER_POSES, POSES, type HumanColors, type Pose }
 import { drawPersonFine, setPremium } from './HumanArtHD';
 import { HdCache, type HdBackend } from './HdCache';
 import type { Appearance } from '../data/appearance';
-import { withAppearance, withUniform } from '../systems/Appearance';
+import { ageLook, withAge, withAppearance, withUniform } from '../systems/Appearance';
+import { baseId } from '../systems/NpcAging';
 import { WEATHER_LOOKS } from './WeatherLooks';
 
 export const PLAYER_W = 16;
@@ -826,13 +827,46 @@ export function setPlayerUniform(scene: Phaser.Scene, look: NpcLook | null, chan
 }
 
 export const playerUniformId = (): string | null => playerUniform?.id ?? null;
+
+/** VID-13: la edad del jugador (state.lifeStage). Sólo repinta cuando cambia lo que se ve (Appearance.ageLook). */
+let playerAge = 0;
+export function setPlayerAge(scene: Phaser.Scene, age: number, changes: Appearance, paint = true): void {
+  const same = JSON.stringify(ageLook(age)) === JSON.stringify(ageLook(playerAge));
+  playerAge = age;
+  if (paint && !same) repaintPerson(scene, 'player', changes);
+}
+/**
+ * BIO-03a: la edad de los personajes que envejecen (systems/NpcAging). Quien no está aquí sale como siempre, sin
+ * edad encima. Igual que setPlayerAge: sólo repinta cuando cambia lo que se ve (canas, arrugas, postura).
+ */
+const npcAges = new Map<string, number>();
+export function setNpcAge(scene: Phaser.Scene, id: string, age: number, changes: Appearance): void {
+  const same = JSON.stringify(ageLook(age)) === JSON.stringify(ageLook(npcAges.get(id) ?? 0));
+  npcAges.set(id, age);
+  if (same) return;
+  repaintPerson(scene, id, changes);
+  // Sus variantes (WeatherLooks, `${id}~capa`) también llevan la edad; como siempre, sin la apariencia guardada.
+  for (const [vid, look] of FINE_LOOKS) {
+    if (!vid.startsWith(`${id}~`)) continue;
+    fineCache.repaint(vid);
+    const page = PAGE_OF.get(vid) ?? PEOPLE;
+    if (!scene.textures.exists(page)) continue;
+    const atlas = scene.textures.get(page) as Phaser.Textures.CanvasTexture;
+    repaintRow(atlas, vid, aged(vid, colorsOf(look)));
+    atlas.refresh();
+  }
+}
+const aged = (id: string, colors: HumanColors): HumanColors => {
+  const age = npcAges.get(baseId(id));
+  return age === undefined ? colors : withAge(colors, age);
+};
 export function repaintPerson(scene: Phaser.Scene, id: string, changes: Appearance, build: HumanColors['build'] = playerBuild): void {
   if (id === 'player') {
     playerBuild = build;
-    const colors = withUniform({
+    const colors = withUniform(withAge({
       ...withAppearance(PLAYER_COLORS, changes),
       build,
-    }, playerUniform);
+    }, playerAge), playerUniform);
     for (const facing of FACINGS) {
       for (const pose of PLAYER_POSES) {
         const tex = scene.textures.get(humanKey('player', facing, pose)) as Phaser.Textures.CanvasTexture;
@@ -852,7 +886,7 @@ export function repaintPerson(scene: Phaser.Scene, id: string, changes: Appearan
   const page = PAGE_OF.get(id) ?? PEOPLE;
   if (!look || !scene.textures.exists(page)) return;
   const atlas = scene.textures.get(page) as Phaser.Textures.CanvasTexture;
-  repaintRow(atlas, id, withAppearance(colorsOf(look), changes));
+  repaintRow(atlas, id, aged(id, withAppearance(colorsOf(look), changes)));
   atlas.refresh();
 }
 
@@ -930,7 +964,7 @@ const fineBackend: HdBackend = {
     const look = FINE_LOOKS.get(id)!;
     const changes = fineAppearance.get(id);
     const c = personCell();
-    drawPersonFine(c, FACINGS[Math.floor(cell / POSES.length)], POSES[cell % POSES.length], changes ? withAppearance(colorsOf(look), changes) : colorsOf(look));
+    drawPersonFine(c, FACINGS[Math.floor(cell / POSES.length)], POSES[cell % POSES.length], aged(id, changes ? withAppearance(colorsOf(look), changes) : colorsOf(look)));
     const ctx = (fineGame!.textures.get(fineKey(id)) as Phaser.Textures.CanvasTexture).getContext();
     ctx.clearRect(cell * PLAYER_W, 0, PLAYER_W, PLAYER_H);
     ctx.drawImage(c.canvas, cell * PLAYER_W, 0);
@@ -957,7 +991,7 @@ export function kickTexture(scene: Phaser.Scene, id: string, facing: Facing, pos
   if (scene.textures.exists(key)) return key;
   const look = [...NPC_DEFS, ...PASSENGER_LOOKS, ...UNIFORM_LOOKS, ...WEATHER_LOOKS].find((l) => l.id === id);
   if (!look) return personTexture(id);
-  make(scene, key, PLAYER_W, PLAYER_H, (ctx) => drawHuman(ctx, facing, pose, colorsOf(look)));
+  make(scene, key, PLAYER_W, PLAYER_H, (ctx) => drawHuman(ctx, facing, pose, aged(id, colorsOf(look))));
   return key;
 }
 

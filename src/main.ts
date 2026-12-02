@@ -7,6 +7,7 @@ import { DialogueSystem } from './systems/DialogueSystem';
 import { restore } from './systems/SaveSystem';
 import { deliveryHint } from './systems/Delivery';
 import { activeSlot, gameStorage, slotSave } from './systems/SaveSlots';
+import { archiveBiography, type Biography } from './systems/Biography';
 import { findPoint, pointsOfKind, route, worldRoute } from './systems/Navigation';
 import { zoneActivity, zoneAt } from './systems/Zones';
 import { DEBUG } from './config/debug';
@@ -111,6 +112,8 @@ const loaded = save.load();
 const initial = restore(loaded);
 
 const state = new GameState(initial);
+// VID-14 · una vida cerrada se archiva en la lista global de biografías (aparte de las ranuras).
+state.on('lifeEnded', (bio: Biography) => void archiveBiography(storage, bio));
 // MAP-07b: las peleas de calle (StreetEvents.planNight, y con ella AlleyDeals) pesan con la reputación del barrio.
 setReputationSource((loc) => valueIn(state.reputation, zoneOf(loc)));
 const dialogue = new DialogueSystem();

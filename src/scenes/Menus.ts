@@ -40,7 +40,7 @@ import type { StaffRole } from '../data/population';
 import { STORE_CATEGORIES } from '../data/storeQueries';
 import { answer, line, sectionOfRole, STORE_ENTRY, tipFor, type Asker } from '../systems/StoreKnowledge';
 import type { StaffState } from '../data/sectionLines';
-import { dyeHair, haircut, haircutQuote, reworkTattoo, sleeveOf, tattoo, tattooAt, tattooWorks, visibleTattoos, withAppearance, type Restyle } from '../systems/Appearance';
+import { dyeHair, haircut, haircutQuote, reworkTattoo, sleeveOf, tattoo, tattooAt, tattooWorks, visibleTattoos, withAge, withAppearance, type Restyle } from '../systems/Appearance';
 import { buildOf } from '../systems/Fitness';
 import { avatarPreview } from '../world/AvatarPreview';
 import type { HumanColors } from '../world/HumanArt';
@@ -88,6 +88,9 @@ import { buy, buyBlocker, installAll, installedIn, layout, move, moveBlocker, mo
 import { active as mateActive, endRoommate, endSummary as mateEndSummary, moveEffect, moveNote, quote as mateQuote, startRoommate } from '../systems/Roommate';
 import { MATES } from '../data/roommate';
 import { owed, statusOf as billStatus, unpaid } from '../systems/Household';
+import { commitments, type Commitment } from '../systems/Agenda';
+import { scaleRecovery, stageOf, stageRange } from '../systems/LifeStage';
+import { END_WARNING, LIFE_MODE_LABEL, LIFE_MODE_TEXT, warnsAtAge, type LifeMode } from '../systems/Biography';
 
 type AdviceOffer = Extract<ServiceOffer, { kind: 'advice' }>;
 
@@ -514,7 +517,8 @@ export class Menus {
       const result = consume(state.wallet, ids[i]);
       if (result.ok) {
         state.wallet = result.wallet;
-        state.energy += result.energy ?? 0;
+        // VID-13: lo que se recupera, según la etapa (sólo lo positivo).
+        state.energy += scaleRecovery(result.energy ?? 0, state.lifeStage.age);
         // LIFE-02: en la misma transición que resta la unidad (comida +40, tentempié +15, bebida 0).
         state.eat(foodHunger(getItem(ids[i])));
         this.host.persist();
@@ -1156,6 +1160,67 @@ export class Menus {
       else if (mate && i === sold.length + movable.length) mate.open((n) => again(n, i));
       else menu.close();
     }, undefined, note, selected);
+  }
+
+  /** VID-13 · lo pendiente de la agenda (systems/Agenda), como lo lee el móvil: lo que puede bloquear el avance. */
+  private pendingCommitments(): Commitment[] {
+    const s = this.services.state.snapshot;
+    return commitments({ now: this.services.state.absMinute(), job: s.job ?? null, study: s.study!, household: s.household!, phone: s.phone!, stories: s.stories ?? {}, tickets: s.tickets ?? [], parish: s.parish });
+  }
+
+  /**
+   * VID-13 · el calendario de casa: de la edad de ahora a la siguiente, con su etapa, su recuperación, lo pendiente y lo
+   * que no cambia, y Confirmar o Cancelar. Bloqueado (systems/LifeStage.canAdvance), sólo el motivo y Cerrar. Al
+   * confirmar se revalida y se aplica una vez (GameState.advanceLifeStage, por la edad que se vio).
+   */
+  openLifeStage(name: string): void {
+    const { state, menu, dialogue } = this.services;
+    const ls = state.lifeStage;
+    const pending = this.pendingCommitments();
+    const pct = (r: number): string => `${Math.round(r * 100)} %`;
+    const cur = stageOf(ls.age);
+    const head = `Tienes ${ls.age} años · ${cur.label} (${stageRange(cur)}): al descansar recuperas el ${pct(cur.recovery)} de la energía.`;
+    // VID-14 · el modo de vida y, en 'full' desde los 80, el aviso del final (systems/Biography).
+    const mode = state.lifeMode;
+    if (state.ended) {
+      menu.open(name, `${head}\nTu vida terminó a los ${ls.age} años (${LIFE_MODE_LABEL[mode]}).`, [{ label: 'Cerrar' }], () => menu.close());
+      return;
+    }
+    const other: LifeMode = mode === 'full' ? 'free' : 'full';
+    const modeLine = `Modo: ${LIFE_MODE_LABEL[mode]}.${warnsAtAge(mode, ls.age) ? `\n${END_WARNING}` : ''}`;
+    const switchOption = { label: `Cambiar a ${LIFE_MODE_LABEL[other]}` };
+    const openSwitch = (): void => menu.open(`Cambiar a ${LIFE_MODE_LABEL[other]}`, `${LIFE_MODE_TEXT[other]}\nSólo cuenta para los cumpleaños que vengan.`, [{ label: 'Confirmar el cambio' }, { label: 'Volver' }], (j) => {
+      if (j === 0 && state.setLifeMode(other)) this.host.persist();
+      this.openLifeStage(name);
+    });
+    const blocked = state.lifeStageBlock(pending);
+    if (blocked) {
+      menu.open(name, `${head}\n${modeLine}\n${blocked}`, [{ label: 'Cerrar' }, switchOption], (i) => (i === 1 ? openSwitch() : menu.close()));
+      return;
+    }
+    const next = stageOf(ls.age + 1);
+    const now = state.absMinute();
+    const soon = pending.filter((c) => c.start - now < 7 * 1440).slice(0, 3).map((c) => c.title);
+    const text = [
+      head,
+      modeLine,
+      `Pasas a ${ls.age + 1} años · ${next.label} (${stageRange(next)}): recuperación ${pct(next.recovery)}.`,
+      soon.length ? `Pendiente: ${soon.join('; ')}.` : 'Nada pendiente en los próximos días.',
+      'No pasan días, no hay salario ni renta, el dinero y las relaciones no cambian.',
+    ].join('\n');
+    menu.open(name, text, [{ label: 'Confirmar' }, { label: 'Cancelar' }, switchOption], (i) => {
+      if (i === 2) return openSwitch();
+      if (i !== 0) return menu.close();
+      if (!state.advanceLifeStage(ls.age, this.pendingCommitments())) return this.openLifeStage(name);
+      this.host.persist();
+      if (state.ended) {
+        // La vida se cerró: la partida queda en su ranura con `ended` y el inicio enseña su biografía.
+        menu.open(name, `Cumples ${ls.age + 1} años. Tu vida termina aquí.`, [{ label: 'Ver la biografía' }], () => location.reload());
+        return;
+      }
+      menu.close();
+      dialogue.start(name, [`Cumples ${ls.age + 1} años. ${next.label}.`]);
+    });
   }
 
   /** SIM-05 · «Compartir piso» o «Terminar la convivencia», con su reparto y su regla antes de confirmar. */
@@ -2752,7 +2817,7 @@ export class Menus {
   /** Precio, duración, efecto y antes/después en una sola pantalla: nada se cobra hasta aceptar. */
   private confirmLook(title: string, text: string, after: Appearance, accept: string, detail: string, run: () => void, back: () => void): void {
     const { state, menu } = this.services;
-    const colors = (look: Appearance): HumanColors => ({ ...withAppearance(PLAYER_COLORS, look), build: buildOf(state.fitness) });
+    const colors = (look: Appearance): HumanColors => withAge({ ...withAppearance(PLAYER_COLORS, look), build: buildOf(state.fitness) }, state.lifeStage.age);
     const preview = avatarPreview(colors(state.appearanceOf('player')), colors(after), window.innerWidth, window.innerHeight);
     menu.open(title, text, [{ label: accept, detail }, { label: 'Volver' }], (i) => (i === 0 ? run() : back()), back, preview.note, 0, false, `look:${title}`);
     menu.figure(preview.el);
@@ -3084,7 +3149,8 @@ export class Menus {
       state.as(def.name.replace(/ \(.*\)$/, ''), () => {
         state.wallet = r.wallet;
       });
-      state.energy += out.energy;
+      // VID-13: lo que se recupera, según la etapa; un coste (negativo) pasa igual.
+      state.energy += scaleRecovery(out.energy, state.lifeStage.age);
       clock.advanceMinutes(out.minutes);
       // LIFE-02: después del reloj (el hambre del rato ya contada), lo que da la actividad; el bienestar, una vez por clave.
       if (out.hunger) state.eat(out.hunger);

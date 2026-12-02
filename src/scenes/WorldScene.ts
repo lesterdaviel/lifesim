@@ -102,7 +102,7 @@ import { nextRestock, onShift, placeRestock as placeRestockTask, serveRunner as 
 import { getGarment, getStore } from '../data/retail';
 import { CHARACTERS, type CharacterDef } from '../data/characters';
 import { catchUp, characterDay, committedAt, routineFor, whereabouts, type RoutinePicker, type Whereabouts } from '../systems/Characters';
-import { routineId as mateRoutineId } from '../systems/Roommate';
+import { effectiveDef, forcedFor, isWithdrawn, type NpcLifeState } from '../systems/NpcAging';
 import { STORIES } from '../data/saraStory';
 import { GUIDE, TOUR } from '../data/tour';
 import { freeBetween, shiftClash, type GuideMode } from '../systems/Agenda';
@@ -125,7 +125,6 @@ import {
   planForInvite,
   cancelStoryPlan,
   presentBeat,
-  routineOn,
   watchPlan,
   planLineFresh,
   keepTalk,
@@ -232,7 +231,7 @@ import { zoneAt } from '../systems/Zones';
 import { WildlifeView } from '../world/WildlifeView';
 import { SignalView } from '../world/SignalView';
 import { PLAYER_COLORS, PLAYER_H, pumpPeopleFine, setPlayerUniform } from '../world/TextureFactory';
-import { withAppearance } from '../systems/Appearance';
+import { withAge, withAppearance } from '../systems/Appearance';
 import { RemotePlayers, zoneOf } from '../world/RemotePlayers';
 import type { Services } from '../services';
 import { LAYER } from '../world/Layers';
@@ -273,7 +272,7 @@ type Interactable =
   // `vendor`: el ancla de un puesto del rastro que vende (systems/PopUps.stallVendors, CAS-03); sólo mientras está en marcha.
   | { kind: 'terminal'; x: number; y: number; name: string; catalog: string; place?: string; serves?: TerminalDef['serves']; staff?: string; vendor?: string }
   | { kind: 'rack'; x: number; y: number; rack: RackDef; vendor?: string }
-  | { kind: 'spot'; x: number; y: number; name: string; activities: readonly string[]; wardrobe?: true; study?: string; gathering?: string; housing?: true | string; job?: string; lines?: readonly string[]; selfCheckout?: string; fitting?: { point: string; store: string; all: readonly string[] } }
+  | { kind: 'spot'; x: number; y: number; name: string; activities: readonly string[]; wardrobe?: true; study?: string; gathering?: string; housing?: true | string; lifeStage?: true; job?: string; lines?: readonly string[]; selfCheckout?: string; fitting?: { point: string; store: string; all: readonly string[] } }
   | { kind: 'event'; x: number; y: number; view: StreetEventView }
   | { kind: 'emergency'; x: number; y: number; view: EmergencyView }
   // CRIME-01 · un robo a otra persona que el jugador tiene delante (StreetLife.witnessOffer), en la víctima.
@@ -525,7 +524,12 @@ export class WorldScene extends Phaser.Scene {
     heldAt: number | null;
     /** Minutos que va por detrás de su horario desde la última charla. */
     lag: number;
+    /** BIO-03b · su definición de siempre (CHARACTERS) y la vida (NpcAging) con la que se calculó `def`. */
+    base: CharacterDef;
+    life: NpcLifeState | undefined;
   }[] = [];
+  /** BIO-03b · la vida de los que envejecen (GameState.npcLife), releída en cada avance. */
+  private npcLife: NpcLifeState | undefined;
   /**
    * Historias de los personajes con nombre que la tienen (systems/Story, data/saraStory.ts), leídas de GameState
    * una vez y olvidadas cuando cambian ahí (evento 'story'): la rutina del día se consulta cada fotograma.
@@ -722,8 +726,11 @@ export class WorldScene extends Phaser.Scene {
     this.services.map.close();
     this.interactables = [];
     this.seatedOn = null;
-    this.characters = CHARACTERS.map((c, i) => {
-      const entry = { def: c, sprite: new Character(this, getNpc(c.npc), i), now: null as Whereabouts | null, heldAt: null as number | null, lag: 0 };
+    // BIO-03b · los retirados (NpcAging) no están; los mudados, con su casa nueva.
+    const life = (this.npcLife = this.services.state.npcLife);
+    this.characters = CHARACTERS.flatMap((c, i) => {
+      if (isWithdrawn(life, c.npc)) return [];
+      const entry = { def: effectiveDef(c, life), sprite: new Character(this, getNpc(c.npc), i), now: null as Whereabouts | null, heldAt: null as number | null, lag: 0, base: c, life };
       // Lo que dice depende de dónde está o a dónde va.
       const lines = (): readonly string[] => {
         const said = (entry.now?.moving ? entry.now.stop.going : entry.now?.stop.lines) ?? entry.sprite.def.lines;
@@ -733,7 +740,7 @@ export class WorldScene extends Phaser.Scene {
         return extra ? [...said, extra] : said;
       };
       this.interactables.push({ kind: 'npc', sprite: entry.sprite, def: entry.sprite.def, lines });
-      return entry;
+      return [entry];
     });
     this.characterAmbient = new AmbientDirector(() => this.services.state.hour + this.services.state.minute / 60);
 
@@ -830,7 +837,7 @@ export class WorldScene extends Phaser.Scene {
     }
     // Donde se hace algo que lleva un rato: la cama, la cocina, una mesa.
     for (const s of def.spots ?? []) {
-      this.interactables.push({ kind: 'spot', x: s.tx * TILE + TILE / 2, y: s.ty * TILE + TILE / 2, name: s.name, activities: s.activities, wardrobe: s.wardrobe, study: s.study, gathering: s.gathering, housing: s.housing, job: s.job, selfCheckout: s.selfCheckout });
+      this.interactables.push({ kind: 'spot', x: s.tx * TILE + TILE / 2, y: s.ty * TILE + TILE / 2, name: s.name, activities: s.activities, wardrobe: s.wardrobe, study: s.study, gathering: s.gathering, housing: s.housing, lifeStage: s.lifeStage, job: s.job, selfCheckout: s.selfCheckout });
     }
     // DEC-06 · cada probador, en el punto de delante de su cabina (data: LocationDef.fittings).
     const fittingPoints = (def.fittings ?? []).map((f) => f.point);
@@ -1107,6 +1114,11 @@ export class WorldScene extends Phaser.Scene {
     // En cola: si coincide con otro anuncio (metro, pelea), sale después en vez de perderse.
     const onNeedsWarning = (text: string): void => this.services.announcer.queue(text);
     state.on('needs-warning', onNeedsWarning);
+    // BIO-03b · un avance de etapa puede cambiar la vida de los que envejecen: se relee (placeCharacters la aplica
+    // cuando no se les ve) y, a quien tiene vínculo, la misma línea discreta.
+    const onLifeStage = (): void => { this.npcLife = state.npcLife; };
+    state.on('lifeStage', onLifeStage);
+    state.on('npc-life', onNeedsWarning);
     // El uniforme de trabajo, ya al entrar (y fuera de su sitio, la ropa de siempre).
     this.dressForWork();
     this.services.phone.attach({
@@ -1179,6 +1191,8 @@ export class WorldScene extends Phaser.Scene {
       dialogue.off('close', onDialogueClose);
       state.off('story', onStory);
       state.off('needs-warning', onNeedsWarning);
+      state.off('lifeStage', onLifeStage);
+      state.off('npc-life', onNeedsWarning);
       this.services.phone.attach(null);
       // Lo que su historia iba a decir aquí se pierde con la escena: lo importante (flags, plan) ya está guardado.
       this.storyQueue = [];
@@ -1791,11 +1805,23 @@ export class WorldScene extends Phaser.Scene {
     const claimed = new Set<string>();
     const heading = new Set<string>();
     const player = this.playerTile();
+    const gone: typeof this.characters = [];
     for (const c of this.characters) {
-      // Quien tiene historia empieza su día (una vez) y sigue la rutina que ese día le ha fijado.
-      const pick = this.storyPicker(c.def, now);
       // Estado colgado (systems/Recovery): una charla que ya no existe o un retraso enorme donde no se le ve.
       const seenNow = c.now !== null && c.now.location === here && !c.now.inside && !offCamera(c.now, player);
+      // BIO-03b · lo que cambió en un avance (casa, turno, jubilación, retiro) se aplica cuando no se le ve: sin saltos.
+      if (c.life !== this.npcLife && !seenNow && this.talkSprite !== c.sprite) {
+        c.life = this.npcLife;
+        if (isWithdrawn(c.life, c.base.npc)) {
+          gone.push(c);
+          continue;
+        }
+        c.def = effectiveDef(c.base, c.life);
+        c.lag = 0;
+        c.heldAt = null;
+      }
+      // Quien tiene historia empieza su día (una vez) y sigue la rutina que ese día le ha fijado.
+      const pick = this.storyPicker(c.def, now, c.life);
       const fixed = settleNamed(c, now, this.talkSprite === c.sprite, !seenNow);
       if (fixed) this.namedRecovered[fixed]++;
       if (c.heldAt === null && c.lag > 0) c.lag = catchUp(c.def, now, c.lag, (GAME_MINUTES_PER_REAL_SECOND * deltaMs) / 1000, here, pick);
@@ -1817,6 +1843,14 @@ export class WorldScene extends Phaser.Scene {
       if (where) where.ambient = this.characterAmbientOf(c.def.npc, where, w.stop.point, outdoor);
       else this.characterAmbient?.forget(c.def.npc);
       c.sprite.place(where, this.time.now);
+    }
+    for (const g of gone) {
+      g.sprite.place(null, this.time.now);
+      this.characterAmbient?.forget(g.base.npc);
+    }
+    if (gone.length) {
+      this.characters = this.characters.filter((c) => !gone.includes(c));
+      this.interactables = this.interactables.filter((t) => !(t.kind === 'npc' && gone.some((g) => g.sprite === t.sprite)));
     }
     this.charactersOn = heading;
     // Un personaje con nombre viene a su sitio de siempre y el jugador está sentado ahí: se levanta.
@@ -1851,8 +1885,9 @@ export class WorldScene extends Phaser.Scene {
   private phoneEnv(): PhoneEnv {
     return {
       status: (npc, at): NpcStatus => {
-        const def = CHARACTERS.find((c) => c.npc === npc);
-        return statusOf(npc, at, def ? this.storyPicker(def, at) : undefined);
+        const life = this.npcLife;
+        const base = isWithdrawn(life, npc) ? undefined : CHARACTERS.find((c) => c.npc === npc);
+        return statusOf(npc, at, base ? this.storyPicker(effectiveDef(base, life), at, life) : undefined, life);
       },
       mood: (npc) => {
         const story = this.storyOf(npc);
@@ -2128,26 +2163,27 @@ export class WorldScene extends Phaser.Scene {
    * de la partida), la del calendario. Empieza su día si aún no ha empezado: una vez, al principio, para no
    * cambiarla nunca a medias.
    */
-  private storyPicker(def: CharacterDef, now: number): RoutinePicker | undefined {
+  private storyPicker(def: CharacterDef, now: number, npcLife: NpcLifeState | undefined = this.npcLife): RoutinePicker | undefined {
     const storyDef = STORIES[def.npc];
     let story = this.storyOf(def.npc);
     if (!storyDef || !story) {
       // SIM-05 · el compañero de piso: su rutina de convivencia, fijada por día (systems/Roommate.routineId).
+      // BIO-03b · y, sin él, la de su edad (NpcAging.forcedFor); sin ninguno de los dos, la del calendario.
       const roommate = this.services.state.roommate;
-      if (!roommate) return undefined;
-      return (day) => routineFor(def, day, { rainy: this.rainyDay(day), forced: mateRoutineId(roommate, def.npc, day) });
+      if (!roommate && !npcLife?.npcs[def.npc]) return undefined;
+      return (day) => routineFor(def, day, { rainy: this.rainyDay(day), forced: forcedFor(def.npc, day, { roommate, npcLife }) });
     }
     const today = characterDay(now);
     if (story.dayDone < today) {
       const rainy = this.rainyDay(today);
       const profile = this.services.state.socialOf(def.npc);
-      const started = dayStart(story, profile, storyDef, { day: today, rainy, pick: (forced) => routineFor(def, today, { rainy, forced }).id });
+      const started = dayStart(story, profile, storyDef, { day: today, rainy, pick: (forced) => routineFor(def, today, { rainy, forced: forced ?? forcedFor(def.npc, today, { npcLife }) }).id });
       this.saveStory(def.npc, started.story, started.profile !== profile ? started.profile : undefined);
       story = started.story;
       this.persistSoon();
     }
     const fixed = story;
-    return (day) => routineFor(def, day, { rainy: this.rainyDay(day), forced: routineOn(fixed, day) });
+    return (day) => routineFor(def, day, { rainy: this.rainyDay(day), forced: forcedFor(def.npc, day, { story: fixed, npcLife }) });
   }
 
   /** Si hoy han quedado: el jugador a su lado en la hora del plan es que ha venido; pasada la hora, que no. */
@@ -4131,6 +4167,7 @@ export class WorldScene extends Phaser.Scene {
       else if (target.gathering) this.menus.openGathering(target.gathering, target.name);
       else if (target.job) this.menus.openJob(target.job, target.name);
       else if (target.housing) this.menus.openHousing(target.name, typeof target.housing === 'string' ? target.housing : undefined);
+      else if (target.lifeStage) this.menus.openLifeStage(target.name);
       else this.menus.openSpot(target.name, target.activities);
     }
     else if (target.kind === 'event') this.approachEvent(target.view);
@@ -5607,7 +5644,7 @@ export class WorldScene extends Phaser.Scene {
     if (uniform && courier) {
       return { look: uniform, bike: { ...courier, frame: b.frame, id: `own-${b.frame}-${hex.slice(1)}-reparto`, colors: [hex] }, color: 0, helmet: true, pack: false };
     }
-    const colors = { ...withAppearance(PLAYER_COLORS, state.appearanceOf('player')), build: buildOf(state.fitness) };
+    const colors = withAge({ ...withAppearance(PLAYER_COLORS, state.appearanceOf('player')), build: buildOf(state.fitness) }, state.lifeStage.age);
     // Sin la cesta de mimbre de la 'casual' de los NPC (de la que sale `base`): sobre el pecho y delante del manillar se leía como una bolsa.
     return { look: PASSENGER_LOOKS[0], colors, bike: { ...base, basket: false, id: `own-${b.frame}-${hex.slice(1)}`, colors: [hex] }, color: 0, helmet: true, pack: false };
   }

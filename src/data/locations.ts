@@ -134,6 +134,8 @@ const HOME: LocationDef = {
     { tx: 2, ty: 10, name: 'Sofá', activities: ['sofa-rest'] },
     // El catálogo del hogar (data/housing.ts): comprar mejoras para esta casa.
     { tx: 16, ty: 4, name: 'Ordenador · catálogo del hogar', activities: [], housing: true },
+    // VID-13 · el calendario, junto al reloj de pared: cumplir años (systems/LifeStage).
+    { tx: 6, ty: 7, name: 'Calendario', activities: [], lifeStage: true },
   ],
   inspects: [
     { tx: 8, ty: 1, name: 'Espejo del baño', lines: ['Ojeras de serie. El espejo no miente, pero tampoco ayuda.'] },  ],

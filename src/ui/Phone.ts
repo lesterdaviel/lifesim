@@ -32,6 +32,7 @@ import { getCatalog } from '../data/catalogs';
 import { destinationsFrom, getStop } from '../systems/Transit';
 import { getLocation } from '../systems/LocationSystem';
 import { diaryDetail, diaryRow, sortedEntries } from '../systems/Diary';
+import { daysToAdvance, stageOf } from '../systems/LifeStage';
 import { rentsOf } from '../systems/Housing';
 import { CREDIT } from '../data/credit';
 import { GRACE_DAYS } from '../data/household';
@@ -521,7 +522,11 @@ export class PhoneScreen {
     app('☁', 'Tiempo', () => this.go({ app: 'weather' }));
     app('◉', 'Cámara', null);
     app('♪', 'Música', null);
-    this.screenEl.replaceChildren(el('p', 'phone__greeting', this.greeting(unread)), grid);
+    // VID-13 · edad, etapa y cuándo se puede cumplir el siguiente (el calendario de casa).
+    const ls = this.state.lifeStage;
+    const left = daysToAdvance(ls, this.state.day);
+    const life = `${ls.age} años · ${stageOf(ls.age).label} · próximo avance: ${left ? `en ${left} ${left === 1 ? 'día' : 'días'}` : 'disponible'}`;
+    this.screenEl.replaceChildren(el('p', 'phone__greeting', this.greeting(unread)), el('p', 'phone__greeting', life), grid);
   }
 
   private position(): { location: string; x: number; y: number; offMap?: string } {

@@ -322,6 +322,7 @@ export const PROPS: Readonly<Record<PropKind, PropDef>> = {
   window: { key: 'prop-window', tilesHigh: 1, tilesWide: 2 },
   painting: { key: 'prop-painting', tilesHigh: 1 },
   clock: { key: 'prop-clock', tilesHigh: 1 },
+  'wall-calendar': { key: 'prop-wall-calendar', tilesHigh: 1 },
   chalkboard: { key: 'prop-chalkboard', tilesHigh: 1, tilesWide: 2 },
   neon: { key: 'prop-neon', tilesHigh: 1, tilesWide: 2, light: { dy: 8, cool: true } },
   'wall-shelf': { key: 'prop-wall-shelf', tilesHigh: 1, tilesWide: 2 },

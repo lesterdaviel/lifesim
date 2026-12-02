@@ -4,7 +4,8 @@ import { PALETTE } from './config/constants';
 import { AUDIO_LABEL, AUDIO_LEVELS, loadAudioLevel, saveAudioLevel, type AudioLevel } from './config/audio';
 import { QUALITY, setQuality, type QualityLevel } from './config/quality';
 import { applyComfort, COMFORT_FIELDS, COMFORT_OPTIONS, comfortNow, DEFAULT_COMFORT, sameComfort, saveComfort, setConfirmed, type Comfort } from './config/comfort';
-import { formatDateShort } from './systems/Calendar';
+import { formatDate, formatDateShort } from './systems/Calendar';
+import { archiveBiography, buildBiography, DEFAULT_LIFE_MODE, LIFE_MODE_LABEL, LIFE_MODE_TEXT, readBiographies, type Biography, type LifeMode } from './systems/Biography';
 import { euros } from './systems/Commerce';
 import { getLocation } from './systems/LocationSystem';
 import { inspectRaw, restore, SAVE_MAX_BYTES, type SaveInfo } from './systems/SaveSystem';
@@ -121,8 +122,25 @@ function download(raw: string, state: GameStateData | null): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-type View = 'main' | 'about' | 'controls' | 'settings' | 'saves' | 'import' | 'creator' | 'confirm' | 'loading';
+type View = 'main' | 'about' | 'controls' | 'settings' | 'saves' | 'import' | 'creator' | 'confirm' | 'loading' | 'biography' | 'biographies';
 let view: View = 'main';
+/** VID-14 · el modo de la partida nueva (se elige en la confirmación, con los dos explicados) y la biografía a la vista. */
+let lifeMode: LifeMode = DEFAULT_LIFE_MODE;
+let shownBio: Biography | null = null;
+const dayOfAt = (at: number): number => Math.floor(at / 1440) + 1;
+/** Una vida cerrada: lo que hubo, sin puntuar. */
+function biographyBody(b: Biography): string {
+  const list = (title: string, items: string[]): string => (items.length ? `<p class="title__label">${title}</p><ul>${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
+  return `<div class="title__text">
+      <p><strong>${esc(b.name || DEFAULT_NAME)}</strong><br>${b.age} años · ${LIFE_MODE_LABEL[b.mode]} · ${esc(b.stage)}</p>
+      <p>${formatDate(b.birthDay)} → ${formatDate(b.endedDay)}</p>
+      <p>Patrimonio al final: ${euros(b.netWorth)}</p>
+      ${list('Trabajos', b.jobs)}
+      ${list('Proyectos', b.projects.map((p) => `${p.title} (${p.status})`))}
+      ${list('Relaciones', b.relations.map((r) => r.name))}
+      ${list('Cronología', b.milestones.map((m) => `${formatDate(dayOfAt(m.at))} · ${m.title}`))}
+    </div>`;
+}
 let withoutBackup = false;
 /** Lo que salió bien (importar, recuperar): se dice una vez, aparte de los avisos. */
 let notice = '';
@@ -234,11 +252,12 @@ function render(): void {
     body = `${state}
       ${backup?.status === 'ok' ? `<p class="title__save title__muted">Hay una copia de seguridad: ${summary(backup)}</p>` : ''}
       <nav class="title__menu" aria-label="Menú principal">
-        ${button('continue', 'Continuar', info.status === 'ok' ? '' : 'disabled aria-disabled="true"')}
+        ${info.status === 'ok' && info.state.ended ? button('continue', 'Ver la biografía') : button('continue', 'Continuar', info.status === 'ok' ? '' : 'disabled aria-disabled="true"')}
         ${backup?.status === 'ok' ? button('recover', 'Recuperar la copia') : ''}
         ${button('new', 'Nueva partida')}
         ${info.status === 'unreadable' ? button('download', 'Descargar la dañada') : ''}
         ${button('saves', 'Partidas')}
+        ${readBiographies(base).length ? button('biographies', 'Biografías') : ''}
         ${button('controls', 'Controles')}
         ${button('settings', 'Ajustes')}
         ${button('about', 'Créditos')}
@@ -323,7 +342,9 @@ function render(): void {
       const v = viewSlot(base, id);
       return button(`newslot:${id}`, `${id} · ${v.status === 'vacia' ? 'vacía' : v.summary?.name ? esc(v.summary.name) : 'ocupada'}`, `aria-pressed="${id === slot}"`);
     }).join('')}</div>`;
-    const who = `${chooser}<p>Empezar como <strong>${esc(draft.name)}</strong> en el portal de casa, con lo de una partida nueva, en la ranura ${slot}.</p>`;
+    // VID-14 · el modo de vida, con los dos explicados antes de elegir; por defecto, Vida libre.
+    const modes = `<p class="title__label" id="new-mode">Modo de vida</p>${(['free', 'full'] as const).map((m) => `<p class="title__muted"><strong>${LIFE_MODE_LABEL[m]}</strong>: ${LIFE_MODE_TEXT[m]}</p>`).join('')}<div class="title__row" role="group" aria-labelledby="new-mode">${(['free', 'full'] as const).map((m) => button(`mode:${m}`, `${m === lifeMode ? '✓ ' : ''}${LIFE_MODE_LABEL[m]}`, `aria-pressed="${m === lifeMode}"`)).join('')}</div>`;
+    const who = `${chooser}${modes}<p>Empezar como <strong>${esc(draft.name)}</strong> en el portal de casa, con lo de una partida nueva, en la ranura ${slot}.</p>`;
     if (info.status === 'none') {
       body = `<div class="title__text" role="alertdialog" aria-labelledby="confirm-text"><div id="confirm-text">${who}</div></div>
         <nav class="title__menu">
@@ -344,6 +365,13 @@ function render(): void {
           ${button('confirm-new', withoutBackup ? 'Empezar sin copia' : 'Empezar de cero')}
         </nav>`;
     }
+  } else if (view === 'biography' && shownBio) {
+    body = `${biographyBody(shownBio)}
+      <nav class="title__menu">${button('main', 'Volver al menú')}${button('new', 'Nueva partida')}</nav>`;
+  } else if (view === 'biographies') {
+    const all = readBiographies(base);
+    body = `<ul class="title__slots" aria-label="Biografías">${all.map((b, i) => `<li class="title__slot"><p class="title__save"><strong>${esc(b.name || DEFAULT_NAME)}</strong> · ${b.age} años · ${formatDate(b.endedDay)}</p>${button(`bio:${i}`, 'Leer', `aria-label="Leer la biografía de ${esc(b.name || DEFAULT_NAME)}"`)}</li>`).reverse().join('')}</ul>
+      <nav class="title__menu">${back}</nav>`;
   } else {
     body = `<p class="title__save" role="status" aria-live="polite">${message || 'Cargando la ciudad…'}</p>`;
   }
@@ -413,8 +441,23 @@ function handle(action: string): void {
   // Cualquier salida de Ajustes que no sea Guardar descarta el borrador de confort (sonido y calidad ya se guardaron).
   const fromSettings = view === 'settings';
   if (fromSettings && !action.startsWith('comfort') && !action.startsWith('audio:') && !action.startsWith('quality:')) discardComfort();
-  if (action === 'continue' && info.status === 'ok') return void boot();
-  if (verb === 'use' && id) {
+  if (action === 'continue' && info.status === 'ok') {
+    // VID-14 · una vida cerrada no vuelve al mundo: se enseña su biografía (la archivada, con nombres; si no, se archiva).
+    const s = restore(info.state);
+    if (!s.ended) return void boot();
+    const built = buildBiography(s);
+    shownBio = readBiographies(base).find((b) => b.id === built.id) ?? built;
+    archiveBiography(base, built);
+    view = 'biography';
+  } else if (verb === 'bio') {
+    shownBio = readBiographies(base)[Number(n)] ?? null;
+    view = shownBio ? 'biography' : 'biographies';
+  } else if (action === 'biographies') {
+    view = 'biographies';
+  } else if (verb === 'mode' && (n === 'full' || n === 'free')) {
+    lifeMode = n;
+    view = 'confirm';
+  } else if (verb === 'use' && id) {
     useSlot(id);
     setActiveSlot(base, id);
     notice = `Ranura ${id} en uso.`;
@@ -436,6 +479,7 @@ function handle(action: string): void {
     // Primero el personaje; lo guardado no se toca hasta confirmar al final. Se propone la primera ranura vacía.
     withoutBackup = false;
     draft = { ...BASE_DRAFT };
+    lifeMode = DEFAULT_LIFE_MODE;
     if (info.status !== 'none') {
       const empty = SLOT_IDS.find((s) => viewSlot(base, s).status === 'vacia');
       if (empty) useSlot(empty);
@@ -446,7 +490,7 @@ function handle(action: string): void {
     if (info.status !== 'none' && !save.startNew(withoutBackup)) {
       if (withoutBackup) message = 'No se ha podido quitar la partida anterior del almacenamiento del navegador. No se ha empezado nada.';
       withoutBackup = true;
-    } else if (save.save(newGameState(draft))) {
+    } else if (save.save(newGameState(draft, lifeMode))) {
       // La partida nueva ya está escrita con su personaje: main.ts la carga como cualquier otra.
       return void boot();
     } else {

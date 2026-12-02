@@ -62,6 +62,8 @@ export interface HumanColors {
   piercing?: NpcLook['piercing'];
   headphones?: string;
   cane?: boolean;
+  /** VID-13: arrugas por la edad (systems/Appearance.withAge). 1, junto a los ojos; 2, también la frente. */
+  wrinkles?: 1 | 2;
   /** Embarazo: cuánto se nota el vientre (belly() de perfil, reshape() de frente). */
   bump?: NpcLook['bump'];
   /** Qué prenda es cada cosa (data/outfits.ts): con él, world/Garments la pinta como ropa a 28 × 42. */
@@ -331,6 +333,22 @@ function reshape(ctx: Ctx, facing: Facing, pose: Pose, c: HumanColors): void {
 function face(ctx: Ctx, side: boolean, b: number, c: HumanColors): void {
   const hair = c.hair;
   const skinShade = shade(c.skin, -0.18);
+  // VID-13: arrugas de la edad, en la sombra de la piel. 1: rabillo del ojo; 2: además frente y surcos de la boca.
+  const crease = tone(c.skin, -0.22);
+  if (c.wrinkles) {
+    if (side) {
+      px(ctx, crease, 9, 6 + b, 1, 1);
+      if (c.wrinkles === 2) px(ctx, crease, 9, 3 + b, 2, 1);
+    } else {
+      px(ctx, crease, 5, 6 + b, 1, 1);
+      px(ctx, crease, 10, 6 + b, 1, 1);
+      if (c.wrinkles === 2) {
+        px(ctx, crease, 6, 3 + b, 4, 1);
+        px(ctx, crease, 6, 7 + b, 1, 1);
+        px(ctx, crease, 9, 7 + b, 1, 1);
+      }
+    }
+  }
   if (side) {
     if (c.facialHair === 'beard') px(ctx, hair, 8, 7 + b, 4, 2);
     else if (c.facialHair === 'moustache') px(ctx, hair, 11, 7 + b, 1, 1);

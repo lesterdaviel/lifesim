@@ -880,6 +880,19 @@ function drawClock(ctx: Ctx): void {
   px(ctx, PALETTE.ink, 8, 7, 2, 1);
 }
 
+/** VID-13: calendario de pared (cumplir años, systems/LifeStage): hoja colgada, cabecera roja, anillas, días y uno marcado. */
+function drawWallCalendar(ctx: Ctx): void {
+  px(ctx, PALETTE.ink, 8, 1, 1, 2);
+  px(ctx, shade(PALETTE.white, -0.08), 4, 3, 8, 11);
+  px(ctx, shade(PALETTE.white, -0.22), 11, 4, 1, 10);
+  px(ctx, '#b8473a', 4, 3, 8, 3);
+  px(ctx, shade('#b8473a', 0.15), 4, 3, 8, 1);
+  px(ctx, PALETTE.ink, 6, 3, 1, 1);
+  px(ctx, PALETTE.ink, 9, 3, 1, 1);
+  for (let y = 7; y <= 12; y += 2) for (let x = 5; x <= 10; x += 2) px(ctx, shade(PALETTE.white, -0.38), x, y, 1, 1);
+  px(ctx, PALETTE.amber, 9, 9, 1, 1);
+}
+
 /** Pizarra de carta en la pared: tiza blanca y un precio en ámbar. */
 function drawChalkboard(ctx: Ctx): void {
   px(ctx, PALETTE.woodDark, 1, 2, 30, 13);
@@ -1129,6 +1142,7 @@ export function buildPropTextures(scene: Phaser.Scene): void {
   make(scene, 'prop-window', TILE * 2, TILE, drawWindow);
   make(scene, 'prop-painting', TILE, TILE, drawPainting);
   make(scene, 'prop-clock', TILE, TILE, drawClock);
+  make(scene, 'prop-wall-calendar', TILE, TILE, drawWallCalendar);
   make(scene, 'prop-altar', TILE * 3, TILE, drawAltar);
   make(scene, 'prop-altarpiece', TILE * 3, TILE, drawAltarpiece);
   make(scene, 'prop-candles', TILE, TILE, drawCandles);

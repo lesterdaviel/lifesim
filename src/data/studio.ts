@@ -46,6 +46,8 @@ export const STUDIO: LocationDef = {
     { kind: 'fridge', tx: 1, ty: 6 },
     { kind: 'sink', tx: 3, ty: 6 },
     { kind: 'stove', tx: 4, ty: 6 },
+    // VID-13: el calendario, en la pared del dormitorio junto al armario (el spot «Calendario» está en el mismo tile).
+    { kind: 'wall-calendar', tx: 6, ty: 1 },
     // Salón: sofá frente a la tele con la mesa baja en medio.
     { kind: 'sofa', tx: 7, ty: 7 },
     { kind: 'table', tx: 8, ty: 8 },
@@ -63,6 +65,7 @@ export const STUDIO: LocationDef = {
     { tx: 9, ty: 1, name: 'Espejo', activities: [], wardrobe: true },
     { tx: 8, ty: 9, name: 'Tele', activities: ['watch-tv'] },
     { tx: 10, ty: 4, name: 'Ordenador · catálogo del hogar', activities: [], housing: true },
+    { tx: 6, ty: 1, name: 'Calendario', activities: [], lifeStage: true },
   ],
   inspects: [
     { tx: 1, ty: 1, name: 'Espejo del baño', lines: ['El mismo espejo, más cerca. En un estudio no hay donde esconderse de uno mismo.'] },

@@ -221,7 +221,11 @@ function atStop(here: Stop, routine: string): Whereabouts {
 }
 
 const PLANS = new WeakMap<Routine, Trip[]>();
-for (const def of CHARACTERS) {
+/**
+ * Planea y valida las rutinas de un personaje (al arrancar, todas las de CHARACTERS; BIO-03b, la versión con otra casa
+ * de systems/NpcAging.effectiveDef). Lanza si una no cuadra.
+ */
+export function adoptDef(def: CharacterDef): void {
   for (const routine of def.routines) {
     const trips = plan(def, routine);
     PLANS.set(routine, trips);
@@ -234,9 +238,10 @@ for (const def of CHARACTERS) {
   }
   for (let d = 0; d < 7; d++) {
     // La de lluvia y las de su historia no cuentan: tiene que haber una para cualquier día seco y sin nada especial.
-    if (!def.routines.some((r) => !r.outing && !r.rain && !r.story && !r.stage && r.days.includes(d))) throw new Error(`[${def.npc}] sin rutina suelta para el día ${d}`);
+    if (!def.routines.some((r) => !r.outing && !r.rain && !r.story && !r.stage && !r.retired && r.days.includes(d))) throw new Error(`[${def.npc}] sin rutina suelta para el día ${d}`);
   }
 }
+for (const def of CHARACTERS) adoptDef(def);
 
 /**
  * Lo que cambia la rutina de un día más allá del calendario: si llueve y si su historia (systems/Story) ya lo ha
@@ -332,7 +337,7 @@ function viable(def: CharacterDef, routine: Routine, day: number): Trip[] | null
  */
 export function dailyRoutine(def: CharacterDef, routine: Routine, day: number, rainy = false): Routine {
   if (routine.outing || routine.story || routine.stops.length < 3) return routine;
-  const key = `${def.npc}|${routine.id}|${day}|${rainy ? 1 : 0}`;
+  const key = `${def.npc}|${def.home}|${routine.id}|${day}|${rainy ? 1 : 0}`;
   const known = VARIANTS.get(key);
   if (known) return known;
 
@@ -389,7 +394,7 @@ export function characterDay(absMinute: number): number {
 function solo(def: CharacterDef, day: number, salt: string, rainy = false): Routine {
   // Las de su historia nunca salen solas; la de lluvia, sólo si llueve.
   const phase = phaseOn(def.npc, day);
-  const today = def.routines.filter((r) => !r.outing && !r.story && (!r.rain || rainy) && (!r.stage || r.stage.includes(phase)) && r.days.includes(weekIndex(day)));
+  const today = def.routines.filter((r) => !r.outing && !r.story && !r.retired && (!r.rain || rainy) && (!r.stage || r.stage.includes(phase)) && r.days.includes(weekIndex(day)));
   // La de su fase de embarazo manda ese día (Routine.stage); si no, una excepción sobre las normales (Routine.override).
   const staged = today.filter((r) => r.stage);
   const overrides = today.filter((r) => r.override);

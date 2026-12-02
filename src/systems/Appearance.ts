@@ -130,6 +130,35 @@ export function withUniform(base: HumanColors, uniform: NpcLook | null): HumanCo
   };
 }
 
+/** Lo que la edad cambia en el dibujo (VID-13): canas (0–0.9, a pasos de 5 %), arrugas y espalda cargada. */
+export interface AgeLook {
+  grey: number;
+  wrinkles: 0 | 1 | 2;
+  stooped: boolean;
+}
+
+/** Gris plata hacia el que van las canas. */
+const SILVER = '#c9c5bf';
+
+/**
+ * Las canas empiezan a asomar a los 33 y suben poco a poco (45: ~25 %, 65: 60 %, 80: 85 %, tope 90 %); arrugas
+ * a los 45 y más marcadas a los 65; la espalda cargada (la de los mayores de data/identity, `stooped`) a los 80.
+ * Redondeado a pasos de 5 %: no cambia el dibujo cada cumpleaños.
+ */
+export function ageLook(age: number): AgeLook {
+  const grey = Math.round(Math.min(0.9, Math.max(0, (age - 32) / 55)) * 20) / 20;
+  return { grey, wrinkles: age >= 65 ? 2 : age >= 45 ? 1 : 0, stooped: age >= 80 };
+}
+
+/** El aspecto con la edad encima: sólo color de pelo, arrugas y postura. Ropa, peinado y animaciones, iguales. */
+export function withAge(base: HumanColors, age: number): HumanColors {
+  const a = ageLook(age);
+  if (a.grey === 0 && a.wrinkles === 0 && !a.stooped) return base;
+  const [h, s] = [rgbOf(base.hair), rgbOf(SILVER)];
+  const hair = `#${h.map((v, i) => Math.round(v + (s[i] - v) * a.grey).toString(16).padStart(2, '0')).join('')}`;
+  return { ...base, hair, wrinkles: a.wrinkles || undefined, posture: a.stooped ? 'stooped' : base.posture };
+}
+
 export interface Restyle {
   ok: boolean;
   wallet: Wallet;

@@ -5,6 +5,7 @@ import { NAMED_PEOPLE } from '../data/namedPeople.ts';
 import { PHONE_LINES, type PhoneTier } from '../data/phoneLines.ts';
 import { dateOf, MONTH_LABEL, WEEK, WEEKDAY_LABEL, weekIndex } from './Calendar.ts';
 import { whereabouts, type RoutinePicker } from './Characters.ts';
+import { effectiveDef, isWithdrawn, type NpcLifeState } from './NpcAging.ts';
 import { hashSeed, seededRng } from './MetroDaily.ts';
 import { isOpen, placeInfo, placeOfPoint } from './Places.ts';
 import {
@@ -267,9 +268,11 @@ export interface NpcStatus {
  * Qué está haciendo según su rutina (systems/Characters), sin inventar nada: andando va de camino, dentro de un
  * edificio que no es su casa está liada (clase, trabajo), en casa de madrugada duerme.
  */
-export function statusOf(npc: string, abs: number, pick?: RoutinePicker): NpcStatus {
+export function statusOf(npc: string, abs: number, pick?: RoutinePicker, npcLife?: NpcLifeState): NpcStatus {
   const hour = minuteOfAbs(abs) / 60;
-  const def = CHARACTERS.find((c) => c.npc === npc);
+  // BIO-03b · con su casa nueva si se mudó; retirado (NpcAging), sin rutina, como quien no la tiene.
+  const base = isWithdrawn(npcLife, npc) ? undefined : CHARACTERS.find((c) => c.npc === npc);
+  const def = base && effectiveDef(base, npcLife);
   if (!def) return { state: hour >= 8 && hour < 23 ? 'free' : 'asleep' };
   const w = whereabouts(def, abs, pick);
   if (w.moving) return { state: 'commuting' };

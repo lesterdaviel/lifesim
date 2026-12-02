@@ -167,6 +167,7 @@ export type PropKind =
   | 'window'
   | 'painting'
   | 'clock'
+  | 'wall-calendar'
   | 'chalkboard'
   | 'neon'
   | 'wall-shelf'
@@ -481,6 +482,8 @@ export interface SpotDef {
    * de casa (también recolocar lo puesto); un id de tienda ('velarde') vende sólo lo suyo (UpgradeDef.sold).
    */
   housing?: true | string;
+  /** VID-13 · el calendario de casa: cumplir años (systems/LifeStage, scenes/Menus.ts, openLifeStage). */
+  lifeStage?: true;
   /** DEC-04 · Autopago de una tienda con cesta (id en data/retail.ts, `basket`): paga la cesta sin cajero (Menus.openSelfCheckout). */
   selfCheckout?: string;
 }
@@ -889,6 +892,14 @@ export interface GameStateData {
   bikes?: import('../systems/Cycling.ts').BikesState;
   /** VID-11 · diario de vida (systems/Diary). Opcional, sin migración: sin la clave, vacío. */
   diary?: import('../systems/Diary.ts').Diary;
+  /** VID-13 · edad y etapa (systems/LifeStage). Opcional, sin migración: sin la clave, 25 años desde el día cargado. */
+  lifeStage?: import('../systems/LifeStage.ts').LifeStageState;
+  /** VID-14 · modo de vida (systems/Biography). Opcional, sin migración: sin la clave, 'free'. */
+  lifeMode?: import('../systems/Biography.ts').LifeMode;
+  /** VID-14 · la vida terminó (modo 'full' a END_AGE): la partida sólo muestra la biografía. Sin la clave, no. */
+  ended?: true;
+  /** BIO-03a · edad de los personajes que envejecen (systems/NpcAging). Opcional, sin migración: sin la clave, NAMED_PEOPLE. */
+  npcLife?: import('../systems/NpcAging.ts').NpcLifeState;
   /** Últimos movimientos de la cartera con su motivo. Opcional: una partida anterior carga sin historial. */
   ledger?: import('../systems/Household.ts').Movement[];
   /** Micropréstamo (systems/Credit): préstamos, cuotas y cooldown. Opcional: sin campo, sin préstamo. */

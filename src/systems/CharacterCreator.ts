@@ -3,6 +3,7 @@ import { EYE_COLORS, HAIR_COLORS, HAIRSTYLES, SKIN_TONES, swatchColor, type Appe
 import { getGarment } from '../data/retail.ts';
 import type { GameStateData } from '../types/game.ts';
 import { createInitialState } from './SaveSystem.ts';
+import { DEFAULT_LIFE_MODE, type LifeMode } from './Biography.ts';
 import { cleanName, DEFAULT_NAME } from './PlayerIdentity.ts';
 
 /**
@@ -148,8 +149,9 @@ export function draftAppearance(d: CreatorDraft): Appearance {
  * La partida nueva de ese personaje: la inicial de siempre (dinero, reloj, sitio, nadie conocido) con su nombre,
  * su aspecto y lo que lleva puesto en el armario. Nada sale de una partida anterior.
  */
-export function newGameState(d: CreatorDraft): GameStateData {
+export function newGameState(d: CreatorDraft, lifeMode: LifeMode = DEFAULT_LIFE_MODE): GameStateData {
   const base = createInitialState();
   const worn = [d.top, d.bottom, d.shoes].filter((g): g is string => g !== null);
-  return { ...base, identity: { name: cleanName(d.name) }, appearance: { player: draftAppearance(d) }, wardrobe: worn };
+  // VID-14 · 'free' no se escribe (sin la clave se lee 'free').
+  return { ...base, identity: { name: cleanName(d.name) }, appearance: { player: draftAppearance(d) }, wardrobe: worn, ...(lifeMode === 'full' ? { lifeMode } : {}) };
 }

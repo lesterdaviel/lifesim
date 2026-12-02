@@ -77,6 +77,8 @@ export interface Routine {
   pace?: number;
   /** Dónde duerme esa rutina, si no es CharacterDef.home (SIM-05: el compañero de piso, en tu vivienda). */
   homeOf?: string;
+  /** BIO-03b · la de jubilado: nunca sale sola; la fija systems/NpcAging (forcedFor) desde que se jubila. */
+  retired?: true;
 }
 
 export interface CharacterDef {
@@ -299,6 +301,19 @@ export const CHARACTERS: readonly CharacterDef[] = [
           inside('19:40', SARA_HOME, 'A casa, que hoy el cielo no me quiere.'),
         ],
       },
+      {
+        // BIO-03b · jubilada (systems/NpcAging): plaza por la mañana, parque por la tarde y a casa.
+        id: 'sara-jubilada',
+        days: ANY_DAY,
+        weight: 1,
+        retired: true,
+        stops: [
+          { at: '10:30', point: 'PLAZA_BENCH_03', lines: ['La plaza por la mañana es otra cosa. Sin prisa.', 'Antes grababa aquí. Ahora sólo miro.'], going: ['Bajo a la plaza a ver pasar a la gente.'] },
+          inside('12:30', SARA_HOME, 'A casa, que se me hace tarde para no hacer nada.'),
+          { at: '17:30', point: 'PARK_BENCH_01', lines: ['Ahora tengo todo el tiempo del mundo. Y lo gasto aquí.'], going: ['Un paseo por el parque.'] },
+          inside('19:00', SARA_HOME, 'A casa, que refresca.'),
+        ],
+      },
       // ---- Lo que fija su historia (systems/Story, data/saraStory.ts): nunca sale en el sorteo.
       {
         // Un día malo (una discusión, un plan que salió mal): sale lo justo.
@@ -514,6 +529,19 @@ export const CHARACTERS: readonly CharacterDef[] = [
         days: WEEKEND,
         weight: 1,
         stops: [inside('06:00', ADA_HOME)],
+      },
+      {
+        // BIO-03b · jubilada (systems/NpcAging): libro en el parque y un rato de plaza.
+        id: 'ada-jubilada',
+        days: ANY_DAY,
+        weight: 1,
+        retired: true,
+        stops: [
+          { at: '10:00', point: 'PARK_BENCH_02', lines: ['Libro, banco y nadie que me examine.'], going: ['Me voy al parque a leer.'] },
+          inside('12:00', ADA_HOME, 'A comer.'),
+          { at: '18:00', point: 'PLAZA_BENCH_02', lines: ['Aquí repasaba temas. Ahora repaso a la gente.'], going: ['Un rato a la plaza.'] },
+          inside('19:30', ADA_HOME, 'A casa. Mañana, más libro.'),
+        ],
       },
       {
         // Día malo (data/adaStory.ts): sale lo justo.
@@ -924,6 +952,18 @@ export const CHARACTERS: readonly CharacterDef[] = [
         weight: 1,
         stops: angelDay('PLAZA_BENCH_01', 'PLAZA_BENCH_04'),
       },
+      {
+        // BIO-03b · jubilado (systems/NpcAging): sigue viniendo en metro, pero sólo a pasear.
+        id: 'angel-jubilado',
+        days: ANY_DAY,
+        weight: 1,
+        retired: true,
+        stops: [
+          { at: '11:30', point: 'PARK_BENCH_04', lines: ['Ya no tengo prisa por nada. Se está bien.'], going: ['Me doy una vuelta por el parque.'] },
+          { at: '13:30', point: 'PLAZA_BENCH_05', lines: ['Vengo por costumbre. Y por la plaza.'], going: ['Un rato a la plaza y me vuelvo.'] },
+          inside('15:00', 'METRO_ENTRANCE', 'Me vuelvo, que el metro a esta hora va vacío.'),
+        ],
+      },
     ],
   },
   {
@@ -951,6 +991,19 @@ export const CHARACTERS: readonly CharacterDef[] = [
         days: ANY_DAY,
         weight: 1,
         stops: jeffDay('VL_PLAZA_BENCH_02', 'VLCAFE_TABLE_03', 'HOTEL_BAR_01'),
+      },
+      {
+        // BIO-03b · jubilado (systems/NpcAging): plaza Aurelia por la mañana y por la tarde.
+        id: 'jeff-jubilado',
+        days: ANY_DAY,
+        weight: 1,
+        retired: true,
+        stops: [
+          { at: '11:00', point: 'VL_PLAZA_BENCH_01', lines: ['Antes no paraba. Ahora paro aquí.'], going: ['Bajo a la plaza.'] },
+          inside('13:00', JEFF_HOME, 'A comer a casa.'),
+          { at: '18:30', point: 'VL_PLAZA_BENCH_03', lines: ['A esta hora la plaza se llena. Me gusta mirarla.'], going: ['Otra vuelta por la plaza.'] },
+          inside('20:00', JEFF_HOME, 'A casa, que mañana más.'),
+        ],
       },
     ],
   },

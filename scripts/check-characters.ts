@@ -83,7 +83,18 @@ for (const def of CHARACTERS) {
     picked.set(key, (picked.get(key) ?? 0) + 1);
   }
   // Las que fija su historia (Routine.story) no salen solas: las prueba scripts/check-story.ts.
-  for (const r of def.routines) if (!r.story) assert.ok(picked.get(`${def.npc}/${r.id}`), `${def.npc}: la rutina ${r.id} no sale nunca en ${WEEKS} semanas`);
+  // BIO-03b · las de jubilado (Routine.retired) tampoco: las fija systems/NpcAging; nunca salen en el sorteo.
+  for (const r of def.routines) if (!r.story && !r.retired) assert.ok(picked.get(`${def.npc}/${r.id}`), `${def.npc}: la rutina ${r.id} no sale nunca en ${WEEKS} semanas`);
+  for (const r of def.routines) if (r.retired) assert.ok(!picked.get(`${def.npc}/${r.id}`), `${def.npc}: la de jubilado ${r.id} sale sola`);
+}
+// BIO-03b · una de jubilado por cada uno que envejece; ya recorrida arriba día a día (paradas, horarios, abiertos) y,
+// como todas, a las 06:00 en casa (systems/Characters.adoptDef lo exige al arrancar).
+for (const npc of ['sara', 'ada', 'jeff', 'angel']) {
+  const def = CHARACTERS.find((c) => c.npc === npc)!;
+  assert.equal(def.routines.filter((r) => r.retired).length, 1, `${npc}: sin rutina de jubilado`);
+  const r = def.routines.find((x) => x.retired)!;
+  assert.equal(r.days.length, 7, `${npc}/${r.id}: no vale para cualquier día`);
+  assert.equal(whereaboutsIn(def, r, DAY_STARTS).stop.point, def.home, `${npc}/${r.id}: a las 06:00 no está en casa`);
 }
 
 // Los planes con otros salen para todos a la vez.

@@ -17,12 +17,13 @@ import { activePlan, createPhone, type PhoneState } from './Phone.ts';
 import { emptyStudy, passedCourse } from './Study.ts';
 import type { GameStateData } from '../types/game.ts';
 import { placeOfPoint } from './Places.ts';
-import { routineOn, type StoryState } from './Story.ts';
+import type { StoryState } from './Story.ts';
+import { effectiveDef, forcedFor, isWithdrawn, type NpcLifeState } from './NpcAging.ts';
 import { promotionReady, settle, type JobProgress } from './Jobs.ts';
 import type { SocialState } from './Social.ts';
 import type { StudyState } from './Study.ts';
 import { holdsConsequence, plantonRef, type ConsequenceState } from './Consequences.ts';
-import { routineId as mateRoutineId, type RoommateState } from './Roommate.ts';
+import type { RoommateState } from './Roommate.ts';
 
 /**
  * Qué se puede hacer ahora que todavía no se ha hecho (data/opportunities.ts), leído del estado de siempre: nada de
@@ -49,6 +50,8 @@ export interface OpportunityInput {
   consequences?: ConsequenceState;
   /** SIM-05 · compañero de piso (systems/Roommate): fija su rutina de convivencia. */
   roommate?: RoommateState;
+  /** BIO-03b · vida de los que envejecen (systems/NpcAging): casa, turno, jubilación, retiro. */
+  npcLife?: NpcLifeState;
 }
 
 export interface Opportunity {
@@ -105,10 +108,12 @@ function holds(c: OpportunityCond, input: OpportunityInput): boolean {
 
 /** Su paradero de verdad ahora (la rutina que lo dibuja en el mundo, con el día de su historia); sin rutina, undefined. */
 export function whereNow(npc: string, input: OpportunityInput): { def: CharacterDef; w: Whereabouts } | undefined {
-  const def = CHARACTERS.find((c) => c.npc === npc);
-  if (!def) return undefined;
-  const story = input.stories[npc];
-  const pick = (day: number) => routineFor(def, day, { rainy: rainyDay(day), forced: story ? routineOn(story, day) : mateRoutineId(input.roommate, npc, day) });
+  const base = CHARACTERS.find((c) => c.npc === npc);
+  // BIO-03b · retirado (NpcAging), fuera; mudado, con su casa nueva; la rutina del día, la de forcedFor (como el mundo).
+  if (!base || isWithdrawn(input.npcLife, npc)) return undefined;
+  const def = effectiveDef(base, input.npcLife);
+  const ctx = { story: input.stories[npc], roommate: input.roommate, npcLife: input.npcLife };
+  const pick = (day: number) => routineFor(def, day, { rainy: rainyDay(day), forced: forcedFor(npc, day, ctx) });
   return { def, w: whereabouts(def, input.now, pick) };
 }
 
@@ -163,7 +168,7 @@ export function opportunityInput(s: GameStateData, now: number): OpportunityInpu
   return {
     now, money: s.money, job: s.job ?? null, study: s.study ?? emptyStudy(), household: s.household ?? startHousehold(s.day),
     housing: s.housing ?? startHousing(), cards: s.cards, social: s.social ?? {}, phone: s.phone ?? createPhone(), stories: s.stories ?? {},
-    flags: s.events?.eventFlags ?? {}, consequences: s.consequences, roommate: s.roommate,
+    flags: s.events?.eventFlags ?? {}, consequences: s.consequences, roommate: s.roommate, npcLife: s.npcLife,
   };
 }
 
