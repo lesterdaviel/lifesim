@@ -282,6 +282,11 @@ Formato: hallazgo · dónde (`ruta:símbolo`) · prueba (comando→resultado) ·
 - Invalida si: cambia el entorno de npm/Node de la máquina o la cadena `scripts.check`.
 - Estado: **reproducido**. Usar la cadena directa como evidencia de `npm run check`.
 
+**H-011 · `witness-approach`: la fase «cortar» depende de que el robo dure lo bastante** (2026-12-02, WORLD-01)
+- Prueba: `npm run test:e2e -- --only=witness-approach`, 3 ejecuciones. Con la vista de cámara de `StreetLife` (WORLD-01): 1 FAIL (8/8 «el robo acabó antes de la acción») y 1 PASS (7 de 8 intentos acabaron así). Sin ella (A/B temporal, `view = null`): PASS en el 5.º intento (4 de 5 acabaron así). Hubo un FAIL previo con otra pestaña del juego abierta compitiendo por CPU (también `boot-move` con Δx 7,6 px), que se descarta.
+- Invalida si: cambian `scripts/qa/e2e.mjs` (`robberyAt`, `openAndWarn`), `Pickpocket.ts` o `STREET_PICKPOCKET`.
+- Estado: **observado, intermitente con y sin el cambio**. No es una regresión de WORLD-01; el escenario necesita más de 8 intentos o un robo que no termine solo.
+
 **Regresiones conocidas: pendientes de verificar, no son arreglos confirmados**
 - **R-01 · NPC que camina sobre el fondo negro o las vías del metro. REPRODUCIDO, INTERMITENTE.** `npm run test:e2e -- --only=npc-tracks` en el andén de Vallesco, 3 ciclos de tren por ejecución. De 2 ejecuciones, 1 PASS y 1 **FAIL**. En el FAIL, un pasajero quedó en la vía en la fase BOARDING/BOARDING (`y=78`, borde `80`), con `onTrackAfterPhysics: 1` y `diag: invasion 1, guard 1`. Es decir, la guarda lo devolvió, pero llegó a pisar la vía tras un paso de física. Artefactos en `.autodev/e2e/2026-11-26T01-25-08-489Z/npc-tracks/`. SHA `1b148e4`, 2026-11-26. No se ha corregido: es gameplay fuera de esta misión. Ticket: **`QA-09.md`**. Alcance: solo vallesco-station. Invalida si cambian `PassengerAI.ts`, `MetroSystem.ts` o `data/zones.ts`.
 - **R-02 · Sprites y ojos al caminar con el zoom lejano.** `npm run test:e2e -- --only=visual` deja capturas `zoom-near.png` y `zoom-far.png` en `.autodev/e2e/<ejecución>/visual/` y confirma nearest-neighbor. La comparación con una referencia sigue **NO VERIFICADA**: no hay baseline aprobada, la tiene que revisar una persona. `check-eye-frame.ts` solo cubre un frame quieto.

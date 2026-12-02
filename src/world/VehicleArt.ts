@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { PALETTE } from '../config/constants';
-import { VEHICLES, type VehicleShape, type VehicleType } from '../data/vehicles';
+import { VEHICLES, type CarProfile, type VehicleShape, type VehicleType } from '../data/vehicles';
 import { make, px, shade, type Ctx } from './paint';
 
 /**
@@ -52,28 +52,6 @@ const TRIM = '#2a2b31';
 const AMBER_LAMP = '#e8962e';
 
 // -------------------------------------------------------------- turismos
-
-/**
- * Perfil de una familia de turismo, en fracciones del largo desde la trasera
- * (x) y en px desde arriba (y). La cabina va de `rearBase` (base de la luneta)
- * a `wsBase` (base del parabrisas); el techo, de `roofRear` a `roofFront`.
- */
-interface CarProfile {
-  rearBase: number;
-  roofRear: number;
-  roofFront: number;
-  wsBase: number;
-  roof: number;
-  belt: number;
-  hood: number;
-  deck: number;
-  /** Montantes entre ventanillas (fracciones): B, y C en un familiar. */
-  pillars: readonly number[];
-  /** Ejes (fracciones). */
-  wheels: readonly [number, number];
-  /** Desde dónde hay cristal en el costado: una furgoneta sólo lo lleva en la cabina. */
-  glassFrom?: number;
-}
 
 const PROFILES: Partial<Record<VehicleShape, CarProfile>> = {
   // Utilitario: corto, morro breve, portón casi vertical.
@@ -244,6 +222,28 @@ function car(p: Paint, t: VehicleType, base: CarProfile): VehicleLamps {
     px(ctx, shade(TAIL, -0.3), 3, pr.deck + 1, 1, 2);
     px(ctx, AMBER_LAMP, 1, pr.deck + 3, 2, 1);
   }
+  if (t.model?.roundLamps) {
+    // VEH-REF: faro redondo con su aro cromado, más alto en el morro corto de un urbano.
+    px(ctx, shade(body, -0.2), L - 6, pr.hood, 4, 3);
+    px(ctx, '#2a2a30', L - 4, pr.hood, 3, 3);
+    px(ctx, HEAD, L - 3, pr.hood + 1, 2, 1);
+    px(ctx, '#ffffff', L - 2, pr.hood + 1, 1, 1);
+  }
+  if (t.model?.roofTone) {
+    // VEH-REF: el techo de otro color, de la luneta al parabrisas (no es chapa: no cambia con la pintura).
+    for (let x = Math.round(pr.rearBase * L); x < Math.round(pr.wsBase * L); x++) {
+      const top = topAt(pr, x, L);
+      px(ctx, t.model.roofTone, x, top, 1, 1);
+      if (x >= Math.round(pr.roofRear * L) && x < Math.round(pr.roofFront * L)) px(ctx, shade(t.model.roofTone, 0.18), x, top, 1, 1);
+    }
+  }
+  if (t.model?.rails) {
+    // VEH-REF: barras de techo, un filo oscuro con su pie delante y detrás.
+    const x0 = Math.round((pr.roofRear + 0.02) * L);
+    const x1 = Math.round((pr.roofFront - 0.02) * L);
+    px(ctx, TRIM, x0, pr.roof - 1, x1 - x0, 1);
+    px(ctx, shade(PALETTE.metal, 0.1), x0 + 1, pr.roof - 1, x1 - x0 - 2, 1);
+  }
   if (t.trim?.badge) {
     // VTC: el distintivo de servicio, un cuadro de color con su borde en la puerta delantera.
     const bx = Math.round((pr.wsBase - 0.1) * L);
@@ -261,7 +261,7 @@ function car(p: Paint, t: VehicleType, base: CarProfile): VehicleLamps {
     for (let y = pr.belt + 1; y < bottom - 1; y++) px(ctx, t.trim.stripe, x0 - Math.round((y - pr.belt) * 0.7), y, 3, 1);
   }
   // Ruedas en sus pasos.
-  const r = Math.round(H / 5);
+  const r = Math.round((H / 5) * (t.model?.wheel ?? 1));
   const cy = H - r - 1;
   for (const q of pr.wheels) {
     const cx = Math.round(q * L);
@@ -272,10 +272,19 @@ function car(p: Paint, t: VehicleType, base: CarProfile): VehicleLamps {
         if (cy + dy <= bottom) px(ctx, shade(body, -0.3), cx - w, cy + dy, w * 2, 1);
       }
     }
+    // VEH-REF: crossover y SUV, el paso de rueda con su moldura de plástico negro.
+    if (t.model?.cladding) {
+      for (let dy = -(r + 2); dy <= 0; dy++) {
+        const w = Math.round(Math.sqrt((r + 2) ** 2 - dy * dy));
+        if (cy + dy <= bottom) px(ctx, TRIM, cx - w, cy + dy, w * 2, 1);
+      }
+    }
     arch(ctx, cx, cy, r + 1, bottom);
     if (fine) wheelFine(ctx, cx, cy, r);
     else wheel(ctx, cx, cy, r);
   }
+  // VEH-REF: los bajos de plástico, más altos en un crossover o un SUV.
+  if (t.model?.cladding) px(ctx, TRIM, 3, bottom - 1, L - 6, 2);
   const lamps: VehicleLamps = { head: [L - 2, pr.hood + 1], tail: [1, pr.deck + 1] };
   if (t.trim?.roof === 'police') {
     // El puente de luces: barra oscura con un azul a cada lado (se encienden en un aviso: TrafficView).
@@ -467,7 +476,7 @@ function outline(ctx: Ctx, w: number, h: number): void {
 export function drawVehicle(ctx: Ctx, t: VehicleType, body: string, variant = 0, fine = true): VehicleLamps {
   const p: Paint = { ctx, L: t.length, H: t.height, body, fine };
   const route = t.routes?.[variant % t.routes.length] ?? '';
-  const profile = PROFILES[t.shape];
+  const profile = t.model?.profile ?? PROFILES[t.shape];
   let lamps: VehicleLamps;
   if (profile) lamps = car(p, t, profile);
   else if (t.shape === 'bus' || t.shape === 'coach') lamps = bus(p, route, t.shape === 'coach');
