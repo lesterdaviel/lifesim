@@ -696,6 +696,11 @@ export interface LocationDef {
   garlands?: readonly { x0: number; y0: number; x1: number; y1: number; sag: number }[];
   /** Anclas estáticas de puestos (validadas en systems/LocationSystem); las lee un PopUpDef con `stalls`. Decorado, sin afordancia. */
   stallAnchors?: readonly StallAnchor[];
+  /**
+   * OPEN-01B · Sólo en localizaciones compuestas (systems/CityCompose): cada exterior que la forma y su desplazamiento
+   * en tiles (ox, oy). Lo que está en un sector se ve aquí desplazado (CityCompose.framed).
+   */
+  sectors?: readonly { id: string; ox: number; oy: number }[];
 }
 
 export interface StallAnchor {

@@ -128,6 +128,16 @@ export function installLocation(def: LocationDef): void {
   BY_ID.set(def.id, def);
   masks.delete(def.id);
 }
+
+/**
+ * OPEN-01B: añade una localización derivada (la ciudad compuesta, systems/CityCompose) a getLocation/hasLocation/
+ * baseLocation. Queda fuera de allLocations(): los datos de data/locations.ts siguen siendo la única fuente.
+ */
+export function registerLocation(def: LocationDef): void {
+  if (BY_ID.has(def.id)) throw new Error(`Localización ya registrada: ${def.id}`);
+  BY_ID.set(def.id, def);
+  BASE.set(def.id, def);
+}
 function maskOf(loc: LocationDef): boolean[][] {
   let m = masks.get(loc.id);
   if (!m) masks.set(loc.id, (m = solidMask(loc)));

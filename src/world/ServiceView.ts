@@ -24,11 +24,14 @@ export class ServiceView {
   private used = 0;
   private readonly pass: { x: number; y: number } | null;
   private readonly kitchen: { x: number; y: number } | null;
+  /** Desplazamiento en px de `loc` en la escena (OPEN-01B: su hueco en la ciudad); {0,0} en un sitio suelto. */
+  private readonly offset: { x: number; y: number };
 
-  constructor(scene: Phaser.Scene, service: TableService, loc: LocationDef, points: { pass: string; kitchen: string } | null) {
+  constructor(scene: Phaser.Scene, service: TableService, loc: LocationDef, points: { pass: string; kitchen: string } | null, offset: { x: number; y: number } = { x: 0, y: 0 }) {
     this.scene = scene;
     this.service = service;
     this.loc = loc;
+    this.offset = offset;
     const at = (id: string) => loc.points![id];
     // Lo que sale, sobre la barra, justo encima del pase; el vapor, sobre los fogones de detrás de quien cocina.
     // En la terraza no hay barra ni cocina a la vista: sólo las mesas.
@@ -72,7 +75,7 @@ export class ServiceView {
       img = this.scene.add.image(0, 0, key).setOrigin(0.5, 0.5);
       this.images.push(img);
     }
-    img.setTexture(key).setPosition(Math.round(x), Math.round(y)).setDepth(depth).setVisible(true);
+    img.setTexture(key).setPosition(Math.round(x + this.offset.x), Math.round(y + this.offset.y)).setDepth(depth + this.offset.y).setVisible(true);
     this.used++;
   }
 }

@@ -22,7 +22,7 @@ import { comfortNow } from '../config/comfort';
 import { BUDGETS, type Budget } from '../config/budgets';
 import { Ambience } from '../world/Ambience';
 import { PROPS } from '../world/tiles';
-import { crowdLevel, metroLevel, mix, terraceEmitters, vehicleLevel, type Emitter } from '../systems/Soundscape';
+import { crowdLevel, metroLevel, mix, vehicleLevel, type Emitter } from '../systems/Soundscape';
 import { ClosedSigns } from '../world/ClosedSigns';
 import { Traffic } from '../systems/Traffic';
 import { withDistrictLanes } from '../systems/Districts';
@@ -261,6 +261,7 @@ import { parkedBikeTexture, type RiderLook as BikeRiderLook } from '../world/Cyc
 import { collectCompanyBikes, companyBikeBlocker, returnsCompanyBike } from '../systems/Delivery';
 import { homeDoor as bikeHomeDoor } from '../systems/Housing';
 import { ROADWAY as BIKE_ROADWAY } from '../systems/LocationSystem';
+import { activeSlot, budgetShare, cityExit, framed, liveSlots, slotsOf as sceneSlots, slotTerraceEmitters, type Slot } from '../systems/CityCompose';
 import { BIKE_SHARE_FARE, BIKE_SHARE_STATIONS, type BikeShareStation } from '../data/bikeShare';
 import { bikeDockTexture } from '../world/CyclistArt';
 
@@ -343,6 +344,13 @@ function facingTo(from: Vec2, to: Vec2): Facing {
 }
 
 type Keys = Record<string, Phaser.Input.Keyboard.Key>;
+/** Lo que se pinta de una calle (OPEN-01B), se crea en create en el orden de siempre: null hasta entonces. */
+interface StreetViews {
+  shouts: ShoutView | null;
+  litter: LitterView | null;
+  wildlife: WildlifeView | null;
+  services: ServiceView[];
+}
 const DIGITS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'] as const;
 
 /** A dónde lleva un portal y, si lleva un rato, cuánto: se ve antes de cruzarlo. */
@@ -503,6 +511,8 @@ export class WorldScene extends Phaser.Scene {
   /** El último minuto mirado (standCues: cada aviso una vez) y el descanso cuyo recado ya se hizo. */
   private standLast: number | null = null;
   private errandFor = '';
+  /** OPEN-01B: el último exterior pisado; si es la ciudad compuesta, las salidas vuelven a ella (systems/CityCompose.cityExit). */
+  private lastExterior = '';
   /** El saque del partido cuya salida en oleada ya se ha dado, el último t visto y el final pendiente de preguntar. */
   private exitFor = -1;
   private standLastT = -Infinity;
@@ -557,13 +567,21 @@ export class WorldScene extends Phaser.Scene {
   private crowd: Crowd | null = null;
   /** Gente de la calle (data/streets.ts), sólo en exteriores con perfil. */
   private street: StreetLife | null = null;
-  /** Los gritos de esa gente (StreetLife.shoutsNow), efímeros. */
-  private shouts: ShoutView | null = null;
+  /**
+   * OPEN-01B: los huecos de la escena (CityCompose.slotsOf: los sectores de una ciudad compuesta, o el sitio mismo) y
+   * la gente de calle de cada uno, en sus coordenadas; se simula sólo lo que la cámara tiene cerca. `street` es la del
+   * hueco activo (donde está el jugador; en la avenida, el último).
+   */
+  private slots: Slot[] = [];
+  private activeSlot = 0;
+  /**
+   * `views`: lo que se pinta de cada calle con el desplazamiento de su hueco: sus gritos (StreetLife.shoutsNow,
+   * efímeros), su basura, su servicio de terraza y sus perros y palomas.
+   */
+  private streets: { index: number; slot: Slot; street: StreetLife; started: boolean; views: StreetViews }[] = [];
   /** CRIME-01 · El jugador va solo hacia la víctima a la que avisa (Navigation.PathApproach) y cómo acabó el último. */
   private approach: PathApproach | null = null;
   private approachEnded: ApproachEnd | null = null;
-  /** Perros y palomas de la calle (sólo donde hay calle con gente). */
-  private wildlife: WildlifeView | null = null;
   private signals: SignalView | null = null;
   /** Lluvia, charcos y vaho: sólo fuera. */
   private weatherView: WeatherView | null = null;
@@ -615,8 +633,7 @@ export class WorldScene extends Phaser.Scene {
   private readonly measureFrame = (): void => {
     if (this.frameStart) this.frameMs += (Math.min(performance.now() - this.frameStart, 100) - this.frameMs) * 0.02;
   };
-  private litterView: LitterView | null = null;
-  /** Lo que hay en las mesas, el pase y la cocina de un local con servicio de mesa. */
+  /** Lo que hay en las mesas, el pase y la cocina de un local con servicio de mesa (el de las terrazas va en `streets`). */
   private serviceViews: ServiceView[] = [];
   /** Sentado a una mesa con servicio y ya apuntado en ella: el camarero sabe que está. */
   private dining = false;
@@ -703,6 +720,7 @@ export class WorldScene extends Phaser.Scene {
   create(data: WorldSceneData): void {
     const { state, clock, dialogue } = this.services;
     const def = getLocation(data.locationId);
+    if (def.kind === 'exterior') this.lastExterior = def.id;
     pruneRiderTextures(this);
     const built = buildLocation(this, def);
     // Donde hay un campo, el partido del calendario jugándose en él (systems/MatchPlay): el mismo se mire o no.
@@ -917,15 +935,25 @@ export class WorldScene extends Phaser.Scene {
     const place = placeForInterior(def.id);
     const profile = place ? profileFor(place.id) : undefined;
     this.crowd = place && profile ? new Crowd(def, place, profile) : null;
-    const streetProfile = streetProfileFor(def.id);
-    this.street = streetProfile ? new StreetLife(def, streetProfile) : null;
-    // El presupuesto de la calidad (config/budgets.ts) es un tope de verdad, no sólo una medida.
-    if (this.street) this.street.ceiling = BUDGETS[QUALITY.level].agents;
-    this.shouts = this.street ? new ShoutView(this) : null;
-    // Un carterista de la calle (systems/Pickpocket) va a por el jugador: se lleva efectivo, nunca más de lo que lleva.
-    if (this.street) {
+    // OPEN-01B: una calle con gente por hueco (en una localización suelta, uno solo en {0,0}: lo de siempre).
+    this.slots = sceneSlots(def);
+    this.activeSlot = activeSlot(this.slots, this.playerTile(), 0);
+    this.streets = this.slots.flatMap((slot, index) => {
+      const streetProfile = streetProfileFor(slot.id);
+      const views: StreetViews = { shouts: null, litter: null, wildlife: null, services: [] };
+      return streetProfile ? [{ index, slot, street: new StreetLife(slot.def, streetProfile), started: false, views }] : [];
+    });
+    this.street = this.streets.find((e) => e.index === this.activeSlot)?.street ?? null;
+    // Gritos, basura, terrazas y fauna de cada calle, pintados con el desplazamiento de su hueco (px).
+    const shift = (slot: Slot): { x: number; y: number } => ({ x: slot.ox * TILE, y: slot.oy * TILE });
+    for (const e of this.streets) e.views.shouts = new ShoutView(this, shift(e.slot));
+    for (const { street } of this.streets) {
+      // El presupuesto de la calidad (config/budgets.ts) es un tope de verdad, no sólo una medida; repartido entre las
+      // calles (update lo reparte después entre las vivas).
+      street.ceiling = budgetShare(BUDGETS[QUALITY.level].agents, this.streets.length);
+      // Un carterista de la calle (systems/Pickpocket) va a por el jugador: se lleva efectivo, nunca más de lo que lleva.
       // Devuelve lo que de verdad se llevó: es lo que consta si se avisa a la patrulla (systems/Police).
-      this.street.pickpocket.onRobbed = ({ amount, noticed }): number => {
+      street.pickpocket.onRobbed = ({ amount, noticed }): number => {
         const state = this.services.state;
         const took = Math.min(amount, Math.max(0, state.money));
         if (took > 0) {
@@ -943,7 +971,7 @@ export class WorldScene extends Phaser.Scene {
       };
       // CRIME-01: lo que hizo el jugador al ver un robo ya cuenta (aviso entregado, patrulla que atendió): reputación del
       // barrio con la clave de la denuncia (Reputation.apply no la cuenta dos veces) y se guarda en el momento.
-      this.street.onWitness = ({ kind, record }) => {
+      street.onWitness = ({ kind, record }) => {
         if (kind === 'warned') this.endApproach('arrived');
         const state = this.services.state;
         state.addReputation(reputationZone(state.locationId), REPUTATION_TRIGGERS[kind === 'warned' ? 'witness-warn' : 'witness-police'].delta, `witness:${record}`);
@@ -957,17 +985,33 @@ export class WorldScene extends Phaser.Scene {
     this.dining = false;
     this.chatLog.forgetCrowd();
     // Dentro, el servicio del comedor; fuera, el de la terraza (la calle lleva el suyo): el mismo TableService y el mismo flujo.
-    const services = this.crowd?.service ? [this.crowd.service] : (this.street?.services ?? []);
-    this.serviceViews = services.map((s) => new ServiceView(this, s, def, this.crowd?.service ? (profile?.tableService ?? null) : null));
-    for (const s of services) s.onPlayer = (call) => this.tableCall(call);
-    this.street?.populate(this.clockNow(), this.playerTile());
+    // Cada terraza, con el desplazamiento de su hueco.
+    const indoor = this.crowd?.service;
+    this.serviceViews = indoor ? [new ServiceView(this, indoor, def, profile?.tableService ?? null)] : [];
+    if (indoor) indoor.onPlayer = (call) => this.tableCall(call);
+    else
+      for (const e of this.streets) {
+        e.views.services = e.street.services.map((s) => new ServiceView(this, s, e.slot.def, null, shift(e.slot)));
+        for (const s of e.street.services) s.onPlayer = (call) => this.tableCall(call);
+      }
+    this.street?.populate(this.clockNow(), this.streetTile());
+    for (const e of this.streets) if (e.street === this.street) e.started = true;
+    // Las demás calles, ya pobladas a su hora (update sigue poblando, de red, la que aún no lo esté).
+    for (const e of this.streets) {
+      if (e.started) continue;
+      e.street.populate(this.clockNow(), this.streetTile(e.slot));
+      e.started = true;
+    }
     const weather = (): ReturnType<typeof weatherAt> => weatherAt(this.services.state.day, this.services.state.hour + this.services.state.minute / 60);
     const hourNow = (): number => this.services.state.hour + this.services.state.minute / 60;
     // La basura de la calle: se rehace con la escena (StreetLife.populate), así que al volver no queda nada de la otra vez.
-    this.litterView = this.street ? new LitterView(this, this.street.litter) : null;
+    for (const e of this.streets) e.views.litter = new LitterView(this, e.street.litter, shift(e.slot));
     // Donde se juega un partido, la gente del local es la grada: reacciona a lo que pasa en el campo (systems/StandLife).
     const stand = this.matchView ? this.standHook() : null;
-    this.crowdViews = [this.crowd, this.street].filter((c) => c !== null).map((c) => new CrowdView(this, c, weather, c === this.street, hourNow, (x, y) => isStandable(def, x, y), c === this.crowd ? stand : null));
+    this.crowdViews = [
+      ...(this.crowd ? [new CrowdView(this, this.crowd, weather, false, hourNow, (x, y) => isStandable(def, x, y), stand)] : []),
+      ...this.streets.map(({ slot, street }) => new CrowdView(this, street, weather, true, hourNow, (x, y) => isStandable(slot.def, x, y), null, { x: slot.ox * TILE, y: slot.oy * TILE })),
+    ];
     // Lo que pasa en sitios escondidos algunas noches (data/streetEvents.ts): su corro es gente como la de la calle.
     this.streetEvents = STREET_EVENTS.filter((e) => e.location === def.id).map((e) => new StreetEventView(this, def, e, weather));
     this.crowdViews.push(...this.streetEvents.map((e) => e.crowd));
@@ -1002,7 +1046,7 @@ export class WorldScene extends Phaser.Scene {
     this.matchFramed = false;
     this.services.hud.setWatching(false);
     const now = this.clockNow();
-    this.wildlife = this.street ? new WildlifeView(this, def, this.street, now.day, now.hour + now.minute / 60, this.playerTile()) : null;
+    for (const e of this.streets) e.views.wildlife = new WildlifeView(this, e.slot.def, e.street, now.day, now.hour + now.minute / 60, this.streetTile(e.slot), shift(e.slot));
     this.crowdTargets = new WeakMap();
 
     // La hora con la fracción del minuto en curso: los semáforos cambian a su segundo, no a saltos de minuto.
@@ -1027,7 +1071,7 @@ export class WorldScene extends Phaser.Scene {
     this.traffic?.populate(this.trafficClock(), this.pedestrians);
     if (this.bikes) this.bikes.limit = vehicleBudget - (this.traffic?.vehicles.length ?? 0);
     // Las recogidas de taxi/VTC de la calle piden su coche a este tráfico (StreetLife.advanceRides, Traffic.hail).
-    if (this.street) this.street.traffic = this.traffic;
+    for (const { street } of this.streets) street.traffic = this.traffic;
     this.trafficView = this.traffic ? new TrafficView(this, this.traffic, hour, () => weatherAt(state.day, hour()).wet) : null;
     this.bikes?.populate(this.trafficClock(), this.pedestrians);
     this.cyclistView = this.bikes ? new CyclistView(this, this.bikes, hour) : null;
@@ -1227,8 +1271,7 @@ export class WorldScene extends Phaser.Scene {
       this.matchView = null;
       this.standView = null;
       this.standNow = null;
-      this.litterView?.destroy();
-      this.litterView = null;
+      for (const e of this.streets) e.views.litter?.destroy();
       for (const p of this.protests) p.destroy();
       this.protests = [];
       this.zoneDebug?.destroy();
@@ -1425,13 +1468,33 @@ export class WorldScene extends Phaser.Scene {
     this.placeCharacters(delta);
     this.crowd?.update(delta, this.clockNow(), this.playerTile());
     // LOD de gente: si los frames cuestan más, sale menos gente de paso; si sobra, vuelve (systems/StreetLife.crowdBudget).
-    if (this.street) this.street.budget = crowdBudget(this.street.budget, this.frameMs);
-    this.street?.update(delta, this.clockNow(), this.playerTile());
+    // OPEN-01B: se simula la calle de los huecos que la cámara tiene cerca (la primera vez, se puebla a su hora).
+    this.activeSlot = activeSlot(this.slots, this.playerTile(), this.activeSlot);
+    this.street = this.streets.find((e) => e.index === this.activeSlot)?.street ?? null;
+    const cam = this.cameras.main.worldView;
+    const live = liveSlots(this.slots, { x: Math.floor(cam.x / TILE), y: Math.floor(cam.y / TILE), w: Math.ceil(cam.width / TILE) + 1, h: Math.ceil(cam.height / TILE) + 1 }, this.activeSlot);
+    const share = budgetShare(BUDGETS[QUALITY.level].agents, live.length);
+    for (const e of this.streets) {
+      if (!live.includes(e.index)) continue;
+      e.street.ceiling = share;
+      const tile = this.streetTile(e.slot);
+      if (!e.started) {
+        e.street.populate(this.clockNow(), tile);
+        e.started = true;
+      }
+      e.street.budget = crowdBudget(e.street.budget, this.frameMs);
+      e.street.update(delta, this.clockNow(), tile);
+    }
     this.worksTick();
     for (const view of this.crowdViews) view.sync(time);
-    this.litterView?.sync();
     for (const view of this.serviceViews) view.sync(time);
-    if (this.street) this.shouts?.sync(this.street.shoutsNow());
+    // Lo de cada calle viva (las demás quedan quietas fuera de cámara, como su gente).
+    const liveStreets = this.streets.filter((e) => live.includes(e.index));
+    for (const { street, views } of liveStreets) {
+      views.litter?.sync();
+      for (const view of views.services) view.sync(time);
+      views.shouts?.sync(street.shoutsNow());
+    }
     // Se acaba el turno (cierra el local, se va el camarero) con el jugador esperando a la mesa: nadie vendrá.
     // Se mira cada frame, también con el menú de la mesa abierto (es «en vivo»: el mundo sigue): se cierra ese
     // menú, se cierra su cuenta como al levantarse (lo comido se paga) y sigue sentado, sin servicio. Comiendo, acaba su plato.
@@ -1442,7 +1505,8 @@ export class WorldScene extends Phaser.Scene {
       this.leaveTable(tables.playerTable?.state === 'PAID' ? undefined : 'Ya no queda nadie atendiendo.');
     }
     const { hour, minute } = this.services.state;
-    this.wildlife?.update(delta, time, hour + minute / 60, this.playerTile(), (this.player.body as Phaser.Physics.Arcade.Body).speed > 1);
+    const walking = (this.player.body as Phaser.Physics.Arcade.Body).speed > 1;
+    for (const { slot, views } of liveStreets) views.wildlife?.update(delta, time, hour + minute / 60, this.streetTile(slot), walking);
     this.gatherPedestrians();
     this.ambience?.update();
     // Lo que enseña la cámara: un atascado sólo se va fuera de ella (Traffic.update).
@@ -1825,7 +1889,8 @@ export class WorldScene extends Phaser.Scene {
       const fixed = settleNamed(c, now, this.talkSprite === c.sprite, !seenNow);
       if (fixed) this.namedRecovered[fixed]++;
       if (c.heldAt === null && c.lag > 0) c.lag = catchUp(c.def, now, c.lag, (GAME_MINUTES_PER_REAL_SECOND * deltaMs) / 1000, here, pick);
-      const w = whereabouts(c.def, c.heldAt ?? now - c.lag, pick);
+      // En una localización compuesta, en sus coordenadas (CityCompose.framed); c.now ya va así para el resto.
+      const w = framed(here, whereabouts(c.def, c.heldAt ?? now - c.lag, pick));
       c.now = w;
       this.watchStoryPlan(c, w, player);
       const visible = w.location === here && !w.inside;
@@ -1869,7 +1934,7 @@ export class WorldScene extends Phaser.Scene {
     const ticketSeat = this.ticketSeat();
     if (ticketSeat) claimed.add(ticketSeat);
     this.crowd?.claim(claimed);
-    this.street?.claim(claimed);
+    for (const e of this.streets) e.street.claim(claimed);
   }
 
   // ================================================================
@@ -2595,6 +2660,12 @@ export class WorldScene extends Phaser.Scene {
   /** Tile de los pies del jugador: Crowd no aparece encima de él ni le tapa la puerta. */
   private playerTile(): TilePoint {
     return { tx: Math.floor(this.player.x / TILE), ty: Math.floor((this.player.y - 1) / TILE) };
+  }
+
+  /** OPEN-01B: el tile del jugador en las coordenadas de la calle de `slot` (por defecto, la del hueco activo: this.street). */
+  private streetTile(slot: Slot | undefined = this.slots[this.activeSlot]): TilePoint {
+    const p = this.playerTile();
+    return slot ? { tx: p.tx - slot.ox, ty: p.ty - slot.oy } : p;
   }
 
   /** Personas del local a las que se puede hablar, con su interactuable de siempre. */
@@ -3917,17 +3988,16 @@ export class WorldScene extends Phaser.Scene {
           // La boca del metro se oye desde la calle, poco: el andén queda abajo.
           ...def.portals.filter((p) => getLocation(p.to.location).metro).map((p) => ({ layer: 'metro' as const, x: p.tx + 0.5, y: p.ty + 0.5, level: 0.35 })),
         ],
-        terraces: PLACES.map((p) => placeInfo(p.id)!).filter((p) => p.locationId === here && p.anchors?.length && p.type === 'business'),
+        // Las de cada hueco de la escena (slotTerraceEmitters las filtra por su locationId).
+        terraces: PLACES.map((p) => placeInfo(p.id)!).filter((p) => this.slots.some((s) => s.id === p.locationId) && p.anchors?.length && p.type === 'business'),
         inside: placeForInterior(here) ?? null,
       };
     }
     const { fixed, terraces, inside } = this.soundSources;
     const emitters: Emitter[] = [...fixed];
-    const agents = this.street?.agents ?? [];
-    for (const place of terraces) {
-      const spots = place.anchors!.map((a) => getLocation(here).points?.[a]).filter((p): p is NonNullable<typeof p> => !!p);
-      emitters.push(...terraceEmitters(spots, isOpen(place, state.day, state.hour, state.minute), agents));
-    }
+    // Cada terraza con la gente de la calle de su hueco, desplazada a la escena.
+    const open = (place: PlaceInfo): boolean => isOpen(place, state.day, state.hour, state.minute);
+    for (const slot of this.slots) emitters.push(...slotTerraceEmitters(slot, terraces, open, this.streets.find((e) => e.slot === slot)?.street.agents ?? []));
     // Dentro de un local: su gente, la que hay de verdad (Crowd), y sólo si está abierto.
     const crowd = this.crowd?.summary;
     if (inside && crowd) emitters.push({ layer: 'murmur', level: 0.8 * crowdLevel(crowd.open, crowd.visitors, inside.capacity) });
@@ -3979,7 +4049,7 @@ export class WorldScene extends Phaser.Scene {
     }
     // CRIME-01: un robo a otra persona a WITNESS.range tiles o menos (lo decide witnessOffer, sin marca de lejos): se
     // ofrece en el propio jugador (la víctima puede estar más lejos que el alcance de la E, y una fachada delante no lo tapa).
-    if (!riding && this.street?.witnessOffer(this.playerTile())) events.push({ kind: 'witness', x: this.player.x, y: this.player.y - 8 });
+    if (!riding && this.street?.witnessOffer(this.streetTile())) events.push({ kind: 'witness', x: this.player.x, y: this.player.y - 8 });
     // ALLEY-01: la oferta (a ≤3 tiles del vendedor, esperando) o la entrega (en el destino); en el jugador, como el robo.
     const errand = riding ? null : this.alleyTarget();
     if (errand) events.push({ kind: 'alley', x: this.player.x, y: this.player.y - 8, ...errand });
@@ -4335,14 +4405,14 @@ export class WorldScene extends Phaser.Scene {
    */
   private witnessRobbery(): void {
     const { dialogue } = this.services;
-    const seen = this.street?.witnessOffer(this.playerTile());
+    const seen = this.street?.witnessOffer(this.streetTile());
     if (!seen) return;
     const options = ['Avisar a la víctima', 'Llamar a la policía', 'No involucrarme'];
     const choices: WitnessChoice[] = ['warn', 'police', 'ignore'];
     const what = seen.consummated ? 'Le acaban de meter la mano en el bolsillo a alguien y el que lo ha hecho se aleja.' : 'Alguien se acerca demasiado a una persona distraída, con la mano cerca de su bolsillo.';
     dialogue.ask('Un robo', [what], options, (pick) => {
       const choice = choices[pick];
-      const r = this.street?.intervene(choice, this.playerTile());
+      const r = this.street?.intervene(choice, this.streetTile());
       if (!r?.ok) {
         if (choice !== 'ignore') dialogue.start('Un robo', ['Ya no hay nada que hacer: se ha ido o ha pasado el momento.']);
         return;
@@ -4487,7 +4557,7 @@ export class WorldScene extends Phaser.Scene {
     if (!r.first) return;
     state.setAlley(r.state);
     view.deal.interrupt(this.eventMinute(), 'player', this.playerTile());
-    const call = this.street?.reportAlley(this.playerTile());
+    const call = this.street?.reportAlley(this.streetTile());
     if (call?.sent) state.addReputation(reputationZone(state.locationId), REPUTATION_TRIGGERS['alley-report'].delta, `alley-report:${episode}`);
     this.persist();
     dialogue.start('Tú', [call?.sent ? 'Llamas a la policía y cuentas lo que pasa en el callejón. Una patrulla viene hacia aquí.' : 'Llamas a la policía y cuentas lo que pasa en el callejón. Ahora mismo no tienen a nadie libre: queda apuntado.']);
@@ -5940,7 +6010,8 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** Cambia de localización: guarda, funde a negro y rehace la Scene a la hora que sea ya. */
-  private go(locationId: string, spawnId: string, byTrain: boolean, minutes = 0): void {
+  private go(to: string, toSpawn: string, byTrain: boolean, minutes = 0): void {
+    const { location: locationId, spawn: spawnId } = cityExit(this.lastExterior, { location: to, spawn: toSpawn });
     if (this.leaving) return;
     const { state, hint } = this.services;
     this.leaving = true;

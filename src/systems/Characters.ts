@@ -5,6 +5,7 @@ import { findPoint, worldRoute } from './Navigation.ts';
 import { hashSeed, seededRng } from './MetroDaily.ts';
 import { weekIndex } from './Calendar.ts';
 import { getLocation } from './LocationSystem.ts';
+import { offsetIn } from './CityCompose.ts';
 import { crossingOf, minutesUntilWalk } from './Signals.ts';
 import { isOpen, placeOfPoint } from './Places.ts';
 import { isRainy, weatherAt } from './Weather.ts';
@@ -451,7 +452,8 @@ const CATCH_UP = 3;
  * le queda tras `minutes` de juego.
  */
 export function catchUp(def: CharacterDef, now: number, lag: number, minutes: number, here: string, pick?: RoutinePicker): number {
-  const seen = (w: Whereabouts): boolean => w.location === here && !w.inside;
+  // Desde una localización compuesta (CityCompose) también se ve lo que pasa en sus sectores.
+  const seen = (w: Whereabouts): boolean => offsetIn(here, w.location) !== null && !w.inside;
   const was = whereabouts(def, now - lag, pick);
   if (seen(was) && was.moving) return lag;
   const still = (w: Whereabouts): boolean => (seen(w) ? !w.moving && seen(was) && w.stop.point === was.stop.point : !seen(was));

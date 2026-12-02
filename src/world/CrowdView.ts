@@ -70,9 +70,12 @@ export class CrowdView {
 
   /** Tile pisable del sitio (el carrito de limpieza no se pinta atravesando nada: StreetLife.trolleyAt). */
   private readonly free: (tx: number, ty: number) => boolean;
+  /** OPEN-01B: de las coordenadas de los agentes (las de su sector) a las de la escena, en px; {0,0} fuera de una ciudad compuesta. */
+  private readonly offset: { x: number; y: number };
 
-  constructor(scene: Phaser.Scene, crowd: { readonly agents: readonly Agent[] }, weather: () => Weather, outdoor: boolean, hour?: () => number, free: (tx: number, ty: number) => boolean = () => true, stand: StandHook | null = null) {
+  constructor(scene: Phaser.Scene, crowd: { readonly agents: readonly Agent[] }, weather: () => Weather, outdoor: boolean, hour?: () => number, free: (tx: number, ty: number) => boolean = () => true, stand: StandHook | null = null, offset: { x: number; y: number } = { x: 0, y: 0 }) {
     this.scene = scene;
+    this.offset = offset;
     this.free = free;
     this.crowd = crowd;
     this.weather = weather;
@@ -104,11 +107,11 @@ export class CrowdView {
     const view = this.scene.cameras.main.worldView;
     if (time - this.gesturesAt >= GESTURE_EVERY_MS) {
       this.gesturesAt = time;
-      this.gestures = gestureSet(this.crowd.agents, view.centerX, view.centerY);
+      this.gestures = gestureSet(this.crowd.agents, view.centerX - this.offset.x, view.centerY - this.offset.y);
     }
     for (const a of this.crowd.agents) {
-      const px = a.x * 16 + 8;
-      const py = a.y * 16 + 16;
+      const px = a.x * 16 + 8 + this.offset.x;
+      const py = a.y * 16 + 16 + this.offset.y;
       if (px < view.x - MARGIN || px > view.right + MARGIN || py < view.y - MARGIN || py > view.bottom + MARGIN + 24) continue;
       // En la ducha no se ve: la puerta del cubículo la tapa (sale cuando acaba, ya andando).
       if (a.state === 'SHOWER' && !a.moving && a.path.length === 0) continue;
@@ -161,7 +164,7 @@ export class CrowdView {
       if (statue) sprite.setTint(STATUE_TINT);
       else if (sprite.isTinted) sprite.clearTint();
       const lift = settled ? (seatAt(a.point)?.lift ?? (a.act?.kit.includes('pedestal') ? PEDESTAL_LIFT : 0)) : 0;
-      sprite.place({ tx: a.x, ty: a.y, dir: a.dir, moving: a.moving, activity, lift, carry: a.carry, drink: a.drink, ambient }, time);
+      sprite.place({ tx: a.x + this.offset.x / 16, ty: a.y + this.offset.y / 16, dir: a.dir, moving: a.moving, activity, lift, carry: a.carry, drink: a.drink, ambient }, time);
     }
     // Las cosas de quien ya no está a la vista (o se ha ido del barrio), fuera.
     for (const [id, kit] of this.kits) {
@@ -245,7 +248,8 @@ export class CrowdView {
     show('cart', belongingKey('cart'), has('cart'), cx, cy, cy, a.dir === 'left');
     // Limpieza viaria: el carrito, empujado delante (aparcado al lado cuando barre) y la escoba en la mano, moviéndose al barrer.
     const sweeping = !a.moving && a.state === 'SWEEP';
-    const trolley = has('trolley') ? trolleyAt(a, this.free) : { x: px, y: py };
+    const local = has('trolley') ? trolleyAt(a, this.free) : null;
+    const trolley = local ? { x: local.x + this.offset.x, y: local.y + this.offset.y } : { x: px, y: py };
     show('trolley', belongingKey('trolley'), has('trolley'), trolley.x, trolley.y, trolley.y, trolley.x < px);
     const swing = Math.round(Math.sin(time / 180 + a.id) * 3);
     show('broom', belongingKey('broom'), has('broom') && sweeping, px + (a.dir === 'left' ? -9 : 9) + swing, py + 1, py + 1, a.dir === 'left');
