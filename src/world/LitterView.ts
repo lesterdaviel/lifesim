@@ -45,13 +45,10 @@ export class LitterView {
 
   private readonly scene: Phaser.Scene;
   private readonly litter: Litter;
-  /** Desplazamiento en px de la calle en la escena (OPEN-01B: su hueco en la ciudad); {0,0} en un barrio suelto. */
-  private readonly offset: { x: number; y: number };
 
-  constructor(scene: Phaser.Scene, litter: Litter, offset: { x: number; y: number } = { x: 0, y: 0 }) {
+  constructor(scene: Phaser.Scene, litter: Litter) {
     this.scene = scene;
     this.litter = litter;
-    this.offset = offset;
     build(scene);
   }
 
@@ -62,9 +59,9 @@ export class LitterView {
       if (this.images.has(it.id)) continue;
       // Cada pieza algo descolocada dentro de su tile, siempre igual para la misma.
       const h = hashSeed('litter-view', it.id);
-      const x = this.offset.x + it.tx * 16 + 8 + ((h % 7) - 3);
-      const y = this.offset.y + it.ty * 16 + 11 + (((h >>> 4) % 5) - 2);
-      const img = this.scene.add.image(x, y, key(it.kind)).setOrigin(0.5, 0.5).setDepth(this.offset.y + it.ty * 16 + 4).setFlipX((h & 1) === 1);
+      const x = it.tx * 16 + 8 + ((h % 7) - 3);
+      const y = it.ty * 16 + 11 + (((h >>> 4) % 5) - 2);
+      const img = this.scene.add.image(x, y, key(it.kind)).setOrigin(0.5, 0.5).setDepth(it.ty * 16 + 4).setFlipX((h & 1) === 1);
       img.setAlpha(0);
       this.scene.tweens.add({ targets: img, alpha: 1, duration: 400 });
       this.images.set(it.id, img);

@@ -34,14 +34,10 @@ export class WildlifeView {
   private readonly pigeons: Pigeons;
   private readonly dogSprites = new Map<number, DogSprite>();
   private readonly birdSprites: BirdSprite[];
-  /** Desplazamiento en px de `loc` en la escena (OPEN-01B: su hueco en la ciudad); {0,0} en un barrio suelto. */
-  private readonly offset: { x: number; y: number };
 
-  /** `player` (y el de update) va en tiles de `loc`, no de la escena. */
-  constructor(scene: Phaser.Scene, loc: LocationDef, street: StreetLife, day: number, hour: number, player: TilePoint, offset: { x: number; y: number } = { x: 0, y: 0 }) {
+  constructor(scene: Phaser.Scene, loc: LocationDef, street: StreetLife, day: number, hour: number, player: TilePoint) {
     this.scene = scene;
     this.street = street;
-    this.offset = offset;
     buildAnimalTextures(scene);
     this.dogs = new Dogs(loc, Math.random);
     // Mismo día y hora, mismas palomas en los mismos sitios al entrar.
@@ -71,8 +67,8 @@ export class WildlifeView {
     s.body.setVisible(visible);
     s.shadow.setVisible(visible);
     if (!visible) return;
-    const x = this.offset.x + Math.round(b.x * TILE + TILE / 2);
-    const y = this.offset.y + Math.round(b.y * TILE + TILE - 2);
+    const x = Math.round(b.x * TILE + TILE / 2);
+    const y = Math.round(b.y * TILE + TILE - 2);
     const phase = time + b.id * 97;
     let pose = 'stand';
     if (b.state === 'flee' || b.state === 'land') pose = Math.floor(phase / 80) % 2 ? 'fly1' : 'fly2';
@@ -107,8 +103,8 @@ export class WildlifeView {
   }
 
   private drawDog(d: Dog, s: DogSprite, time: number): void {
-    const x = this.offset.x + Math.round(d.x * TILE + TILE / 2);
-    const y = this.offset.y + Math.round(d.y * TILE + TILE - 1);
+    const x = Math.round(d.x * TILE + TILE / 2);
+    const y = Math.round(d.y * TILE + TILE - 1);
     let pose = d.state === 'sit' ? 'sit' : d.state === 'sniff' ? 'sniff' : 'stand';
     if (d.moving) {
       const beat = d.state === 'trot' ? 85 : 140;
@@ -121,8 +117,8 @@ export class WildlifeView {
     s.leash.clear();
     const owner = d.orphan ? undefined : this.street.agents.find((a) => a.id === d.owner);
     if (!owner) return;
-    const hx = this.offset.x + owner.x * TILE + TILE / 2 + (d.x < owner.x ? -4 : 4);
-    const hy = this.offset.y + owner.y * TILE + TILE - 9;
+    const hx = owner.x * TILE + TILE / 2 + (d.x < owner.x ? -4 : 4);
+    const hy = owner.y * TILE + TILE - 9;
     const cx = x + (d.dir === 'left' ? -4 : 4) * (pose === 'sit' ? 0.5 : 1);
     const cy = y - (pose === 'sniff' ? 4 : 7);
     const slack = Math.max(0, 3 - Math.hypot(hx - cx, hy - cy) / 8);
@@ -132,6 +128,6 @@ export class WildlifeView {
     s.leash.lineTo((hx + cx) / 2, (hy + cy) / 2 + slack);
     s.leash.lineTo(cx, cy);
     s.leash.strokePath();
-    s.leash.setDepth(Math.max(y, this.offset.y + owner.y * TILE + TILE) + 1);
+    s.leash.setDepth(Math.max(y, owner.y * TILE + TILE) + 1);
   }
 }

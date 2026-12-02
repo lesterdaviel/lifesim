@@ -66,7 +66,6 @@ import { clearForced, emergencyInfo, forceIncident } from './systems/Emergencies
 import { TRACK_DIAG } from './systems/MetroSystem';
 import { auditableLocations, auditVenues, lastTransitionError } from './systems/VenueAudit';
 import { getLocation } from './systems/LocationSystem';
-import { CITY_ID, safeRegisterCity } from './systems/CityCompose';
 import type { WorldScene as WorldSceneType } from './scenes/WorldScene';
 import { HUD } from './ui/HUD';
 import { commitmentLine, commitments, departureText, dueText, estimateTrip, guideInputOf, guideProgress, margin, marginLabel, review, travelHint, type TravelHint } from './systems/Agenda';
@@ -104,8 +103,6 @@ function requireEl(selector: string): HTMLElement {
   return el;
 }
 
-// OPEN-01B: la ciudad compuesta existe antes de restaurar la partida (una guardada en 'city' la necesita).
-safeRegisterCity();
 // La ranura que eligió la pantalla de inicio (systems/SaveSlots): sólo se lee y se guarda en ésa.
 const storage = gameStorage().base;
 const save = slotSave(storage, activeSlot(storage));
@@ -610,13 +607,6 @@ if (import.meta.env.DEV) {
     lifesim: {
       game,
       services,
-      // OPEN-01B: a la ciudad compuesta, en (tx, ty) o en el spawn district:start.
-      city: (tx?: number, ty?: number) => {
-        const start = getLocation(CITY_ID).spawns['district:start'];
-        const tile = { tx: tx ?? start.tx, ty: ty ?? start.ty };
-        (game.scene.getScene('World') as WorldSceneType).teleport(CITY_ID, tile, 'down');
-        return `${CITY_ID} (${tile.tx}, ${tile.ty})`;
-      },
       // Depuración de eventos de metro. forceEvent actúa en el próximo viaje en tren.
       forceEvent: (id: string) => events.forceEvent(id),
       listAvailableEvents: (to?: string) => console.table(events.listAvailableEvents({ ...now(), to })),
