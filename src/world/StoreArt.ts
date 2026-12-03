@@ -627,6 +627,313 @@ function drawPillar(ctx: Ctx): void {
   px(ctx, '#7a7e84', 3, h - 7, 10, 4);
 }
 
+// ------------------------------------------------------------- DEC-FIT-01 · material de fitness (design/Decathlon/fm*.jpeg)
+
+const FIT_BLACK = '#1c1e22';
+const FIT_GREY = '#3a3e46';
+const PANEL_WHITE = '#e6e8ea';
+const KRAFT = '#c8a070';
+const PPT_YELLOW = '#f2c84a';
+
+/** Cifra de 3 × 5 a 1 px (las de los probadores, `DIGITS`), en el color que toque. */
+function digits(ctx: Ctx, text: string, x: number, y: number, color: string): void {
+  let cx = x;
+  for (const ch of text) {
+    if (ch === ',') px(ctx, color, cx, y + 4, 1, 2);
+    else DIGITS[ch]?.forEach((row, ry) => [...row].forEach((c, rx) => c === 'X' && px(ctx, color, cx + rx, y + ry)));
+    cx += ch === ',' ? 2 : 4;
+  }
+}
+
+/**
+ * Tarima laminada de roble claro (fm.jpeg): el camino de madera entre las máquinas. Tablas de 4 px a lo largo, con la
+ * junta de testa en un sitio distinto por tabla y por variante (tres variantes: sin damero) y la veta en ruido.
+ */
+function drawLaminate(ctx: Ctx, v: number): void {
+  const oak = '#d8c4a0';
+  px(ctx, oak, 0, 0, TILE, TILE);
+  sprinkle(ctx, shade(oak, 0.05), TILE, TILE, 13 + v * 19, 14);
+  sprinkle(ctx, shade(oak, -0.06), TILE, TILE, 37 + v * 23, 10);
+  for (let r = 0; r < 4; r++) {
+    const y = r * 4;
+    px(ctx, shade(oak, -0.1), 0, y + 3, TILE, 1);
+    const joint = (r * 7 + v * 5 + 3) % TILE;
+    px(ctx, shade(oak, -0.14), joint, y, 1, 3);
+    px(ctx, shade(oak, ((r + v) % 3) * 0.02 - 0.02), 0, y, TILE, 1);
+  }
+}
+
+/** Mampara blanca de exposición, 1 × 2 (fm.jpeg): panel de melamina con canto de aluminio; 1, con la ficha azul A4. */
+function drawFitPartition(ctx: Ctx, v: number): void {
+  px(ctx, 'rgba(0,0,0,0.2)', 0, 30, TILE, 2);
+  px(ctx, '#9aa0a6', 0, 4, TILE, 27);
+  px(ctx, PANEL_WHITE, 0, 5, 15, 24);
+  px(ctx, '#f4f5f6', 0, 5, 15, 1);
+  px(ctx, shade(PANEL_WHITE, -0.08), 0, 22, 15, 7);
+  px(ctx, '#b4b8bc', 15, 4, 1, 27);
+  px(ctx, '#7a7e84', 0, 29, TILE, 2);
+  if (v === 1) {
+    // La ficha del producto: cartulina azul con el renglón blanco y la etiqueta de precio debajo.
+    px(ctx, '#2f4fa8', 4, 8, 7, 9);
+    textLine(ctx, 5, 10, 5, 3);
+    textLine(ctx, 5, 12, 4, 9);
+    px(ctx, PALETTE.white, 5, 18, 5, 3);
+    px(ctx, PPT_YELLOW, 8, 18, 2, 3);
+  }
+}
+
+/**
+ * Bici de exposición vista de perfil, 1 × 2, negra con su detalle azul (fm.jpeg, fm (3).jpeg): 0 estática vertical, 1
+ * elíptica con los brazos largos, 2 reclinada con respaldo de malla, 3 plegable en X. Etiqueta de precio en la consola.
+ */
+function drawFitBike(ctx: Ctx, v: number): void {
+  const blue = '#2f7fd8';
+  px(ctx, 'rgba(0,0,0,0.25)', 1, 30, 14, 2);
+  // Pies: la barra del suelo con sus tacos.
+  px(ctx, FIT_BLACK, 1, 29, 14, 2);
+  px(ctx, FIT_GREY, 1, 29, 14, 1);
+  if (v === 0) {
+    px(ctx, FIT_BLACK, 2, 18, 7, 10);
+    px(ctx, FIT_BLACK, 3, 17, 5, 1);
+    px(ctx, FIT_GREY, 3, 18, 2, 8);
+    px(ctx, blue, 6, 22, 2, 2);
+    px(ctx, FIT_BLACK, 4, 6, 2, 12);
+    px(ctx, FIT_BLACK, 9, 13, 2, 15);
+    px(ctx, FIT_BLACK, 8, 11, 6, 2);
+    px(ctx, FIT_GREY, 8, 11, 6, 1);
+    px(ctx, FIT_BLACK, 2, 4, 6, 3);
+    px(ctx, '#5aa8e0', 3, 5, 3, 1);
+  } else if (v === 1) {
+    // Elíptica: volante delante, raíles largos, dos brazos hasta arriba y la consola en medio.
+    px(ctx, FIT_BLACK, 1, 20, 6, 8);
+    px(ctx, FIT_GREY, 2, 21, 2, 6);
+    px(ctx, FIT_BLACK, 6, 26, 9, 2);
+    px(ctx, FIT_BLACK, 3, 2, 1, 19);
+    px(ctx, FIT_GREY, 3, 2, 1, 6);
+    px(ctx, FIT_BLACK, 7, 4, 1, 22);
+    px(ctx, FIT_BLACK, 10, 22, 4, 2);
+    px(ctx, FIT_BLACK, 4, 9, 4, 3);
+    px(ctx, '#5aa8e0', 5, 10, 2, 1);
+    px(ctx, blue, 11, 23, 2, 1);
+  } else if (v === 2) {
+    // Reclinada: respaldo alto de malla negra, asiento bajo y el volante delante, a ras de suelo.
+    px(ctx, FIT_BLACK, 1, 21, 5, 7);
+    px(ctx, FIT_BLACK, 2, 12, 2, 9);
+    px(ctx, FIT_BLACK, 1, 10, 4, 3);
+    px(ctx, FIT_BLACK, 5, 25, 9, 2);
+    px(ctx, FIT_BLACK, 6, 20, 6, 3);
+    for (let y = 8; y < 21; y++) for (let x = 9; x < 15; x++) if ((x + y) % 2 === 0) px(ctx, FIT_BLACK, x, y);
+    px(ctx, FIT_GREY, 9, 8, 6, 1);
+    px(ctx, FIT_BLACK, 8, 8, 1, 14);
+    px(ctx, blue, 2, 23, 2, 1);
+  } else {
+    // Plegable en X: dos tubos cruzados, el volante plateado y un respaldo pequeño.
+    for (let i = 0; i < 18; i++) {
+      px(ctx, FIT_BLACK, 2 + Math.round(i * 0.6), 11 + i, 2, 1);
+      px(ctx, FIT_BLACK, 13 - Math.round(i * 0.6), 11 + i, 2, 1);
+    }
+    px(ctx, '#9aa0a6', 4, 20, 6, 6);
+    px(ctx, '#c8ccd0', 5, 21, 2, 2);
+    px(ctx, FIT_BLACK, 9, 9, 5, 2);
+    px(ctx, FIT_BLACK, 11, 4, 3, 6);
+    px(ctx, FIT_BLACK, 1, 7, 4, 2);
+  }
+  px(ctx, PPT_YELLOW, 11, 1, 4, 3);
+  px(ctx, FIT_BLACK, 12, 2, 2, 1);
+}
+
+/**
+ * Cinta de correr de exposición de perfil, 2 × 2 (fm.jpeg, fm (4).jpeg): la banda larga sobre su chasis, el motor
+ * delante y la consola. 0, la grande con la consola alta y los botones de colores; 1, la compacta de consola baja.
+ */
+function drawFitTreadmill(ctx: Ctx, v: number): void {
+  const w = TILE * 2;
+  px(ctx, 'rgba(0,0,0,0.25)', 2, 29, w - 3, 3);
+  px(ctx, FIT_BLACK, 3, 23, w - 4, 6);
+  px(ctx, '#2a2d33', 9, 23, w - 11, 2);
+  px(ctx, shade('#2a2d33', 0.15), 9, 23, w - 11, 1);
+  px(ctx, FIT_GREY, 3, 26, w - 4, 1);
+  px(ctx, '#4a4e56', w - 3, 24, 2, 3);
+  px(ctx, '#d8383a', 5, 28, 2, 1);
+  // Carenado del motor.
+  px(ctx, FIT_BLACK, 2, 19, 9, 8);
+  px(ctx, FIT_GREY, 3, 19, 7, 1);
+  const top = v === 0 ? 3 : 11;
+  px(ctx, FIT_BLACK, 6, top + 6, 2, 21 - top);
+  px(ctx, FIT_BLACK, 6, top + 8, 11, 2);
+  px(ctx, FIT_GREY, 6, top + 8, 11, 1);
+  px(ctx, PALETTE.outline, 0, top, 15, v === 0 ? 8 : 6);
+  px(ctx, '#23262e', 1, top + 1, 13, v === 0 ? 6 : 4);
+  px(ctx, '#5aa8e0', 3, top + 2, 6, 2);
+  px(ctx, shade('#5aa8e0', 0.25), 3, top + 2, 3, 1);
+  if (v === 0) {
+    px(ctx, '#d8383a', 2, top + 5, 2, 1);
+    px(ctx, PPT_YELLOW, 5, top + 5, 2, 1);
+    px(ctx, '#4ab87a', 8, top + 5, 2, 1);
+  }
+  px(ctx, PPT_YELLOW, 11, top + 1, 4, 3);
+}
+
+/** Torre perforada de lubricantes, 1 × 2 (fm.jpeg): tres baldas de botes negros con tapón amarillo y el cartel azul. */
+function drawFitOilStand(ctx: Ctx): void {
+  const grey = '#a8adb2';
+  px(ctx, 'rgba(0,0,0,0.25)', 2, 29, 12, 3);
+  px(ctx, '#7a7e84', 3, 8, 10, 22);
+  px(ctx, grey, 4, 8, 8, 21);
+  for (let y = 10; y < 28; y += 3) for (let x = 5; x < 12; x += 2) px(ctx, shade(grey, -0.18), x, y);
+  for (const y of [13, 19, 25]) {
+    px(ctx, '#c8ccd0', 3, y + 3, 10, 1);
+    for (const x of [5, 8]) {
+      px(ctx, FIT_BLACK, x, y, 2, 3);
+      px(ctx, PPT_YELLOW, x, y - 1, 2, 1);
+    }
+  }
+  px(ctx, '#2f4fa8', 4, 1, 8, 7);
+  px(ctx, '#9fb6d8', 5, 2, 3, 3);
+  textLine(ctx, 5, 6, 6, 4);
+}
+
+/** Atril de metacrilato de «Zona test», 1 × 2 (fm.jpeg): la hoja blanca en su marco transparente y el pie. */
+function drawFitTestSign(ctx: Ctx): void {
+  px(ctx, 'rgba(0,0,0,0.2)', 3, 30, 10, 2);
+  px(ctx, '#c8ccd0', 4, 29, 8, 1);
+  px(ctx, '#b4c0c8', 7, 16, 1, 13);
+  px(ctx, '#c8d4dc', 2, 3, 12, 14);
+  px(ctx, PALETTE.white, 3, 4, 10, 12);
+  px(ctx, PALETTE.ink, 4, 5, 5, 1);
+  textLine(ctx, 4, 8, 8, 2, '#5a5f66');
+  textLine(ctx, 4, 10, 7, 6, '#5a5f66');
+  textLine(ctx, 4, 12, 8, 1, '#5a5f66');
+}
+
+/** Caja de esterillas puzle DF920, 1 × 1 (fm.jpeg): la caja blanca abierta con las losetas negras asomando. */
+function drawFitMatBox(ctx: Ctx): void {
+  px(ctx, 'rgba(0,0,0,0.25)', 1, 14, 15, 2);
+  for (let i = 0; i < 3; i++) {
+    const x = 2 + i * 2;
+    px(ctx, '#2a2d33', x, 1 + i, 9, 7);
+    for (let t = x; t < x + 9; t += 2) px(ctx, '#2a2d33', t, i, 1, 1);
+    px(ctx, '#3e434c', x, 1 + i, 9, 1);
+  }
+  px(ctx, '#9aa0a6', 1, 6, 14, 9);
+  px(ctx, '#f2f2f0', 2, 6, 12, 8);
+  px(ctx, PALETTE.ink, 3, 8, 3, 3);
+  px(ctx, '#9aa0a6', 4, 9, 1, 1);
+  textLine(ctx, 7, 8, 5, 3, PALETTE.ink);
+  px(ctx, PPT_YELLOW, 10, 11, 3, 2);
+}
+
+/** Cesta de la compra con ruedas, 1 × 1 (fm.jpeg): cuerpo negro calado, el aro azul de la marca y el asa. */
+function drawShopBasket(ctx: Ctx): void {
+  px(ctx, 'rgba(0,0,0,0.25)', 2, 14, 13, 2);
+  px(ctx, FIT_BLACK, 3, 5, 10, 9);
+  for (let y = 7; y < 13; y += 2) for (let x = 4 + (y % 4 === 1 ? 1 : 0); x < 12; x += 2) px(ctx, '#3a3e46', x, y);
+  px(ctx, SIGN_BLUE, 2, 4, 12, 2);
+  px(ctx, shade(SIGN_BLUE, 0.25), 2, 4, 12, 1);
+  px(ctx, FIT_BLACK, 4, 1, 1, 3);
+  px(ctx, FIT_BLACK, 11, 1, 1, 3);
+  px(ctx, FIT_BLACK, 4, 1, 8, 1);
+  px(ctx, '#4a4e56', 4, 14, 2, 1);
+  px(ctx, '#4a4e56', 10, 14, 2, 1);
+}
+
+/** El cartel «Primer Precio Técnico»: amarillo con tres renglones y, al lado, la cifra en blanco. */
+function pptSign(ctx: Ctx, x: number, y: number, price: string): void {
+  px(ctx, PPT_YELLOW, x, y, 7, 7);
+  textLine(ctx, x + 1, y + 1, 5, 1, PALETTE.ink);
+  textLine(ctx, x + 1, y + 3, 4, 2, PALETTE.ink);
+  textLine(ctx, x + 1, y + 5, 5, 3, PALETTE.ink);
+  const w = price.replace(',', '').length * 4 + 2;
+  px(ctx, PALETTE.white, x + 7, y, w + 1, 7);
+  digits(ctx, price, x + 8, y + 1, PALETTE.ink);
+}
+
+/**
+ * Estantería metálica gris perforada con los kits de musculación, 2 × 2 (fm (2).jpeg): arriba, la tapa de cartón
+ * inclinada con los discos dibujados y el precio; dentro, cajas kraft de discos, cajas de «KIT BAR» blancas y negras y la
+ * caja larga del kit de 50 kg. 0, la de 29,99 (kit de 10 kg); 1, la de maletines del kit de 20 kg, con el cartel azul
+ * de «Te ayudamos».
+ */
+function drawFitKitShelf(ctx: Ctx, v: number): void {
+  const w = TILE * 2;
+  const grey = '#9aa0a6';
+  px(ctx, 'rgba(0,0,0,0.25)', 1, 30, w - 2, 2);
+  px(ctx, '#6a6f76', 1, 9, w - 2, 22);
+  px(ctx, grey, 2, 10, w - 4, 20);
+  for (let y = 11; y < 29; y += 2) for (let x = 3; x < w - 3; x += 3) px(ctx, shade(grey, -0.15), x, y);
+  // Tapa de cartón con los discos y la barra dibujados.
+  px(ctx, shade(KRAFT, -0.2), 2, 5, 20, 5);
+  px(ctx, KRAFT, 2, 4, 20, 5);
+  px(ctx, shade(KRAFT, -0.3), 5, 5, 4, 3);
+  px(ctx, shade(KRAFT, -0.3), 12, 5, 4, 3);
+  px(ctx, shade(KRAFT, -0.3), 4, 8, 14, 1);
+  if (v === 0) pptSign(ctx, 4, 0, '29,99');
+  else {
+    px(ctx, '#2f4fa8', 22, 1, 8, 8);
+    textLine(ctx, 23, 3, 6, 4);
+    textLine(ctx, 23, 5, 5, 8);
+  }
+  // Tres baldas.
+  for (const y of [15, 21, 28]) px(ctx, '#c8ccd0', 2, y, w - 4, 1);
+  for (let i = 0; i < 4; i++) {
+    const c = shade(KRAFT, (i % 3) * 0.04 - 0.04);
+    px(ctx, c, 3 + i * 7, 11, 6, 4);
+    px(ctx, shade(c, 0.12), 3 + i * 7, 11, 6, 1);
+  }
+  if (v === 0) {
+    for (let i = 0; i < 2; i++) {
+      const x = 3 + i * 13;
+      px(ctx, PALETTE.white, x, 17, 12, 4);
+      px(ctx, FIT_BLACK, x, 17, 5, 4);
+      px(ctx, PALETTE.white, x + 1, 18, 3, 1);
+      px(ctx, FIT_BLACK, x + 8, 18, 2, 2);
+    }
+    px(ctx, KRAFT, 4, 23, 24, 5);
+    px(ctx, PALETTE.white, 8, 24, 14, 3);
+    px(ctx, FIT_BLACK, 12, 25, 2, 1);
+    px(ctx, FIT_BLACK, 17, 25, 2, 1);
+  } else {
+    for (let r = 0; r < 2; r++) for (let i = 0; i < 3; i++) {
+      const x = 3 + i * 9;
+      const y = 17 + r * 7;
+      px(ctx, FIT_BLACK, x, y, 8, 4);
+      px(ctx, '#3a3e46', x, y, 8, 1);
+      px(ctx, '#6a6f76', x + 3, y + 2, 2, 1);
+    }
+  }
+  // Etiquetas electrónicas de las baldas.
+  for (const y of [15, 21]) px(ctx, PALETTE.white, 24, y, 4, 2);
+}
+
+/**
+ * Góndola de combas y gomas, 2 × 2 (fm (2).jpeg): el cartel amarillo de «Primer Precio Técnico 2,99», combas colgadas
+ * en sus ganchos (amarillo flúor, turquesa, lila, azul y la de madera) y, debajo, las gomas planas de colores.
+ */
+function drawFitRopeGondola(ctx: Ctx): void {
+  const w = TILE * 2;
+  px(ctx, 'rgba(0,0,0,0.25)', 1, 30, w - 2, 2);
+  px(ctx, '#6a6f76', 1, 8, w - 2, 23);
+  px(ctx, '#d8dadc', 2, 9, w - 4, 20);
+  px(ctx, '#3a3e46', 1, 28, w - 2, 3);
+  pptSign(ctx, 1, 1, '2,99');
+  const ropes = ['#c8f03a', '#3fd8b8', '#b89ae8', '#2f5ad8', '#a8784a', '#c8f03a'];
+  ropes.forEach((c, i) => {
+    const x = 3 + i * 5;
+    px(ctx, '#7a7e84', x + 1, 10, 1, 2);
+    px(ctx, PPT_YELLOW, x, 9, 3, 1);
+    px(ctx, c, x, 12, 4, 6);
+    px(ctx, '#d8dadc', x + 1, 13, 2, 4);
+    px(ctx, shade(c, -0.25), x + 3, 13, 1, 5);
+  });
+  const bands = ['#f2c84a', '#d8803a', '#c0393a', '#2f4fa8', '#3fae49', '#e05aa8', '#5a3fa8'];
+  bands.forEach((c, i) => {
+    const x = 3 + i * 4;
+    px(ctx, c, x, 20, 3, 7);
+    px(ctx, shade(c, 0.2), x, 20, 3, 1);
+    px(ctx, PALETTE.white, x, 19, 3, 1);
+  });
+}
+
 // ------------------------------------------------------------- la nave por fuera (Alpha-09)
 
 /** Letras de 5 × 7 del rótulo de la fachada: sólo las de la palabra. */
@@ -772,4 +1079,15 @@ export function buildStoreTextures(scene: Phaser.Scene): void {
   for (let v = 0; v < 6; v++) make(scene, `prop-till-banner-${v}`, TILE, TILE * 2, (ctx) => drawTillBanner(ctx, v + 1));
   make(scene, 'prop-kraft-bags', TILE, TILE * 2, drawKraftBags);
   make(scene, 'prop-gift-card-totem', TILE, TILE * 2, drawGiftCardTotem);
+  // DEC-FIT-01 · material de fitness.
+  for (let v = 0; v < 3; v++) make(scene, `tile-floor-laminate-${v}`, TILE, TILE, (ctx) => drawLaminate(ctx, v));
+  for (let v = 0; v < 2; v++) make(scene, `prop-fit-partition-${v}`, TILE, TILE * 2, (ctx) => drawFitPartition(ctx, v));
+  for (let v = 0; v < 4; v++) make(scene, `prop-fit-bike-${v}`, TILE, TILE * 2, (ctx) => drawFitBike(ctx, v));
+  for (let v = 0; v < 2; v++) make(scene, `prop-fit-treadmill-${v}`, TILE * 2, TILE * 2, (ctx) => drawFitTreadmill(ctx, v));
+  make(scene, 'prop-fit-oil-stand', TILE, TILE * 2, drawFitOilStand);
+  make(scene, 'prop-fit-test-sign', TILE, TILE * 2, drawFitTestSign);
+  make(scene, 'prop-fit-mat-box', TILE, TILE, drawFitMatBox);
+  make(scene, 'prop-shop-basket', TILE, TILE, drawShopBasket);
+  for (let v = 0; v < 2; v++) make(scene, `prop-fit-kit-shelf-${v}`, TILE * 2, TILE * 2, (ctx) => drawFitKitShelf(ctx, v));
+  make(scene, 'prop-fit-rope-gondola', TILE * 2, TILE * 2, drawFitRopeGondola);
 }

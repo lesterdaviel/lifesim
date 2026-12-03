@@ -249,6 +249,16 @@ export type PropKind =
   | 'shelf-run'
   | 'shelf-front'
   | 'promo-bin'
+  // DEC-FIT-01 · material de fitness de Decathlon (design/Decathlon/fm*.jpeg, world/StoreArt).
+  | 'fit-partition'
+  | 'fit-bike'
+  | 'fit-treadmill'
+  | 'fit-oil-stand'
+  | 'fit-test-sign'
+  | 'fit-mat-box'
+  | 'shop-basket'
+  | 'fit-kit-shelf'
+  | 'fit-rope-gondola'
   // Hospital General de Vallesco (data/hospitalVenues.ts, world/HospitalArt.ts). 'dept-sign' ya es de Decathlon: el
   // rótulo de servicio del hospital es 'hosp-sign'. La ambulancia es decorado: sólo choca su fila base.
   | 'hosp-bed'

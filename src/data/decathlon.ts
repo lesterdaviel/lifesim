@@ -288,9 +288,21 @@ export const SECTORS: readonly Sector[] = [
   // ------------------------------------------------------------------ banda de abajo (entre sur y cajas)
   {
     id: 'fitness-mat', name: 'Material de fitness', plan: 'Fitness Mat', family: 'material', rect: R(1, 34, 8, 40),
-    props: [...all('treadmill', [[2, 36], [4, 36], [6, 36]]), ...all('exercise-bike', [[2, 39], [4, 39]]), at('rower', 6, 39)],
-    browse: [[3, 37, 'up'], [7, 37, 'up'], [8, 39, 'left']],
-    look: { tx: 4, ty: 36, lines: ['Cintas de correr y bicis estáticas de exposición, enchufadas. Una marca 4,2 km: alguien ha estado aquí un buen rato.'] },
+    // DEC-FIT-01 · la esquina de las fotos (design/Decathlon/fm*.jpeg): al fondo, la fila de bicis delante de las mamparas
+    // blancas, sobre su estera; en medio, las cintas de perfil con la torre de lubricantes y el atril de «Zona test»;
+    // abajo, contra el pasillo de cajas, la caja de esterillas puzle, una cesta y las estanterías de kits y de combas con
+    // su «Primer Precio Técnico». Caminos de tarima clara (FIT_LAMINATE) entre las esteras de goma.
+    props: [
+      ...[0, 1, 0, 0, 1, 0, 0, 0].map((v, i) => ({ ...at('fit-partition', 1 + i, 34), variant: v })),
+      ...[0, 0, 1, 0, 2, 3, 0].map((v, i) => ({ ...at('fit-bike', 1 + i, 35), variant: v })),
+      { ...at('fit-treadmill', 1, 38), variant: 0 }, { ...at('fit-treadmill', 3, 38), variant: 1 },
+      at('fit-oil-stand', 5, 38), at('fit-test-sign', 6, 38),
+      at('fit-mat-box', 1, 40), at('shop-basket', 2, 40),
+      { ...at('fit-kit-shelf', 5, 40), variant: 0 }, at('fit-rope-gondola', 7, 40),
+    ],
+    browse: [[2, 39, 'up'], [3, 36, 'up'], [4, 40, 'right']],
+    look: { tx: 3, ty: 38, lines: ['Cintas de correr y bicis estáticas de exposición, en fila sobre su estera. Un cartel: «Zona test». La de la consola de botones marca 4,2 km: alguien ha estado aquí un buen rato.', 'Al lado, los kits de discos a 29,99 en sus cajas de cartón, y combas de colores a 2,99.'] },
+    sign: [3, 41],
   },
   {
     id: 'fitness-hombre', name: 'Fitness hombre', plan: 'Fitness Hombre', family: 'material', rect: R(11, 33, 19, 40),
@@ -381,6 +393,9 @@ export const sectorAt = (tx: number, ty: number): Sector | undefined => SECTORS.
 
 const QUEUE_TILES = new Set(CHECKOUTS.flatMap((c) => c.queue.map((q) => `${q.tx},${q.ty}`)));
 
+/** DEC-FIT-01 · Caminos de tarima clara del material de fitness: la fila de delante de las bicis, el paso junto a las cintas y lo de abajo. */
+const FIT_LAMINATE: readonly Rect[] = [R(1, 36, 8, 36), R(5, 37, 8, 38), R(1, 39, 8, 40)];
+
 /**
  * Muro arriba (dos filas), a los lados y abajo; la puerta en la penúltima fila. Debajo del pasillo de cajas sólo hay
  * nave en la franja de cajas y salida. Pasillos de hormigón, colas ('e', delimitadas por los postes con cinta de FRONT), fitness de goma.
@@ -396,6 +411,7 @@ function ground(): string[] {
       else if (y >= CHECKOUT_Y && x < CHECKOUT_X0) r += 'W';
       else if (QUEUE_TILES.has(`${x},${y}`)) r += 'e';
       else if (inAisle(x, y)) r += 'h';
+      else if (FIT_LAMINATE.some((f) => inRect(f, x, y))) r += 'j';
       else if (inRect(fitness, x, y)) r += 'm';
       else r += 't';
     }

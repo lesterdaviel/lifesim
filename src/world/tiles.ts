@@ -92,6 +92,8 @@ export const TILES: Readonly<Record<string, TileDef>> = {
   // DEC-02: cola delimitada de las cajas de Decathlon: el mismo hormigón, delimitada por postes con cinta (props). Tres
   // variantes de ruido: con dos, la elección por posición sería un damero.
   e: { key: 'tile-floor-queue', solid: false, variants: 3 },
+  // DEC-FIT-01 · tarima de roble claro del material de fitness (fm.jpeg): el camino entre las máquinas.
+  j: { key: 'tile-floor-laminate', solid: false, variants: 3 },
 };
 
 export interface PropDef {
@@ -426,6 +428,16 @@ export const PROPS: Readonly<Record<PropKind, PropDef>> = {
   'shelf-run': { key: 'prop-shelf-run', tilesHigh: 1, variants: 4 },
   'shelf-front': { key: 'prop-shelf-front', tilesHigh: 2, variants: 4 },
   'promo-bin': { key: 'prop-promo-bin', tilesHigh: 2, shadow: [14, 3] },
+  // DEC-FIT-01 · material de fitness (design/Decathlon/fm*.jpeg): decorado de exposición, sólo choca la fila base.
+  'fit-partition': { key: 'prop-fit-partition', tilesHigh: 2, variants: 2, defaultVariant: 0 },
+  'fit-bike': { key: 'prop-fit-bike', tilesHigh: 2, variants: 4 },
+  'fit-treadmill': { key: 'prop-fit-treadmill', tilesHigh: 2, tilesWide: 2, variants: 2 },
+  'fit-oil-stand': { key: 'prop-fit-oil-stand', tilesHigh: 2 },
+  'fit-test-sign': { key: 'prop-fit-test-sign', tilesHigh: 2 },
+  'fit-mat-box': { key: 'prop-fit-mat-box', tilesHigh: 1 },
+  'shop-basket': { key: 'prop-shop-basket', tilesHigh: 1 },
+  'fit-kit-shelf': { key: 'prop-fit-kit-shelf', tilesHigh: 2, tilesWide: 2, variants: 2 },
+  'fit-rope-gondola': { key: 'prop-fit-rope-gondola', tilesHigh: 2, tilesWide: 2 },
   // HOSP-01 · Hospital General (data/hospitalVenues.ts, world/HospitalArt): sólo la fila base de cada mueble choca.
   'hosp-bed': { key: 'prop-hosp-bed', tilesHigh: 2, shadow: [12, 3] },
   'er-bed': { key: 'prop-er-bed', tilesHigh: 2, shadow: [12, 3] },

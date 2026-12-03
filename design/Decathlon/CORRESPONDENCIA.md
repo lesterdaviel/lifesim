@@ -11,6 +11,8 @@ Fuentes que se han abierto de verdad (en esta carpeta):
 | `8b6496bb-10c4-4a32-98d1-d8938f97c296.png` | Foto de la fachada: listones de madera, franja azul y logotipo | **Aplicada en Alpha-09**: la calle Polígono Norte (`data/poligonoNorte.ts`), con la nave de listones, el rótulo blanco, la franja azul y la planta baja de cristal (`world/StoreArt` `drawMegastore`) |
 | `97bd2945-76b3-4804-be43-c805731ff522.png` | Foto de camping: tienda blanca y gris montada en el suelo, techo oscuro con líneas de luz | Tercera variante de `camping-tent` (blanca con doble techo gris); tubos de luz en hilera sobre los pasillos |
 | `9cb4e2ad-43b9-4b0d-83ed-3db1ae7a0898.png` | Foto de un pasillo de góndolas largas y llenas, suelo de hormigón claro | Góndolas `shelf-run` / `shelf-front` en tramos continuos, con producto denso y una gama por familia; suelo de pasillo `h` |
+| `fm.jpeg`, `fm (3).jpeg`, `fm (4).jpeg` | Fotos de material de fitness: cintas de perfil sobre esteras grises, fila de bicis y elípticas ante mamparas blancas, torre de lubricantes, atril «Zona test», caja de esterillas DF920, cesta; camino de tarima clara | **DEC-FIT-01**: sección `fitness-mat` (esquina inferior izquierda): `fit-treadmill`, `fit-bike`, `fit-partition`, `fit-oil-stand`, `fit-test-sign`, `fit-mat-box`, `shop-basket` y el suelo `j` (world/StoreArt) |
+| `fm (2).jpeg` | Foto de la estantería gris perforada de kits de musculación («Primer Precio Técnico 29,99», KIT BAR 20 KG) y la góndola de combas y gomas (2,99) | **DEC-FIT-01**: `fit-kit-shelf` y `fit-rope-gondola` |
 | `../references/uniforms/*.webp` | Fotos del uniforme (Alpha-07) | Chaleco del personal, sin cambios |
 
 No hay foto de zapatillas ni de la pista de pádel: el calzado y la pista salen sólo del plano.
