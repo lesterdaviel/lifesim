@@ -82,7 +82,7 @@ const PROPS: readonly PropPlacement[] = [
   ...parked(28, [3, 7, 11, 15, 19, 23, 27, 31, 42, 46, 50]),
   ...many('plane-tree', [[3, 25], [11, 25], [19, 25], [27, 25], [45, 25], [53, 25]]),
   at('parking-sign', 36, 18),
-  // El borde: farolas, la marquesina del autobús (sólo decorado: aquí no para ninguna línea) y un contenedor.
+  // El borde: farolas, la marquesina del autobús (parada de la B1, BUS_PN) y un contenedor.
   ...many('street-lamp', [[8, 31], [24, 31], [44, 31]]),
   at('bus-stop', 30, 31),
   at('container', 52, 31),
@@ -106,13 +106,15 @@ const POINTS: Record<string, PointDef> = {
   // Quien espera a alguien a la puerta, con la bolsa.
   PN_DECATHLON_WAIT_01: p(36, 15, 'wait', 'up'),
   PN_DECATHLON_WAIT_02: p(41, 16, 'wait', 'left'),
+  // AGENT-V2-07 · la parada de la B1 (data/busLines.ts), junto a la marquesina.
+  BUS_PN: p(31, 30, 'wait', 'down'),
 };
 
 const LINKS: readonly (readonly [string, string])[] = [
   ['PN_DECATHLON_ENTRANCE', 'pn-14-48'], ['pn-14-48', 'PN_METRO_ENTRANCE'], ['pn-14-48', 'EDGE_PN_E'],
   ['EDGE_PN_W', 'pn-16-33'], ['pn-16-33', 'PN_DECATHLON_ENTRANCE'],
   ['PN_DECATHLON_ENTRANCE', 'pn-17-38'], ['pn-17-38', 'pn-25-38'], ['pn-25-38', 'pn-26-38'], ['pn-26-38', 'pn-30-38'],
-  ['EDGE_PN_SW', 'pn-30-38'], ['pn-30-38', 'EDGE_PN_SE'],
+  ['EDGE_PN_SW', 'pn-30-38'], ['pn-30-38', 'EDGE_PN_SE'], ['BUS_PN', 'pn-30-38'],
   // El pasillo del aparcamiento, de coche en coche hasta el paso.
   ['PN_PARK_01', 'PN_PARK_02'], ['PN_PARK_02', 'PN_PARK_03'], ['PN_PARK_03', 'PN_PARK_04'], ['PN_PARK_04', 'pn-26-38'], ['pn-26-38', 'PN_PARK_05'],
   ['PN_DECATHLON_WAIT_01', 'PN_DECATHLON_ENTRANCE'], ['PN_DECATHLON_WAIT_02', 'PN_DECATHLON_ENTRANCE'],

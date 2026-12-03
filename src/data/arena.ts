@@ -91,6 +91,7 @@ const at = (kind: PropKind, tx: number, ty: number): PropPlacement => ({ kind, t
 const many = (kind: PropKind, cells: readonly (readonly [number, number])[]): PropPlacement[] => cells.map(([x, y]) => at(kind, x, y));
 
 const PROPS: readonly PropPlacement[] = [
+  at('bus-stop', 32, 30), // AGENT-V2-07 · la marquesina de la B1 (BUS_AR)
   // Los tornos: dos por puerta, pegados a la fachada; entre ellos, el paso.
   ...ARENA_GATES.flatMap((x) => many('turnstile', [[x - 1, 16], [x + 1, 16]])),
   // Las vallas de las colas: un pasillo por puerta, de la explanada al torno.
@@ -125,6 +126,7 @@ const NORTH = [2, 11, 14, 19, 27, 35, 41, 43, 50] as const;
 const PLAZA = [11, 19, 27, 35, 43, 50] as const;
 
 const POINTS: Record<string, PointDef> = {
+  BUS_AR: p(33, 29, 'wait', 'up'), // AGENT-V2-07 · parada de la B1 (data/busLines.ts)
   EDGE_AR_NW: p(0, 23, 'edge'), EDGE_AR_NE: p(W - 1, 23, 'edge'),
   EDGE_AR_SW: p(0, 29, 'edge'), EDGE_AR_SE: p(W - 1, 29, 'edge'),
 
@@ -181,6 +183,7 @@ type Link = readonly [string, string];
 const chain = (...ids: string[]): Link[] => ids.slice(1).map((id, i) => [ids[i], id] as const);
 
 const LINKS: readonly Link[] = [
+  ['BUS_AR', 'ar-s31'],
   // Acera norte, por el bordillo, y sus dos pasos.
   ...chain('EDGE_AR_NW', ...NORTH.map((x) => `ar-n${pad(x)}`), 'EDGE_AR_NE'),
   ['ar-n14', 'ar-s14'], ['ar-n41', 'ar-s41'],

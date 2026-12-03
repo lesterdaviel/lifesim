@@ -97,6 +97,7 @@ const many = (kind: PropKind, cells: readonly (readonly [number, number])[]): Pr
 
 // Las columnas 19–23 (paso de cebra y bajada por la plaza, filas 9–25) quedan sin props: por ahí pasa el carrito de limpieza.
 const PROPS: readonly PropPlacement[] = [
+  at('bus-stop', 37, 25), // AGENT-V2-07 · la marquesina de la B1 (BUS_CAS)
   // Delante de la boca de metro: el plano del barrio. El tablón, en la acera central, fuera del paso.
   at('metro-totem', 43, 9),
   at('notice-board', 36, 14),
@@ -133,6 +134,7 @@ const SOUTH = [9, 17, 21, 36, 44] as const;
 const RASTRO = [17, 44] as const;
 
 const POINTS: Record<string, PointDef> = {
+  BUS_CAS: p(38, 24, 'wait', 'down'), // AGENT-V2-07 · parada de la B1 (data/busLines.ts)
   EDGE_CAS_NW: p(0, 10, 'edge'), EDGE_CAS_NE: p(W - 1, 10, 'edge'),
   EDGE_CAS_MW: p(0, 15, 'edge'), EDGE_CAS_ME: p(W - 1, 15, 'edge'),
   EDGE_CAS_SW: p(0, 24, 'edge'), EDGE_CAS_SE: p(W - 1, 24, 'edge'),
@@ -178,6 +180,7 @@ type Link = readonly [string, string];
 const chain = (...ids: string[]): Link[] => ids.slice(1).map((id, i) => [ids[i], id] as const);
 
 const LINKS: readonly Link[] = [
+  ['BUS_CAS', 'cas-s36'],
   ...chain('EDGE_CAS_NW', ...NORTH.map((x) => `cas-n${pad(x)}`), 'EDGE_CAS_NE'),
   ...chain('EDGE_CAS_MW', ...MID.map((x) => `cas-m${pad(x)}`), 'EDGE_CAS_ME'),
   ...chain('EDGE_CAS_SW', ...SOUTH.map((x) => `cas-s${pad(x)}`), 'EDGE_CAS_SE'),

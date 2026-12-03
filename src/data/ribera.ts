@@ -101,6 +101,8 @@ const PROPS: readonly PropPlacement[] = [
   // Farolas de la calle y del paseo, y la máquina de bebidas del colmado.
   ...many('street-lamp-art', [[4, 10], [17, 10], [28, 10], [37, 10], [12, 22], [23, 22], [34, 22]]),
   at('vending', 23, 10),
+  // AGENT-V2-07 · las dos paradas del B1 (data/busLines.ts), en la acera norte: la fila 9 queda libre para pasar.
+  at('bus-stop', 18, 10), at('bus-stop', 34, 10),
   ...many('planter', [[2, 10], [33, 10], [1, 12], [38, 12]]),
   // La plaza del metro: el quiosco de helados y árboles alrededor.
   at('ice-cream-kiosk', 22, 17),
@@ -145,6 +147,8 @@ const POINTS: Record<string, PointDef> = {
   // La boca del metro: por aquí se entra y aquí aparece quien sale (el spawn de la estación). Nadie se queda encima:
   // quien espera a alguien lo hace a los lados, mirando a la salida.
   RB_METRO_FRONT: p(19, 18, 'entrance', 'up'),
+  // Las paradas del B1, al lado de su marquesina.
+  BUS_RB_OESTE: p(21, 10, 'wait', 'down'), BUS_RB_ESTE: p(36, 9, 'wait', 'down'),
   RB_METRO_MEET_01: p(18, 18, 'wait', 'right'), RB_METRO_MEET_02: p(20, 18, 'wait', 'left'),
   RB_ICE_CREAM_01: p(22, 18, 'wait', 'up'), RB_ICE_CREAM_02: p(23, 18, 'wait', 'up'),
 
@@ -181,6 +185,7 @@ const LINKS: readonly Link[] = [
   ...chain('EDGE_RIBERA_NW', 'RB_DANCE_ENTRANCE', 'rb-n06', 'RB_BAR_ENTRANCE', 'rb-n10', 'RB_ARCADE_ENTRANCE', 'rb-n16', 'rb-n20',
     'RB_COLMADO_ENTRANCE', 'RB_SPORTS_ENTRANCE', 'rb-n30', 'RB_RES_2_ENTRANCE', 'EDGE_RIBERA_NE'),
   ['RB_BAR_TERRACE_01', 'rb-n06'], ['RB_BAR_TERRACE_02', 'rb-n10'],
+  ['BUS_RB_OESTE', 'rb-n20'], ['BUS_RB_ESTE', 'RB_RES_2_ENTRANCE'],
   // Acera sur.
   ...chain('EDGE_RIBERA_SW', 'rb-s03', 'RB_CAFE_ENTRANCE', 'rb-s07', 'rb-s09', 'rb-s11', 'RB_CASAMAR_ENTRANCE', 'rb-s14', 'rb-s16',
     'rb-s24', 'rb-s30', 'rb-s38', 'EDGE_RIBERA_SE'),

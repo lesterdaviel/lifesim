@@ -96,6 +96,7 @@ const at = (kind: PropKind, tx: number, ty: number): PropPlacement => ({ kind, t
 const many = (kind: PropKind, cells: readonly (readonly [number, number])[]): PropPlacement[] => cells.map(([x, y]) => at(kind, x, y));
 
 const PROPS: readonly PropPlacement[] = [
+  at('bus-stop', 35, 8), // AGENT-V2-07 · la marquesina de la B1 (BUS_PC)
   // Bordillo de la calle: plátanos y farolas de forja alternos, sin tapar los pasos de cebra.
   ...many('plane-tree', [[2, 10], [16, 10], [27, 10], [41, 10], [53, 10]]),
   ...many('street-lamp-art', [[9, 10], [21, 10], [34, 10], [44, 10], [9, 14], [21, 14], [34, 14], [44, 14]]),
@@ -133,6 +134,7 @@ const DOWN_N = [3, 19, 25, 31, 36, 44, 52] as const;
 const DOWN_S = [3, 15, 21, 28, 36, 43, 53] as const;
 
 const POINTS: Record<string, PointDef> = {
+  BUS_PC: p(36, 9, 'wait', 'down'), // AGENT-V2-07 · parada de la B1 (data/busLines.ts)
   // Los bordes: el resto de la ciudad. Por las dos aceras de la calle y por los tres paseos de la plaza, a los dos lados.
   EDGE_PC_NW: p(0, 9, 'edge'), EDGE_PC_NE: p(W - 1, 9, 'edge'),
   EDGE_PC_SW: p(0, 15, 'edge'), EDGE_PC_SE: p(W - 1, 15, 'edge'),
@@ -196,6 +198,7 @@ const sorted = (pre: string): string[] => Object.keys(POINTS).filter((k) => k.st
 const to = (pre: string, node: string): Link[] => Object.keys(POINTS).filter((k) => k.startsWith(pre)).map((k): Link => [k, node]);
 
 const LINKS: readonly Link[] = [
+  ['BUS_PC', 'pc-n38'],
   // Acera norte: de borde a borde, por el centro de la acera; puertas y escaparates a un lado.
   ...chain('EDGE_PC_NW', 'pc-n03', 'pc-xw-n', 'pc-n10', 'pc-n17', 'pc-n24', 'pc-n31', 'pc-n38', 'pc-n45', 'pc-xe-n', 'pc-n52', 'EDGE_PC_NE'),
   ['PC_PIZZA_ENTRANCE', 'pc-n03'], ['PC_RECUERDOS_ENTRANCE', 'pc-n10'], ['PC_MODA_ENTRANCE', 'pc-n17'], ['PC_PUERTA_9_ENTRANCE', 'pc-n24'],

@@ -26,6 +26,9 @@ paleta del proyecto. Los ids de modelo son genéricos, sin marca.
 Los pesos salen de los genéricos de la misma silueta (urbano 14→9, compacto 22→14, SUV compacto 12→6, SUV 5→2):
 cada familia pesa lo mismo que antes y el reparto del tráfico no cambia.
 
+Revisión estética: aprobada por el usuario el 2 de diciembre de 2026, sobre la hoja de contacto v2 (SUV con más
+chapa y menos cristal y trasera distinta entre medio y rústico; cupé de luneta corta frente al fastback de caída larga).
+
 ## Orientaciones
 
 El renderer de tráfico (`world/TrafficView.ts`) pinta los coches de perfil en 3/4 hacia el sur, mirando al este, y

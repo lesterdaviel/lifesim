@@ -72,6 +72,7 @@ const at = (kind: PropKind, tx: number, ty: number): PropPlacement => ({ kind, t
 const many = (kind: PropKind, cells: readonly (readonly [number, number])[]): PropPlacement[] => cells.map(([x, y]) => at(kind, x, y));
 
 const PROPS: readonly PropPlacement[] = [
+  at('bus-stop', 29, 9), // AGENT-V2-07 · la marquesina de la B1 (BUS_CA)
   // Delante de la boca de metro: el plano del barrio. El tablón, en la acera central, fuera del paso.
   at('metro-totem', 47, 9),
   at('notice-board', 40, 14),
@@ -109,6 +110,7 @@ const SOUTH = [3, 12, 20, 23, 28, 36, 44] as const;
 const MID = [12, 23, 38] as const;
 
 const POINTS: Record<string, PointDef> = {
+  BUS_CA: p(30, 10, 'wait', 'down'), // AGENT-V2-07 · parada de la B1 (data/busLines.ts)
   EDGE_CA_NW: p(0, 10, 'edge'), EDGE_CA_NE: p(W - 1, 10, 'edge'),
   EDGE_CA_MW: p(0, 15, 'edge'), EDGE_CA_ME: p(W - 1, 15, 'edge'),
   EDGE_CA_SW: p(0, 24, 'edge'), EDGE_CA_SE: p(W - 1, 24, 'edge'),
@@ -145,6 +147,7 @@ type Link = readonly [string, string];
 const chain = (...ids: string[]): Link[] => ids.slice(1).map((id, i) => [ids[i], id] as const);
 
 const LINKS: readonly Link[] = [
+  ['BUS_CA', 'ca-n32'],
   ...chain('EDGE_CA_NW', ...NORTH.map((x) => `ca-n${pad(x)}`), 'EDGE_CA_NE'),
   ...chain('EDGE_CA_MW', ...MID.map((x) => `ca-m${pad(x)}`), 'EDGE_CA_ME'),
   ...chain('EDGE_CA_SW', ...SOUTH.map((x) => `ca-s${pad(x)}`), 'EDGE_CA_SE'),

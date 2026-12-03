@@ -31,7 +31,7 @@ export const INTERACTION = {
   tie: 1.5,
 } as const;
 
-export type InteractKind = 'portal' | 'npc' | 'terminal' | 'rack' | 'spot' | 'station' | 'court' | 'pitch' | 'seat' | 'dock' | 'bike' | 'inspect' | 'event' | 'emergency' | 'witness' | 'alley';
+export type InteractKind = 'portal' | 'npc' | 'terminal' | 'rack' | 'spot' | 'station' | 'court' | 'pitch' | 'seat' | 'dock' | 'busStop' | 'bike' | 'inspect' | 'event' | 'emergency' | 'witness' | 'alley';
 
 /** Quién gana en un empate: salir y entrar primero, luego personas, luego lo que se usa, luego sentarse, y lo que sólo se mira, lo último. */
 export const PRIORITY: Readonly<Record<InteractKind, number>> = {
@@ -48,6 +48,8 @@ export const PRIORITY: Readonly<Record<InteractKind, number>> = {
   // BIKE-01 · una bici aparcada (systems/Cycling): después de sentarse, antes de lo que sólo se mira.
   // Una estación de bici compartida (data/bikeShare.ts): gana a la bici aparcada a su lado (devolver antes que montar).
   dock: 7.4,
+  // AGENT-V2-07 · una parada de autobús (data/busLines.ts): justo antes de la estación de bici (orden total, sin empates).
+  busStop: 7.3,
   bike: 7.5,
   inspect: 8,
   event: 9,

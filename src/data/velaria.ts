@@ -104,6 +104,7 @@ const at = (kind: PropKind, tx: number, ty: number): PropPlacement => ({ kind, t
 const many = (kind: PropKind, cells: readonly (readonly [number, number])[]): PropPlacement[] => cells.map(([x, y]) => at(kind, x, y));
 
 const PROPS: readonly PropPlacement[] = [
+  at('bus-stop', 30, 8), // AGENT-V2-07 · la marquesina de la B1 (BUS_VL)
   // Bordillo de la avenida: plátanos y farolas de forja alternos, sin tapar ninguna puerta ni la parada de taxis.
   ...many('plane-tree', [[5, 10], [26, 10], [37, 10], [46, 10], [5, 17], [26, 17], [42, 17]]),
   ...many('street-lamp-art', [[1, 10], [17, 10], [25, 10], [42, 10], [1, 17], [12, 17], [33, 17]]),
@@ -135,6 +136,7 @@ const SOUTH_DOORS = [3, 15, 39, 45] as const;
 const MARQUES_DOORS = [3, 9, 15, 21, 27, 33, 39, 45] as const;
 
 const POINTS: Record<string, PointDef> = {
+  BUS_VL: p(31, 9, 'wait', 'down'), // AGENT-V2-07 · parada de la B1 (data/busLines.ts)
   // Los bordes: el resto de la ciudad, por las dos aceras de la avenida y las dos de la Calle Marqués.
   EDGE_VL_NW: p(0, 9, 'edge'), EDGE_VL_NE: p(W - 1, 9, 'edge'),
   EDGE_VL_SW: p(0, 16, 'edge'), EDGE_VL_SE: p(W - 1, 16, 'edge'),
@@ -194,6 +196,7 @@ type Link = readonly [string, string];
 const chain = (...ids: string[]): Link[] => ids.slice(1).map((id, i) => [ids[i], id] as const);
 
 const LINKS: readonly Link[] = [
+  ['BUS_VL', 'vl-xe-n'],
   // Acera norte de la avenida, por el centro de la acera; los escaparates y las puertas, a un lado.
   ...chain('EDGE_VL_NW', 'vl-n02', 'vl-n07', 'vl-xw-n', 'vl-n13', 'vl-n21', 'vl-n29', 'vl-xe-n', 'vl-n35', 'vl-n40', 'vl-n45', 'EDGE_VL_NE'),
   ['VL_ORIOL_ENTRANCE', 'vl-n02'], ['VL_BRISA_ENTRANCE', 'vl-n07'], ['VL_FERRANT_ENTRANCE', 'vl-n13'], ['VL_HOTEL_ENTRANCE', 'vl-n21'],

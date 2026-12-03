@@ -86,6 +86,7 @@ const many = (kind: PropKind, cells: readonly (readonly [number, number])[]): Pr
 
 // Las filas 10 y 14 y las columnas 10, 22, 45 y 46 de la losa quedan sin props: por ahí va la gente.
 const PROPS: readonly PropPlacement[] = [
+  at('bus-stop', 38, 9), // AGENT-V2-07 · la marquesina de la B1 (BUS_LU)
   at('metro-totem', 30, 9),
   at('notice-board', 18, 13),
   ...many('tree', [[27, 2], [29, 2]]),
@@ -110,6 +111,7 @@ const NORTH = [5, 10, 16, 22, 28, 33, 37, 41, 50, 54, 58] as const;
 const SOUTH = [5, 10, 15, 22, 24, 28, 33, 37, 41, 50, 54, 58] as const;
 
 const POINTS: Record<string, PointDef> = {
+  BUS_LU: p(39, 10, 'wait', 'down'), // AGENT-V2-07 · parada de la B1 (data/busLines.ts)
   // Umbrales de portal por donde sale la gente al resto de la ciudad; la calle está cerrada.
   EDGE_LU_W: p(5, 15, 'edge'), EDGE_LU_E: p(28, 15, 'edge'),
   ...Object.fromEntries(NORTH.map((x) => [`lu-n${pad(x)}`, p(x, 10, 'path')])),
@@ -134,6 +136,7 @@ type Link = readonly [string, string];
 const chain = (...ids: string[]): Link[] => ids.slice(1).map((id, i) => [ids[i], id] as const);
 
 const LINKS: readonly Link[] = [
+  ['BUS_LU', 'lu-n37'],
   ...chain(...NORTH.map((x) => `lu-n${pad(x)}`)),
   ...chain(...SOUTH.map((x) => `lu-s${pad(x)}`)),
   ['lu-n10', 'lu-cw'], ['lu-cw', 'lu-s10'], ['lu-n22', 'lu-ce'], ['lu-ce', 'lu-s22'],

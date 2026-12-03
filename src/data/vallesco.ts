@@ -280,6 +280,8 @@ const PROPS: readonly PropPlacement[] = [
   ...row('tree', 29, [2, 14, 20, 34, 46, 58, 70]),
   at('bus-stop', 38, 29),
   ...row('tree', 35, [4, 19, 48, 60, 72]),
+  // AGENT-V2-07 · la parada sur del B1 (data/busLines.ts), junto al bordillo, frente al carril bus de la 38.
+  at('bus-stop', 62, 35),
 
   // Plazuela del Metro: escena de referencia de Visual V2 (design/ART_BIBLE.md). El rótulo METRO
   // va en la marquesina de la boca. Islas de árbol y banco a los lados, farolas en tres esquinas, tótem
@@ -379,6 +381,7 @@ const POINTS: Readonly<Record<string, PointDef>> = {
   // Donde espera el camarero de cada terraza: al lado de la puerta, no en ella.
   CAFE_TERRACE_WAITER: p(57, 16, 'work', 'down'), RESTAURANT_TERRACE_WAITER: p(28, 18, 'work', 'left'),
   BUS_STOP: p(39, 30, 'wait', 'up'),
+  BUS_AV_SUR: p(63, 36, 'wait', 'up'),
   // Sitios de quien vive en la calle (data/streetSurvival.ts): el soportal del banco, la marquesina, junto al metro,
   // un escaparate de la Mayor, un rincón del Olmo, el pasaje y el solar. Nadie más va a ellos: no son de paso ni de terraza.
   STREET_BUS_SHELTER: p(37, 30, 'wait', 'down'), STREET_METRO_PORTICO: p(33, 40, 'wait', 'down'),
@@ -488,7 +491,7 @@ const LINKS: readonly Link[] = [
 
   // Avenida: acera norte, dos pasos de cebra, acera sur
   ...chain('EDGE_AVENIDA_NW', 'av-23', 'av-25', 'av-29', 'BUS_STOP', 'av-50', 'av-53', 'av-65', 'EDGE_AVENIDA_NE'),
-  ['HARDWARE_ENTRANCE', 'av-29'], ['OFFICE_ENTRANCE', 'av-65'],
+  ['HARDWARE_ENTRANCE', 'av-29'], ['OFFICE_ENTRANCE', 'av-65'], ['BUS_AV_SUR', 'avs-56'],
   ['av-25', 'avs-25'], ['av-53', 'avs-53'],
   ...chain('EDGE_AVENIDA_SW', 'RES_AVENIDA_2_ENTRANCE', 'avs-23', 'avs-25', 'avs-30', 'avs-53', 'avs-56',
     'RES_AVENIDA_20_ENTRANCE', 'avs-75', 'EDGE_AVENIDA_SE'),

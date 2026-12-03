@@ -218,7 +218,7 @@ export const VEHICLES: readonly VehicleType[] = [
     weight: 2, bands: { dawn: 0.5 }, weekend: 1.2,
     model: {
       ref: '09_seat_arona_gris.jpg', family: 'crossover pequeño, techo recto con barras', cladding: true, rails: true,
-      profile: { rearBase: 0.05, roofRear: 0.12, roofFront: 0.55, wsBase: 0.7, roof: 1, belt: 7, hood: 9, deck: 8, pillars: [0.4], wheels: [0.19, 0.8] },
+      profile: { rearBase: 0.05, roofRear: 0.12, roofFront: 0.55, wsBase: 0.7, roof: 1, belt: 6, hood: 8, deck: 7, pillars: [0.4], wheels: [0.19, 0.8] },
     },
   },
   {
@@ -226,7 +226,7 @@ export const VEHICLES: readonly VehicleType[] = [
     weight: 2, bands: { dawn: 0.5 }, weekend: 1.2,
     model: {
       ref: '14_toyota_c_hr_blanco.jpg', family: 'crossover cupé, techo negro y luneta pequeña', cladding: true, roofTone: '#1d1f25',
-      profile: { rearBase: 0.07, roofRear: 0.3, roofFront: 0.56, wsBase: 0.72, roof: 2, belt: 7, hood: 9, deck: 7, pillars: [0.45], wheels: [0.19, 0.8] },
+      profile: { rearBase: 0.14, roofRear: 0.27, roofFront: 0.55, wsBase: 0.72, roof: 2, belt: 6, hood: 8, deck: 5, pillars: [0.45], wheels: [0.19, 0.8] },
     },
   },
   {
@@ -234,23 +234,23 @@ export const VEHICLES: readonly VehicleType[] = [
     weight: 2, bands: { dawn: 0.5 }, weekend: 1.2,
     model: {
       ref: '16_citroen_c4_blanco.jpg', family: 'crossover alargado de caída de techo larga', cladding: true,
-      profile: { rearBase: 0.04, roofRear: 0.34, roofFront: 0.6, wsBase: 0.75, roof: 2, belt: 8, hood: 9, deck: 7, pillars: [0.46], wheels: [0.18, 0.81] },
+      profile: { rearBase: 0.03, roofRear: 0.44, roofFront: 0.62, wsBase: 0.76, roof: 2, belt: 6, hood: 8, deck: 7, pillars: [0.5], wheels: [0.18, 0.81] },
     },
   },
   {
     id: 'suv-medio', shape: 'suv', length: 44, height: 23, pace: 1, ...MODEL_PAINT,
     weight: 1.8, bands: { dawn: 0.4 }, weekend: 1.3,
     model: {
-      ref: '08_hyundai_tucson_blanco.jpg', family: 'SUV medio, anguloso, tres ventanillas', cladding: true, rails: true,
-      profile: { rearBase: 0.04, roofRear: 0.1, roofFront: 0.6, wsBase: 0.74, roof: 1, belt: 7, hood: 9, deck: 8, pillars: [0.29, 0.5], wheels: [0.18, 0.8] },
+      ref: '08_hyundai_tucson_blanco.jpg', family: 'SUV medio, anguloso, tres ventanillas', cladding: true, rails: true, wheel: 0.9,
+      profile: { rearBase: 0.06, roofRear: 0.17, roofFront: 0.6, wsBase: 0.74, roof: 1, belt: 6, hood: 8, deck: 7, pillars: [0.36, 0.53], wheels: [0.18, 0.8] },
     },
   },
   {
     id: 'suv-rustico', shape: 'suv', length: 42, height: 23, pace: 0.98, ...MODEL_PAINT,
     weight: 1.2, bands: { dawn: 0.4 }, weekend: 1.3,
     model: {
-      ref: '22_dacia_duster_gris.jpg', family: 'SUV rústico, cuadrado y de techo largo', cladding: true, rails: true,
-      profile: { rearBase: 0.03, roofRear: 0.06, roofFront: 0.62, wsBase: 0.74, roof: 1, belt: 7, hood: 9, deck: 9, pillars: [0.3, 0.5], wheels: [0.17, 0.81] },
+      ref: '22_dacia_duster_gris.jpg', family: 'SUV rústico, cuadrado y de techo largo', cladding: true, rails: true, wheel: 0.9,
+      profile: { rearBase: 0.02, roofRear: 0.03, roofFront: 0.64, wsBase: 0.75, roof: 1, belt: 6, hood: 8, deck: 3, pillars: [0.3, 0.5], wheels: [0.17, 0.81] },
     },
   },
   // Deportivo: cupé de dos puertas, bajo, de capó largo y una sola ventanilla; pocos, más los fines de semana y de noche.

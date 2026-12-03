@@ -263,6 +263,9 @@ import { homeDoor as bikeHomeDoor } from '../systems/Housing';
 import { ROADWAY as BIKE_ROADWAY } from '../systems/LocationSystem';
 import { BIKE_SHARE_FARE, BIKE_SHARE_STATIONS, type BikeShareStation } from '../data/bikeShare';
 import { bikeDockTexture } from '../world/CyclistArt';
+import { BUS_LINES, type BusLine, type BusStop } from '../data/busLines';
+import { busSpawnId, busStopOfSpawn, clockLabel, firstBus, nextDeparture, type BusRide } from '../systems/Bus';
+import { busPole, runBus } from '../world/BusStopView';
 
 type Interactable =
   | { kind: 'npc'; sprite: Phaser.GameObjects.Sprite; def: NpcDef; lines?: () => readonly string[] }
@@ -284,6 +287,8 @@ type Interactable =
   | { kind: 'bike'; x: number; y: number; id: string }
   // Una estación de bici compartida (data/bikeShare.ts): coger (1 €) o devolver la pública.
   | { kind: 'dock'; x: number; y: number; dock: BikeShareStation; spot: RideSys.Spot }
+  // AGENT-V2-07 · una parada de autobús (data/busLines.ts): elegir destino y subir.
+  | { kind: 'busStop'; x: number; y: number; line: BusLine; stop: BusStop }
   | { kind: 'station'; x: number; y: number; point: string; station: StationId; facing: Facing }
   | { kind: 'court'; x: number; y: number; name: string; point: string; spot: ShootingSpot }
   | { kind: 'pitch'; x: number; y: number; name: string; point: string; pitch: Pitch };
@@ -374,6 +379,8 @@ export class WorldScene extends Phaser.Scene {
   /** Público a propósito: sólo lo lee el e2e (scripts/qa/e2e.mjs installSampler); privado y sin lector, noUnusedLocals falla. */
   arrivedAt: number | null = null;
   private leaving = false;
+  /** AGENT-V2-07 · el autobús llega y se va con el jugador dentro: sin control hasta el fundido. */
+  private boarding = false;
   /**
    * La puerta de calle por la que se entró al sitio de ahora. Un interior con dos puertas a la misma calle (las dos
    * bocas del metro de Puerta Central) devuelve por la de entrada, no por la que diga su salida. Sobrevive al
@@ -892,6 +899,18 @@ export class WorldScene extends Phaser.Scene {
       this.add.image(spot.x, spot.y, bikeDockTexture(this)).setOrigin(0.5, 1).setDepth(spot.y);
       this.interactables.push({ kind: 'dock', x: spot.x, y: spot.y - TILE / 2, dock, spot });
     }
+    // AGENT-V2-07 · las paradas de autobús de aquí (data/busLines.ts): el poste con su línea y su interactable.
+    this.boarding = false;
+    for (const line of BUS_LINES) for (const stop of line.stops) {
+      const pt = stop.location === def.id ? def.points?.[stop.point] : undefined;
+      if (!pt) continue;
+      busPole(this, pt, line.id);
+      this.interactables.push({ kind: 'busStop', x: pt.tx * TILE + TILE / 2, y: pt.ty * TILE + TILE / 2, line, stop });
+    }
+    // Recién bajado del autobús: está parado junto a la parada y se marcha.
+    const busArrival = busStopOfSpawn(data.spawnId);
+    const busPt = busArrival?.location === def.id ? def.points?.[busArrival.point] : undefined;
+    if (busPt) runBus(this, def, busPt, 900, () => undefined, () => undefined, true);
     this.menus = new Menus(this.services, {
       // Si ese puesto está ocupado, otro libre del mismo ejercicio (los tres sacos de la academia); si no hay, se dice.
       trainAt: (point) => {
@@ -905,6 +924,7 @@ export class WorldScene extends Phaser.Scene {
       persist: () => this.persist(),
       arriveByTrain: (locationId, minutes) => this.arriveByTrain(locationId, minutes),
       enter: (locationId) => this.go(locationId, 'entry', false),
+      takeBus: (line, from, to, ride) => this.takeBus(line, from, to, ride),
       fadeOut: () => this.cameras.main.fadeOut(TRANSITION_MS, 0, 0, 0),
       refreshHome: () => this.refreshHome(),
       movedHome: () => this.movedHome(),
@@ -1274,7 +1294,7 @@ export class WorldScene extends Phaser.Scene {
     // FIGHT-01: peleando en el patio, igual: el reloj y el corro esperan a que acabe.
     if (this.fight) { this.updateFight(time, delta); return; }
     // El destino ya está confirmado: durante el fundido el mapa anterior no puede pisar su posición ni su reloj.
-    if (this.leaving) { this.player.halt(); return; }
+    if (this.leaving || this.boarding) { this.player.halt(); return; }
     // La sala online, cada fotograma: los demás se mueven y lo propio sale como mucho 10 veces por segundo.
     this.services.online.update(zoneOf(this.services.state.locationId), this.player.x, this.player.y, this.player.facing);
     // VID-07: andar relaja. Saltos de más de 3 tiles (teleport, carga) y ratos con diálogo o menú no cuentan; NaN tampoco.
@@ -1778,6 +1798,7 @@ export class WorldScene extends Phaser.Scene {
       case 'seat': return 'Sentarse';
       case 'bike': return this.services.state.ride.phase !== 'ON_FOOT' ? 'Bajar' : 'Montar';
       case 'dock': return this.dockReturns(target) ? 'Devolver bici' : `Coger bici (${euros(BIKE_SHARE_FARE)})`;
+      case 'busStop': return 'Esperar el bus';
       case 'station': return 'Entrenar';
       case 'court': return 'Tirar a canasta';
       case 'pitch': return this.leagueMatchHere() ? 'Jugar el partido de la liga' : this.pitchIsOpen(target.pitch) ? 'Chutar penaltis' : 'Mirar';
@@ -3950,6 +3971,7 @@ export class WorldScene extends Phaser.Scene {
       case 'seat': return `seat:${item.seat.id}`;
       case 'bike': return `bike:${item.id}`;
       case 'dock': return `dock:${item.dock.id}`;
+      case 'busStop': return `busStop:${item.stop.id}`;
       case 'station': return `station:${item.point}`;
       case 'event': return `event:${item.view.def.id}`;
       case 'emergency': return `emergency:${item.view.def.id}`;
@@ -4040,6 +4062,7 @@ export class WorldScene extends Phaser.Scene {
       : target.kind === 'seat' ? `Sentarse · ${target.seat.def.name}`
       : target.kind === 'bike' ? (this.time.now < this.rideNoteUntil ? this.rideNote : this.services.state.ride.phase !== 'ON_FOOT' ? 'Bajar de la bici' : 'Montar en bicicleta')
       : target.kind === 'dock' ? (this.time.now < this.rideNoteUntil ? this.rideNote : `${target.dock.label} · ${this.dockReturns(target) ? 'Devolver bici' : `Coger bici (${euros(BIKE_SHARE_FARE)})`}`)
+      : target.kind === 'busStop' ? this.busPrompt(target.line, target.stop)
       : target.kind === 'court' ? `Tirar a canasta · ${target.spot.label}${this.stationBusy(target.point) ? ' · ocupada' : ''}`
       : target.kind === 'pitch' ? ((lm) => (lm ? `Liga del barrio · ${lm.team} contra ${lm.rival}` : this.pitchIsOpen(target.pitch) ? 'Penaltis · sábados 10–13' : 'Penaltis · cerrado hasta el sábado a las 10'))(this.leagueMatchHere())
       : target.kind === 'station' ? `Entrenar · ${STATIONS[target.station].name}${this.stationBusy(target.point) ? ' · ocupada' : ''}`
@@ -4103,6 +4126,11 @@ export class WorldScene extends Phaser.Scene {
     }
     if (target.kind === 'dock') {
       this.useDock(target);
+      return;
+    }
+    if (target.kind === 'busStop') {
+      this.player.halt();
+      this.menus.busStop(target.line, target.stop);
       return;
     }
     if (target.kind === 'seat') {
@@ -5899,6 +5927,37 @@ export class WorldScene extends Phaser.Scene {
   /** Desarrollo: fuerza el microevento de carterista en la estación actual. */
   debugMetroPickpocket(): boolean {
     return this.metro?.debugPickpocket() ?? false;
+  }
+
+  /** AGENT-V2-07 · «B1 · circular · próxima HH:MM», o sin servicio y a qué hora pasa el primero. */
+  private busPrompt(line: BusLine, stop: BusStop): string {
+    const { state } = this.services;
+    const now = state.hour * 60 + state.minute;
+    const next = nextDeparture(line, stop, now);
+    return next !== null
+      ? `${line.id} · circular · próxima ${clockLabel(next)}`
+      : `${line.id} · Sin servicio · primer bus ${clockLabel(firstBus(line, stop))}`;
+  }
+
+  /**
+   * Destino elegido y pagado (Menus.busStop): el bus llega, el jugador sube, arranca; luego el cobro y el viaje en un solo
+   * paso (go guarda antes del fundido), para que recargar a mitad no cobre sin viajar.
+   */
+  private takeBus(line: BusLine, from: BusStop, to: BusStop, ride: Extract<BusRide, { ok: true }>): void {
+    const { state } = this.services;
+    const def = getLocation(state.locationId);
+    const pt = from.location === def.id ? def.points?.[from.point] : undefined;
+    if (this.leaving || this.boarding || !pt) return;
+    this.boarding = true;
+    this.player.halt();
+    this.prompt.setVisible(false);
+    this.services.hint.hide();
+    runBus(this, def, pt, Math.max(600, line.dwellSeconds * 20), () => this.player.setVisible(false), () => {
+      this.boarding = false;
+      state.wallet = ride.wallet;
+      this.cameIn = null;
+      this.go(to.location, busSpawnId(to), false, ride.minutes);
+    });
   }
 
   /** Llega en tren a un andén: el tren sigue en la vía al bajar y el trayecto cuenta su evento. */

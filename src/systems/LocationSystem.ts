@@ -17,6 +17,8 @@ import { getNpc } from '../data/npcs.ts';
 import { getCatalog } from '../data/catalogs.ts';
 import { getStation } from '../data/stations.ts';
 import { furnitureAt } from '../data/seating.ts';
+import { BUS_LINES } from '../data/busLines.ts';
+import { busSpawnId } from './Bus.ts';
 
 // ------------------------------------------------------------- edificios
 
@@ -58,13 +60,21 @@ function doorstep(b: BuildingDef): SpawnDef {
 }
 
 /**
+ * Calzada: por donde van coches y bicis (carriles, línea central, pasos de
+ * cebra y carril bici). Se pisa, pero nadie se para ahí a esperar ni a posarse.
+ * Va antes de `expand`, que la usa al cargar el módulo.
+ */
+export const ROADWAY: ReadonlySet<string> = new Set(['.', '=', ':', 'z', 'b', 'u', 'l']);
+
+/**
  * Un edificio con interior genera su portal, el spawn de delante con su mismo
  * id y su punto de entrada. Un solo dato: no puede haber una puerta que deje
  * en otra calle.
  */
 function expand(raw: LocationDef): LocationDef {
   const buildings = raw.buildings ?? [];
-  if (buildings.length === 0) return raw;
+  const stops = BUS_LINES.flatMap((l) => l.stops).filter((s) => s.location === raw.id);
+  if (buildings.length === 0 && stops.length === 0) return raw;
   const portals: PortalDef[] = [...raw.portals];
   const spawns: Record<string, SpawnDef> = { ...raw.spawns };
   const points: Record<string, PointDef> = { ...raw.points };
@@ -75,6 +85,25 @@ function expand(raw: LocationDef): LocationDef {
     if (!b.enter) continue;
     portals.push({ id: b.id, tx: b.doorX, ty: doorRow(b), label: b.name, to: b.enter });
     spawns[b.id] = step;
+  }
+  // AGENT-V2-07 · quien llega en autobús aparece junto al point de su parada (data/busLines.ts), nunca encima:
+  // el primer vecino libre (4 y luego 8, orden fijo) que se pisa, fuera de la calzada y sin point, portal ni spawn.
+  const mask = solidMask(raw);
+  const taken = new Set([...Object.values(points), ...portals, ...Object.values(spawns)].map((p) => `${p.tx},${p.ty}`));
+  for (const s of stops) {
+    const pt = points[s.point];
+    if (!pt) continue;
+    const near = [[0, 1], [1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]].find(([dx, dy]) => {
+      const tx = pt.tx + dx;
+      const ty = pt.ty + dy;
+      const ch = raw.ground[ty]?.[tx];
+      return mask[ty]?.[tx] === false && ch !== undefined && !ROADWAY.has(ch) && !taken.has(`${tx},${ty}`);
+    });
+    if (!near) throw new Error(`[${raw.id}] parada ${s.id}: ningún tile libre junto a ${s.point} para quien llega`);
+    const [dx, dy] = near;
+    const spawn: SpawnDef = { tx: pt.tx + dx, ty: pt.ty + dy, facing: dy < 0 ? 'down' : dy > 0 ? 'up' : dx < 0 ? 'right' : 'left' };
+    spawns[busSpawnId(s)] = spawn;
+    taken.add(`${spawn.tx},${spawn.ty}`);
   }
   return { ...raw, portals, spawns, points };
 }
@@ -133,12 +162,6 @@ function maskOf(loc: LocationDef): boolean[][] {
   if (!m) masks.set(loc.id, (m = solidMask(loc)));
   return m;
 }
-
-/**
- * Calzada: por donde van coches y bicis (carriles, línea central, pasos de
- * cebra y carril bici). Se pisa, pero nadie se para ahí a esperar ni a posarse.
- */
-export const ROADWAY: ReadonlySet<string> = new Set(['.', '=', ':', 'z', 'b', 'u', 'l']);
 
 export function isWalkable(loc: LocationDef, tx: number, ty: number): boolean {
   return maskOf(loc)[ty]?.[tx] === false;
@@ -254,6 +277,14 @@ export function validate(loc: LocationDef, opts: { portals?: boolean } = {}): vo
     if (!isWalkable(loc, t.service.tx, t.service.ty)) throw new Error(`[${loc.id}] mesa ${t.id}: quien atiende no cabe en ${t.service.tx},${t.service.ty}`);
   }
   if (loc.metro) validateMetro(loc, loc.metro);
+  // AGENT-V2-07 · cada parada de bus de aquí: su point existe, se pisa, no está en la calzada y cuelga del grafo.
+  for (const s of BUS_LINES.flatMap((l) => l.stops).filter((s) => s.location === loc.id)) {
+    const pt = loc.points?.[s.point];
+    if (!pt) throw new Error(`[${loc.id}] parada ${s.id}: falta el punto ${s.point}`);
+    if (!isWalkable(loc, pt.tx, pt.ty)) throw new Error(`[${loc.id}] parada ${s.id} en ${pt.tx},${pt.ty} no es transitable`);
+    if (ROADWAY.has(loc.ground[pt.ty][pt.tx])) throw new Error(`[${loc.id}] parada ${s.id} en ${pt.tx},${pt.ty} cae en la calzada`);
+    if (!(loc.links ?? []).some(([a, b]) => a === s.point || b === s.point)) throw new Error(`[${loc.id}] parada ${s.id}: ${s.point} sin tramo al grafo`);
+  }
   for (const t of loc.terminals ?? []) {
     getCatalog(t.catalog);
     if (!loc.ground[t.ty]?.[t.tx]) throw new Error(`[${loc.id}] ${t.name} fuera del mapa en ${t.tx},${t.ty}`);

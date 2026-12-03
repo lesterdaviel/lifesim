@@ -9,6 +9,8 @@ import { checkout, consume, euros, maxQty, payFare, productUse, purchase } from 
 import { applyOutcome, bagFood, blocker, moodKey, perform, type ActivityContext } from '../systems/Activities';
 import { destinationsFrom, journeyFare, prepareRide, serviceOpen, visitable, weatherDelay, type Destination } from '../systems/Transit';
 import { formatClock } from '../systems/TimeSystem';
+import type { BusLine, BusStop } from '../data/busLines';
+import { busServiceOpen, clockLabel, destinationsFrom as busDestinationsFrom, firstBus, nextDeparture, prepareBusRide, tripMinutes, type BusRide } from '../systems/Bus';
 import { getJob, JOB_FALLBACK, JOBS, jobAt, type JobChoice, type JobDef } from '../data/jobs';
 import { ATTENTION } from '../data/customerService';
 import { pickCase } from '../systems/CustomerService';
@@ -115,6 +117,8 @@ export interface MenuHost {
   arriveByTrain(locationId: string, minutes?: number): void;
   /** Entra andando en una localización por su entrada (spawn 'entry'): el interior de un sitio sin mapa. */
   enter(locationId: string): void;
+  /** AGENT-V2-07 · destino elegido y viaje preparado (sin aplicar): el bus llega, sube el jugador y se va. */
+  takeBus(line: BusLine, from: BusStop, to: BusStop, ride: Extract<BusRide, { ok: true }>): void;
   /** Funde a negro al irse a un sitio sin mapa. */
   fadeOut(): void;
   /** Vuelve a montar la casa donde estás (se ha instalado algo) sin moverte. */
@@ -565,6 +569,36 @@ export class Menus {
     metroEvents.onRide({ day, hour, minute, money, energy, to: result.station });
     // go() guarda la llegada completa antes del fundido. Recargar no repite ni cobra el trayecto.
     this.host.arriveByTrain(result.station, result.minutes);
+  }
+
+  // ---------------------------------------------------------- autobús
+
+  /** AGENT-V2-07 · en la parada: las paradas siguientes de la línea; la tarjeta paga una vez al confirmar. */
+  busStop(line: BusLine, from: BusStop, note = ''): void {
+    const { state, menu } = this.services;
+    const now = state.hour * 60 + state.minute;
+    const dests = busDestinationsFrom(line, from);
+    const next = nextDeparture(line, from, now);
+    const open = busServiceOpen(line, from, now);
+    const paid = payFare(state.wallet, line.card, line.fare);
+    const options: MenuOption[] = [
+      ...dests.map((to) => ({
+        label: to.label,
+        detail: `${tripMinutes(line, from, to, now) ?? '—'} min · ${euros(line.fare)} · validar tarjeta`,
+        disabled: !open ? `Sin servicio. Primer bus a las ${clockLabel(firstBus(line, from))}.` : paid.ok ? undefined : paid.message,
+      })),
+      { label: 'Quedarme' },
+    ];
+    const text = !dests.length ? 'Final de línea: este bus no sigue.'
+      : open ? `Próximo bus a las ${clockLabel(next!)}. Billete ${euros(line.fare)} con la tarjeta de transporte. La espera cuenta en el reloj.`
+      : `Sin servicio. Primer bus a las ${clockLabel(firstBus(line, from))}.`;
+    menu.open(`${line.name} · ${from.label}`, text, options, (i) => {
+      if (i >= dests.length) { menu.close(); return; }
+      const ride = prepareBusRide(state.wallet, line, from, dests[i], state.hour * 60 + state.minute);
+      if (!ride.ok) { this.busStop(line, from, ride.message); return; }
+      menu.close();
+      this.host.takeBus(line, from, dests[i], ride);
+    }, undefined, note, 0);
   }
 
   // ---------------------------------------------------- sitio sin mapa
