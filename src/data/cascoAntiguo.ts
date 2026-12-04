@@ -97,7 +97,10 @@ const many = (kind: PropKind, cells: readonly (readonly [number, number])[]): Pr
 
 // Las columnas 19–23 (paso de cebra y bajada por la plaza, filas 9–25) quedan sin props: por ahí pasa el carrito de limpieza.
 const PROPS: readonly PropPlacement[] = [
-  at('bus-stop', 37, 25), // AGENT-V2-07 · la marquesina de la B1 (BUS_CAS)
+  // AGENT-V2-07 · la marquesina de la B1 (BUS_CAS). BUS-FIX-01: en la acera sur de la Calle Mayor, junto a su carril
+  // hacia el este (fila 13), entre el tablón (que se sigue rodeando) y la jardinera (sin anclas del Rastro); antes
+  // estaba al sur de la plaza, sin calle delante. La fila 15 sigue libre para pasar.
+  at('bus-stop', 38, 14),
   // Delante de la boca de metro: el plano del barrio. El tablón, en la acera central, fuera del paso.
   at('metro-totem', 43, 9),
   at('notice-board', 36, 14),
@@ -106,7 +109,7 @@ const PROPS: readonly PropPlacement[] = [
   ...many('street-lamp', [[5, 9], [11, 9], [16, 9], [27, 9], [32, 9], [6, 25], [16, 25], [33, 25]]),
   ...many('bin', [[26, 9], [30, 14]]),
   at('vending', 26, 14),
-  ...many('planter-box', [[8, 14], [40, 14]]),
+  ...many('planter-box', [[8, 14], [41, 14]]),
   // La Plaza del Mercado: pocos árboles en las esquinas y bancos mirando al centro.
   ...many('tree', [[4, 17], [39, 17], [5, 22], [38, 22]]),
   ...many('bench', [[13, 17], [16, 17], [26, 17], [29, 17], [13, 22], [29, 22]]),
@@ -134,7 +137,7 @@ const SOUTH = [9, 17, 21, 36, 44] as const;
 const RASTRO = [17, 44] as const;
 
 const POINTS: Record<string, PointDef> = {
-  BUS_CAS: p(38, 24, 'wait', 'down'), // AGENT-V2-07 · parada de la B1 (data/busLines.ts)
+  BUS_CAS: p(39, 15, 'wait', 'up'), // AGENT-V2-07 · parada de la B1 (data/busLines.ts), junto a su marquesina
   EDGE_CAS_NW: p(0, 10, 'edge'), EDGE_CAS_NE: p(W - 1, 10, 'edge'),
   EDGE_CAS_MW: p(0, 15, 'edge'), EDGE_CAS_ME: p(W - 1, 15, 'edge'),
   EDGE_CAS_SW: p(0, 24, 'edge'), EDGE_CAS_SE: p(W - 1, 24, 'edge'),
@@ -180,7 +183,7 @@ type Link = readonly [string, string];
 const chain = (...ids: string[]): Link[] => ids.slice(1).map((id, i) => [ids[i], id] as const);
 
 const LINKS: readonly Link[] = [
-  ['BUS_CAS', 'cas-s36'],
+  ['BUS_CAS', 'cas-m33'],
   ...chain('EDGE_CAS_NW', ...NORTH.map((x) => `cas-n${pad(x)}`), 'EDGE_CAS_NE'),
   ...chain('EDGE_CAS_MW', ...MID.map((x) => `cas-m${pad(x)}`), 'EDGE_CAS_ME'),
   ...chain('EDGE_CAS_SW', ...SOUTH.map((x) => `cas-s${pad(x)}`), 'EDGE_CAS_SE'),

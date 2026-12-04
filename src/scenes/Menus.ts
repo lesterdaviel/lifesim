@@ -10,7 +10,7 @@ import { applyOutcome, bagFood, blocker, moodKey, perform, type ActivityContext 
 import { destinationsFrom, journeyFare, prepareRide, serviceOpen, visitable, weatherDelay, type Destination } from '../systems/Transit';
 import { formatClock } from '../systems/TimeSystem';
 import type { BusLine, BusStop } from '../data/busLines';
-import { busServiceOpen, clockLabel, destinationsFrom as busDestinationsFrom, firstBus, nextDeparture, prepareBusRide, tripMinutes, type BusRide } from '../systems/Bus';
+import { busAtStop, busServiceOpen, clockLabel, destinationsFrom as busDestinationsFrom, firstBus, nextDeparture, prepareBusRide, rideMinutes, type BusRide } from '../systems/Bus';
 import { getJob, JOB_FALLBACK, JOBS, jobAt, type JobChoice, type JobDef } from '../data/jobs';
 import { ATTENTION } from '../data/customerService';
 import { pickCase } from '../systems/CustomerService';
@@ -117,8 +117,10 @@ export interface MenuHost {
   arriveByTrain(locationId: string, minutes?: number): void;
   /** Entra andando en una localización por su entrada (spawn 'entry'): el interior de un sitio sin mapa. */
   enter(locationId: string): void;
-  /** AGENT-V2-07 · destino elegido y viaje preparado (sin aplicar): el bus llega, sube el jugador y se va. */
+  /** AGENT-V2-07 · destino elegido y viaje preparado (sin aplicar), con el bus parado: sube el jugador y se va. */
   takeBus(line: BusLine, from: BusStop, to: BusStop, ride: Extract<BusRide, { ok: true }>): void;
+  /** BUS-FIX-01 · el jugador espera en la parada con el menú en vivo: al parar el bus, la escena abre los destinos. */
+  waitBus(line: BusLine, stop: BusStop): void;
   /** Funde a negro al irse a un sitio sin mapa. */
   fadeOut(): void;
   /** Vuelve a montar la casa donde estás (se ha instalado algo) sin moverte. */
@@ -573,32 +575,51 @@ export class Menus {
 
   // ---------------------------------------------------------- autobús
 
-  /** AGENT-V2-07 · en la parada: las paradas siguientes de la línea; la tarjeta paga una vez al confirmar. */
+  /**
+   * AGENT-V2-07 / BUS-FIX-01 · en la parada. El bus va por su horario (systems/Bus.busPhase), no viene porque se le
+   * llame. Sin bus parado: cuándo llega y, mientras, se espera con el menú «en vivo» (el reloj y el bus siguen; la escena
+   * lo cambia por el de destinos al parar el bus: `waitBus`). Con el bus parado: las paradas siguientes, con el reloj
+   * quieto mientras se elige, como en la puerta del bus; la tarjeta paga una vez al confirmar.
+   */
   busStop(line: BusLine, from: BusStop, note = ''): void {
-    const { state, menu } = this.services;
-    const now = state.hour * 60 + state.minute;
+    const { state, menu, clock } = this.services;
+    const now = clock.minuteOfDay;
+    const title = `${line.name} · ${from.label}`;
+    const arrived = busAtStop(line, from, now);
+    if (arrived === null) {
+      const next = nextDeparture(line, from, now);
+      if (next === null || !busServiceOpen(line, from, now)) {
+        menu.open(title, `Sin servicio. Primer bus a las ${clockLabel(firstBus(line, from))}.`, [{ label: 'Quedarme' }], () => menu.close(), undefined, note, 0);
+        return;
+      }
+      const wait = Math.max(1, Math.ceil(next - now));
+      menu.open(
+        title,
+        `Próximo bus a las ${clockLabel(next)} (en ${wait} min). Para ${line.dwellMin} min y sigue: si se va, toca el siguiente, cada ${line.headwayMin} min. Billete ${euros(line.fare)} con la tarjeta de transporte, al subir.`,
+        [{ label: 'Dejar de esperar' }],
+        () => menu.close(), undefined, note, 0, true, `${title}·espera`,
+      );
+      this.host.waitBus(line, from);
+      return;
+    }
     const dests = busDestinationsFrom(line, from);
-    const next = nextDeparture(line, from, now);
-    const open = busServiceOpen(line, from, now);
     const paid = payFare(state.wallet, line.card, line.fare);
     const options: MenuOption[] = [
       ...dests.map((to) => ({
         label: to.label,
-        detail: `${tripMinutes(line, from, to, now) ?? '—'} min · ${euros(line.fare)} · validar tarjeta`,
-        disabled: !open ? `Sin servicio. Primer bus a las ${clockLabel(firstBus(line, from))}.` : paid.ok ? undefined : paid.message,
+        detail: `${rideMinutes(line, from, to) ?? '—'} min · ${euros(line.fare)} · validar tarjeta`,
+        disabled: paid.ok ? undefined : paid.message,
       })),
       { label: 'Quedarme' },
     ];
-    const text = !dests.length ? 'Final de línea: este bus no sigue.'
-      : open ? `Próximo bus a las ${clockLabel(next!)}. Billete ${euros(line.fare)} con la tarjeta de transporte. La espera cuenta en el reloj.`
-      : `Sin servicio. Primer bus a las ${clockLabel(firstBus(line, from))}.`;
-    menu.open(`${line.name} · ${from.label}`, text, options, (i) => {
+    const text = `El ${line.id} está en la parada y sale a las ${clockLabel(arrived + line.dwellMin)}. ¿A qué parada? Billete ${euros(line.fare)} con la tarjeta de transporte.`;
+    menu.open(title, text, options, (i) => {
       if (i >= dests.length) { menu.close(); return; }
-      const ride = prepareBusRide(state.wallet, line, from, dests[i], state.hour * 60 + state.minute);
+      const ride = prepareBusRide(state.wallet, line, from, dests[i], clock.minuteOfDay);
       if (!ride.ok) { this.busStop(line, from, ride.message); return; }
       menu.close();
       this.host.takeBus(line, from, dests[i], ride);
-    }, undefined, note, 0);
+    }, undefined, note, 0, false, `${title}·destinos`);
   }
 
   // ---------------------------------------------------- sitio sin mapa

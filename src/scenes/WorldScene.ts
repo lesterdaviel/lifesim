@@ -264,8 +264,8 @@ import { ROADWAY as BIKE_ROADWAY } from '../systems/LocationSystem';
 import { BIKE_SHARE_FARE, BIKE_SHARE_STATIONS, type BikeShareStation } from '../data/bikeShare';
 import { bikeDockTexture } from '../world/CyclistArt';
 import { BUS_LINES, type BusLine, type BusStop } from '../data/busLines';
-import { busSpawnId, busStopOfSpawn, clockLabel, firstBus, nextDeparture, type BusRide } from '../systems/Bus';
-import { busPole, runBus } from '../world/BusStopView';
+import { busAtStop, busSpawnId, clockLabel, firstBus, nextDeparture, type BusRide } from '../systems/Bus';
+import { BusStopView } from '../world/BusStopView';
 
 type Interactable =
   | { kind: 'npc'; sprite: Phaser.GameObjects.Sprite; def: NpcDef; lines?: () => readonly string[] }
@@ -381,6 +381,10 @@ export class WorldScene extends Phaser.Scene {
   private leaving = false;
   /** AGENT-V2-07 · el autobús llega y se va con el jugador dentro: sin control hasta el fundido. */
   private boarding = false;
+  /** BUS-FIX-01 · el autobús de cada parada de este mapa, por id de parada. */
+  private busViews = new Map<string, BusStopView>();
+  /** BUS-FIX-01 · esperando en una parada (menú en vivo): al parar su bus, se abren los destinos. */
+  private busWait: { line: BusLine; stop: BusStop } | null = null;
   /**
    * La puerta de calle por la que se entró al sitio de ahora. Un interior con dos puertas a la misma calle (las dos
    * bocas del metro de Puerta Central) devuelve por la de entrada, no por la que diga su salida. Sobrevive al
@@ -900,17 +904,16 @@ export class WorldScene extends Phaser.Scene {
       this.interactables.push({ kind: 'dock', x: spot.x, y: spot.y - TILE / 2, dock, spot });
     }
     // AGENT-V2-07 · las paradas de autobús de aquí (data/busLines.ts): el poste con su línea y su interactable.
+    // BUS-FIX-01: y su autobús, que pasa por horario (world/BusStopView): quien llega en él lo ve parado y marcharse.
     this.boarding = false;
+    this.busWait = null;
+    this.busViews = new Map();
     for (const line of BUS_LINES) for (const stop of line.stops) {
       const pt = stop.location === def.id ? def.points?.[stop.point] : undefined;
       if (!pt) continue;
-      busPole(this, pt, line.id);
+      this.busViews.set(stop.id, new BusStopView(this, def, line, stop, pt));
       this.interactables.push({ kind: 'busStop', x: pt.tx * TILE + TILE / 2, y: pt.ty * TILE + TILE / 2, line, stop });
     }
-    // Recién bajado del autobús: está parado junto a la parada y se marcha.
-    const busArrival = busStopOfSpawn(data.spawnId);
-    const busPt = busArrival?.location === def.id ? def.points?.[busArrival.point] : undefined;
-    if (busPt) runBus(this, def, busPt, 900, () => undefined, () => undefined, true);
     this.menus = new Menus(this.services, {
       // Si ese puesto está ocupado, otro libre del mismo ejercicio (los tres sacos de la academia); si no hay, se dice.
       trainAt: (point) => {
@@ -925,6 +928,7 @@ export class WorldScene extends Phaser.Scene {
       arriveByTrain: (locationId, minutes) => this.arriveByTrain(locationId, minutes),
       enter: (locationId) => this.go(locationId, 'entry', false),
       takeBus: (line, from, to, ride) => this.takeBus(line, from, to, ride),
+      waitBus: (line, stop) => { this.busWait = { line, stop }; },
       fadeOut: () => this.cameras.main.fadeOut(TRANSITION_MS, 0, 0, 0),
       refreshHome: () => this.refreshHome(),
       movedHome: () => this.movedHome(),
@@ -1288,6 +1292,16 @@ export class WorldScene extends Phaser.Scene {
       this.arrivalPending = false;
       this.arrivedAt = time;
       this.readyAt = time + ARRIVAL_LOCK_MS;
+    }
+    // BUS-FIX-01 · los autobuses van a su hora, pase lo que pase en la escena; quien espera en la parada, sube al llegar.
+    for (const bus of this.busViews.values()) bus.update(clock.minuteOfDay);
+    if (this.busWait) {
+      const { line, stop } = this.busWait;
+      if (!menu.isOpen || !menu.isLive) this.busWait = null;
+      else if (busAtStop(line, stop, clock.minuteOfDay) !== null) {
+        this.busWait = null;
+        this.menus.busStop(line, stop);
+      }
     }
     // El combate reserva la sala: no nacen ni atraviesan el tatami otros alumnos. Sus dos minutos se liquidan al entrar.
     if (this.spar) { this.updateSpar(time, delta); return; }
@@ -1798,7 +1812,7 @@ export class WorldScene extends Phaser.Scene {
       case 'seat': return 'Sentarse';
       case 'bike': return this.services.state.ride.phase !== 'ON_FOOT' ? 'Bajar' : 'Montar';
       case 'dock': return this.dockReturns(target) ? 'Devolver bici' : `Coger bici (${euros(BIKE_SHARE_FARE)})`;
-      case 'busStop': return 'Esperar el bus';
+      case 'busStop': return busAtStop(target.line, target.stop, this.services.clock.minuteOfDay) !== null ? 'Subir al bus' : 'Esperar el bus';
       case 'station': return 'Entrenar';
       case 'court': return 'Tirar a canasta';
       case 'pitch': return this.leagueMatchHere() ? 'Jugar el partido de la liga' : this.pitchIsOpen(target.pitch) ? 'Chutar penaltis' : 'Mirar';
@@ -5929,30 +5943,32 @@ export class WorldScene extends Phaser.Scene {
     return this.metro?.debugPickpocket() ?? false;
   }
 
-  /** AGENT-V2-07 · «B1 · circular · próxima HH:MM», o sin servicio y a qué hora pasa el primero. */
+  /** AGENT-V2-07 · «B1 · en la parada», «B1 · próxima HH:MM (N min)», o sin servicio y a qué hora pasa el primero. */
   private busPrompt(line: BusLine, stop: BusStop): string {
-    const { state } = this.services;
-    const now = state.hour * 60 + state.minute;
+    const now = this.services.clock.minuteOfDay;
+    if (busAtStop(line, stop, now) !== null) return `${line.id} · en la parada · subir`;
     const next = nextDeparture(line, stop, now);
     return next !== null
-      ? `${line.id} · circular · próxima ${clockLabel(next)}`
+      ? `${line.id} · circular · próxima ${clockLabel(next)} (${Math.max(1, Math.ceil(next - now))} min)`
       : `${line.id} · Sin servicio · primer bus ${clockLabel(firstBus(line, stop))}`;
   }
 
   /**
-   * Destino elegido y pagado (Menus.busStop): el bus llega, el jugador sube, arranca; luego el cobro y el viaje en un solo
-   * paso (go guarda antes del fundido), para que recargar a mitad no cobre sin viajar.
+   * Destino elegido y pagado con el bus parado (Menus.busStop): el jugador sube, el bus se queda en la parada y, tras el
+   * fundido, el cobro y el viaje en un solo paso (go guarda antes del fundido), para que recargar a mitad no cobre sin
+   * viajar. El viaje dura hasta que ese mismo bus llega al destino por su horario: allí se le ve parado y marcharse.
    */
-  private takeBus(line: BusLine, from: BusStop, to: BusStop, ride: Extract<BusRide, { ok: true }>): void {
+  private takeBus(_line: BusLine, from: BusStop, to: BusStop, ride: Extract<BusRide, { ok: true }>): void {
     const { state } = this.services;
-    const def = getLocation(state.locationId);
-    const pt = from.location === def.id ? def.points?.[from.point] : undefined;
-    if (this.leaving || this.boarding || !pt) return;
+    if (this.leaving || this.boarding || from.location !== state.locationId) return;
     this.boarding = true;
+    this.busWait = null;
+    this.busViews.get(from.id)?.hold();
     this.player.halt();
+    this.player.setVisible(false);
     this.prompt.setVisible(false);
     this.services.hint.hide();
-    runBus(this, def, pt, Math.max(600, line.dwellSeconds * 20), () => this.player.setVisible(false), () => {
+    this.time.delayedCall(700, () => {
       this.boarding = false;
       state.wallet = ride.wallet;
       this.cameIn = null;

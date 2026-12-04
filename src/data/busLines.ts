@@ -14,8 +14,8 @@ export interface BusLine {
   hours: readonly [number, number];
   /** Minutos entre dos salidas de cabecera. */
   headwayMin: number;
-  /** Segundos (de juego) que el bus se queda parado en cada parada. */
-  dwellSeconds: number;
+  /** Minutos de juego que el bus se queda parado en cada parada (sube y baja la gente); menos que el tramo más corto. */
+  dwellMin: number;
   /** En el orden en que el bus las recorre. La línea es circular: tras la última vuelve a la primera (la cabecera). */
   stops: readonly BusStop[];
   /** Minutos entre cada parada y la siguiente: `minutes[i]` va de `stops[i]` a `stops[(i + 1) % n]`. */
@@ -30,7 +30,7 @@ export const BUS_LINES: readonly BusLine[] = [
     fare: 1.5,
     hours: [6, 23],
     headwayMin: 15,
-    dwellSeconds: 30,
+    dwellMin: 2,
     stops: [
       { id: 'b1-campo-alto', location: 'campo-alto', point: 'BUS_CA', label: 'Campo Alto' },
       { id: 'b1-arena', location: 'arena', point: 'BUS_AR', label: 'Arena' },
@@ -39,8 +39,9 @@ export const BUS_LINES: readonly BusLine[] = [
       { id: 'b1-cuatro-rios', location: 'cuatro-rios', point: 'CR_BUS_STOP', label: 'Avenida de los Ríos' },
       { id: 'b1-avenida-norte', location: 'district', point: 'BUS_STOP', label: 'Avenida de Vallesco (norte)' },
       { id: 'b1-avenida-sur', location: 'district', point: 'BUS_AV_SUR', label: 'Avenida de Vallesco (sur)' },
-      { id: 'b1-ribera-oeste', location: 'ribera', point: 'BUS_RB_OESTE', label: 'Calle de la Ribera (oeste)' },
+      // BUS-FIX-01: por la Ribera va hacia el oeste (carril de la fila 11, con la acera norte a su derecha): primero la este.
       { id: 'b1-ribera-este', location: 'ribera', point: 'BUS_RB_ESTE', label: 'Calle de la Ribera (este)' },
+      { id: 'b1-ribera-oeste', location: 'ribera', point: 'BUS_RB_OESTE', label: 'Calle de la Ribera (oeste)' },
       { id: 'b1-poligono-norte', location: 'poligono-norte', point: 'BUS_PN', label: 'Polígono Norte' },
       { id: 'b1-casco-antiguo', location: 'casco-antiguo', point: 'BUS_CAS', label: 'Casco Antiguo' },
       { id: 'b1-luna', location: 'luna', point: 'BUS_LU', label: 'Luna' },

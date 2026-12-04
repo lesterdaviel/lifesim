@@ -8,8 +8,8 @@ import { dressBins } from '../systems/Dressing.ts';
  *
  *   norte   la escuela de baile y bloques de vivienda moderna con comercio en la planta
  *           baja: el bar, el salón recreativo, un colmado y la tienda de deportes
- *   y 9–14  la calle de la ribera, peatonal, con las terrazas del bar, del Café del Río
- *           y de Casa Mar
+ *   y 9–14  la calle de la ribera: acera norte con las paradas de la B1, el carril bus (y 11) y el adoquín peatonal
+ *           con las terrazas del bar, del Café del Río y de Casa Mar
  *   y 15–19 la plaza del metro (con el quiosco de helados), la pista de baloncesto y
  *           la zona de calistenia
  *   y 20–21 el carril bici, de punta a punta, con tres pasos de peatones
@@ -47,6 +47,10 @@ const GROUND = paint('g', [
   ['m', 34, 15, 4, 5], // la zona de calistenia: caucho
   [',', 1, 9, 38, 2], // acera norte
   ['c', 1, 11, 38, 3], // la calle de la ribera, peatonal
+  // BUS-FIX-01: el carril bus de la fila 11, de punta a punta, pegado a la acera norte (las paradas de la B1); se cruza
+  // por los dos pasos de siempre (x 16 y 30) y por el ancho de delante del bar (x 6–10), por donde va su camarero a sus
+  // dos mesas. Las terrazas quedan en el adoquín de las filas 12–13.
+  ['u', 0, 11, W, 1], ['z', 6, 11, 5, 1], ['z', 16, 11, 2, 1], ['z', 30, 11, 2, 1],
   [',', 1, 14, 38, 1], // acera sur
   ['z', 9, 20, 1, 2], ['z', 19, 20, 2, 2], ['z', 25, 20, 1, 2], // tres pasos de peatones sobre el carril bici
   ['M', 18, 15, 3, 3], // la boca del metro
@@ -91,9 +95,10 @@ const PROPS: readonly PropPlacement[] = [
   // Árboles y matorral del callejón entre los dos bloques y de los bordes.
   ...many('tree', [[1, 1], [20, 1], [38, 1], [20, 3], [20, 6]]),
   ...many('bush', [[19, 7], [21, 4]]),
-  // Terrazas (mesa y silla enfrentadas: el asiento mira a la mesa). Bar, al norte; Café del Río y Casa Mar, al sur.
-  at('cafe-table', 6, 11), at('chair-down', 6, 10),
-  at('cafe-table', 10, 11), at('chair-down', 10, 10),
+  // Terrazas (mesa y silla enfrentadas: el asiento mira a la mesa), todas en el adoquín de las filas 12–13. BUS-FIX-01:
+  // las dos del bar cruzan el carril bus, entre las del Café del Río y las de Casa Mar.
+  at('cafe-table', 5, 12), at('chair-up', 5, 13),
+  at('cafe-table', 9, 12), at('chair-up', 9, 13),
   at('cafe-table', 3, 12), at('chair-up', 3, 13),
   at('cafe-table', 7, 12), at('chair-up', 7, 13),
   at('cafe-table', 11, 12), at('chair-up', 11, 13),
@@ -101,7 +106,7 @@ const PROPS: readonly PropPlacement[] = [
   // Farolas de la calle y del paseo, y la máquina de bebidas del colmado.
   ...many('street-lamp-art', [[4, 10], [17, 10], [28, 10], [37, 10], [12, 22], [23, 22], [34, 22]]),
   at('vending', 23, 10),
-  // AGENT-V2-07 · las dos paradas del B1 (data/busLines.ts), en la acera norte: la fila 9 queda libre para pasar.
+  // AGENT-V2-07 · las dos paradas del B1 (data/busLines.ts), en la acera norte junto al carril bus: la fila 9 queda libre.
   at('bus-stop', 18, 10), at('bus-stop', 34, 10),
   ...many('planter', [[2, 10], [33, 10], [1, 12], [38, 12]]),
   // La plaza del metro: el quiosco de helados y árboles alrededor.
@@ -137,7 +142,7 @@ const POINTS: Record<string, PointDef> = {
   EDGE_RIBERA_PW: p(0, 23, 'edge'), EDGE_RIBERA_PE: p(W - 1, 23, 'edge'),
 
   // Terrazas: cada asiento, delante de su mesa.
-  RB_BAR_TERRACE_01: p(6, 10, 'seat', 'down'), RB_BAR_TERRACE_02: p(10, 10, 'seat', 'down'),
+  RB_BAR_TERRACE_01: p(5, 13, 'seat', 'up'), RB_BAR_TERRACE_02: p(9, 13, 'seat', 'up'),
   RB_CAFE_TERRACE_01: p(3, 13, 'seat', 'up'), RB_CAFE_TERRACE_02: p(7, 13, 'seat', 'up'),
   RB_CASAMAR_TERRACE_01: p(11, 13, 'seat', 'up'), RB_CASAMAR_TERRACE_02: p(14, 13, 'seat', 'up'),
   // Donde espera el camarero de cada terraza, junto a su puerta (y la barra a la que lleva las comandas).
@@ -147,8 +152,8 @@ const POINTS: Record<string, PointDef> = {
   // La boca del metro: por aquí se entra y aquí aparece quien sale (el spawn de la estación). Nadie se queda encima:
   // quien espera a alguien lo hace a los lados, mirando a la salida.
   RB_METRO_FRONT: p(19, 18, 'entrance', 'up'),
-  // Las paradas del B1, al lado de su marquesina.
-  BUS_RB_OESTE: p(21, 10, 'wait', 'down'), BUS_RB_ESTE: p(36, 9, 'wait', 'down'),
+  // Las paradas del B1, en la acera junto a su marquesina y al carril bus (fila 11), mirando a la calzada.
+  BUS_RB_OESTE: p(21, 10, 'wait', 'down'), BUS_RB_ESTE: p(32, 10, 'wait', 'down'),
   RB_METRO_MEET_01: p(18, 18, 'wait', 'right'), RB_METRO_MEET_02: p(20, 18, 'wait', 'left'),
   RB_ICE_CREAM_01: p(22, 18, 'wait', 'up'), RB_ICE_CREAM_02: p(23, 18, 'wait', 'up'),
 
@@ -184,12 +189,12 @@ const LINKS: readonly Link[] = [
   // Acera norte, de oeste a este, con cada puerta en su sitio.
   ...chain('EDGE_RIBERA_NW', 'RB_DANCE_ENTRANCE', 'rb-n06', 'RB_BAR_ENTRANCE', 'rb-n10', 'RB_ARCADE_ENTRANCE', 'rb-n16', 'rb-n20',
     'RB_COLMADO_ENTRANCE', 'RB_SPORTS_ENTRANCE', 'rb-n30', 'RB_RES_2_ENTRANCE', 'EDGE_RIBERA_NE'),
-  ['RB_BAR_TERRACE_01', 'rb-n06'], ['RB_BAR_TERRACE_02', 'rb-n10'],
-  ['BUS_RB_OESTE', 'rb-n20'], ['BUS_RB_ESTE', 'RB_RES_2_ENTRANCE'],
+  ['BUS_RB_OESTE', 'rb-n20'], ['BUS_RB_ESTE', 'rb-n30'],
   // Acera sur.
   ...chain('EDGE_RIBERA_SW', 'rb-s03', 'RB_CAFE_ENTRANCE', 'rb-s07', 'rb-s09', 'rb-s11', 'RB_CASAMAR_ENTRANCE', 'rb-s14', 'rb-s16',
     'rb-s24', 'rb-s30', 'rb-s38', 'EDGE_RIBERA_SE'),
   ['RB_CAFE_TERRACE_01', 'rb-s03'], ['RB_CAFE_TERRACE_02', 'rb-s07'],
+  ['RB_BAR_TERRACE_01', 'rb-s03'], ['RB_BAR_TERRACE_02', 'rb-s09'],
   ['RB_CASAMAR_TERRACE_01', 'rb-s11'], ['RB_CASAMAR_TERRACE_02', 'rb-s14'],
   ['RB_BAR_TERRACE_WAITER', 'RB_BAR_ENTRANCE'], ['RB_CAFE_TERRACE_WAITER', 'RB_CAFE_ENTRANCE'], ['RB_CASAMAR_TERRACE_WAITER', 'RB_CASAMAR_ENTRANCE'],
   // La calle se cruza por dos sitios.
@@ -236,18 +241,19 @@ const BASE: LocationDef = {
   // Terrazas con servicio de verdad (systems/TableService): cada mesa es del local cuyo camarero atiende sus asientos
   // (data/streets.ts). Quien atiende se pone en la acera, al lado de quien se sienta.
   tables: [
-    { id: 'RB_BAR_TERRAZA_01', seats: ['RB_BAR_TERRACE_01'], service: { tx: 7, ty: 10 } },
-    { id: 'RB_BAR_TERRAZA_02', seats: ['RB_BAR_TERRACE_02'], service: { tx: 11, ty: 10 } },
+    { id: 'RB_BAR_TERRAZA_01', seats: ['RB_BAR_TERRACE_01'], service: { tx: 6, ty: 13 } },
+    { id: 'RB_BAR_TERRAZA_02', seats: ['RB_BAR_TERRACE_02'], service: { tx: 10, ty: 13 } },
     { id: 'RB_CAFE_TERRAZA_01', seats: ['RB_CAFE_TERRACE_01'], service: { tx: 4, ty: 13 } },
     { id: 'RB_CAFE_TERRAZA_02', seats: ['RB_CAFE_TERRACE_02'], service: { tx: 8, ty: 13 } },
-    { id: 'RB_CASAMAR_TERRAZA_01', seats: ['RB_CASAMAR_TERRACE_01'], service: { tx: 10, ty: 13 } },
+    { id: 'RB_CASAMAR_TERRAZA_01', seats: ['RB_CASAMAR_TERRACE_01'], service: { tx: 12, ty: 13 } },
     { id: 'RB_CASAMAR_TERRAZA_02', seats: ['RB_CASAMAR_TERRACE_02'], service: { tx: 15, ty: 13 } },
   ],
   links: LINKS,
   // Identidad visual (data/districts.ts): ribera para todo el mapa, y el metro con su acero y su granito.
   district: 'riverside',
   zones: [{ profile: 'transit', tx: 16, ty: 15, w: 8, h: 5 }],
-  // Bicis: el carril de arriba hacia el oeste y el de abajo hacia el este, de punta a punta; sin coches. Más gente por la tarde.
+  // Bicis: el carril de arriba hacia el oeste y el de abajo hacia el este, de punta a punta; sin coches (por el carril
+  // bus sólo pasa la B1, world/BusStopView). Más gente por la tarde.
   traffic: {
     lanes: [],
     road: 'residential',

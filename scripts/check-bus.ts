@@ -2,8 +2,9 @@
 // B1 paradas en el mundo (una por barrio), B2 línea circular, B3 más lento que el metro, B4 horario, B5 cobro y metro intacto.
 import assert from 'node:assert/strict';
 import { BUS_LINES } from '../src/data/busLines.ts';
-import { busServiceOpen, busSpawnId, destinationsFrom, firstBus, nextDeparture, prepareBusRide, rideMinutes, tripMinutes } from '../src/systems/Bus.ts';
-import { getLocation, isWalkable, ROADWAY, validate } from '../src/systems/LocationSystem.ts';
+import { busAtStop, busPhase, busRow, busServiceOpen, busSpawnId, destinationsFrom, firstBus, nextDeparture, prepareBusRide, rideMinutes, tripMinutes } from '../src/systems/Bus.ts';
+import { getLocation, isWalkable, ROADWAY, solidMask, validate } from '../src/systems/LocationSystem.ts';
+import { tilePath } from '../src/systems/Navigation.ts';
 import { routeBetween } from '../src/systems/Transit.ts';
 import { LINES } from '../src/data/transit.ts';
 import { METRO_FARE, METRO_MINUTES } from '../src/config/constants.ts';
@@ -106,29 +107,78 @@ assert.notEqual(nextDeparture(b1, luna, hm(23, 59)), null, '23:59 en Luna: aún 
 const third = b1.stops[2];
 assert.equal(nextDeparture(b1, third, hm(6, 7)), hm(6, 0) + b1.minutes[0] + b1.minutes[1], 'desfase por parada');
 
-// B5: cobro exacto una vez con la tarjeta; sin tarjeta o sin saldo no cobra; mismo sitio y sin servicio rechazados.
+// B5 (BUS-FIX-01): sólo se sube con el bus parado en la parada; cobro exacto una vez con la tarjeta; sin tarjeta o sin
+// saldo no cobra; antes de que llegue o después de irse, no sube (se espera al siguiente); mismo sitio rechazado.
 const wallet = (card?: number): Wallet => ({ money: 50, inventory: {}, cards: card === undefined ? {} : { transport: card } });
 const from = stop('b1-avenida-sur');
 const to = stop('b1-ribera-oeste');
+const here = nextDeparture(b1, from, hm(9, 0))!;
+const aboard = here + 0.5;
 const w = wallet(10);
-const ok = prepareBusRide(w, b1, from, to, hm(9, 0));
-assert.ok(ok.ok);
+const ok = prepareBusRide(w, b1, from, to, aboard);
+assert.ok(ok.ok, 'con el bus parado se sube');
 assert.equal(ok.wallet.cards.transport, 8.5, '€1,50 exactos');
 assert.equal(ok.wallet.money, 50, 'la tarjeta, no el efectivo');
 assert.equal(w.cards.transport, 10, 'preparar no toca la cartera');
-assert.equal(ok.minutes, tripMinutes(b1, from, to, hm(9, 0)));
+assert.equal(ok.minutes, Math.round(here + rideMinutes(b1, from, to)! - aboard), 'el viaje acaba cuando ese bus llega al destino');
+assert.equal(busAtStop(b1, to, aboard + ok.minutes) !== null, true, 'al llegar, el bus está parado en el destino');
+const early = wallet(10);
+const before = prepareBusRide(early, b1, from, to, here - 1);
+assert.ok(!before.ok && /no está en la parada/.test(before.message), 'antes de que llegue no se sube');
+assert.equal(early.cards.transport, 10, 'esperando no se cobra');
+const missed = prepareBusRide(wallet(10), b1, from, to, here + b1.dwellMin + 0.1);
+assert.ok(!missed.ok, 'el bus se ha ido: no se sube');
+assert.ok(prepareBusRide(wallet(10), b1, from, to, here + b1.headwayMin + 0.5).ok, 'el siguiente, a su hora');
 const poor = wallet(1);
-assert.ok(!prepareBusRide(poor, b1, from, to, hm(9, 0)).ok, 'sin saldo');
+assert.ok(!prepareBusRide(poor, b1, from, to, aboard).ok, 'sin saldo');
 assert.equal(poor.cards.transport, 1);
-assert.ok(!prepareBusRide(wallet(), b1, from, to, hm(9, 0)).ok, 'sin tarjeta');
-assert.ok(prepareBusRide(wallet(10), b1, to, from, hm(9, 0)).ok, 'circular: la vuelta también vale');
-assert.ok(!prepareBusRide(wallet(10), b1, from, from, hm(9, 0)).ok, 'mismo sitio');
+assert.ok(!prepareBusRide(wallet(), b1, from, to, aboard).ok, 'sin tarjeta');
+const back = nextDeparture(b1, to, hm(9, 0))! + 0.5;
+assert.ok(prepareBusRide(wallet(10), b1, to, from, back).ok, 'circular: la vuelta también vale');
+assert.ok(!prepareBusRide(wallet(10), b1, from, from, aboard).ok, 'mismo sitio');
 const closed = wallet(10);
 assert.ok(!prepareBusRide(closed, b1, head, b1.stops[1], hm(23, 30)).ok, 'cabecera sin servicio');
 assert.equal(closed.cards.transport, 10);
-const late = prepareBusRide(wallet(10), b1, third, b1.stops[3], hm(22, 59));
-assert.ok(late.ok, 'a las 22:59 aún pasa el bus salido de cabecera antes de las 23:00');
-assert.ok(hm(22, 59) + late.minutes > hm(23, 0), 'llega pasadas las 23:00');
+const lateAt = hm(22, 45) + b1.minutes[0] + b1.minutes[1] + 0.5;
+const late = prepareBusRide(wallet(10), b1, third, b1.stops[3], lateAt);
+assert.ok(late.ok, 'el salido de cabecera a las 22:45 aún recoge en la tercera pasadas las 23:00');
+
+// B6 (BUS-FIX-01): el bus va solo, por horario. En cada parada, a lo largo del día, se acerca, para `dwellMin` y se va,
+// una vez por salida de cabecera; parado, `busAtStop` lo dice; la parada de llegada del destino, con el bus a la hora.
+for (const s of b1.stops) {
+  let stops = 0;
+  let prev: string | null = null;
+  for (let m = 0; m < 1440; m += 0.25) {
+    const ph = busPhase(b1, s, m)?.phase ?? null;
+    if (ph === 'dwell' && prev !== 'dwell') stops++;
+    if (ph === 'dwell') assert.notEqual(busAtStop(b1, s, m), null, `${s.id} ${m}: parado y busAtStop no lo ve`);
+    else assert.equal(busAtStop(b1, s, m), null, `${s.id} ${m}: no está parado y busAtStop lo ve`);
+    if (prev === 'approach') assert.ok(ph === 'approach' || ph === 'dwell', `${s.id} ${m}: de acercarse pasa a ${ph}`);
+    if (prev === 'dwell') assert.ok(ph === 'dwell' || ph === 'leave', `${s.id} ${m}: de parado pasa a ${ph}`);
+    prev = ph;
+  }
+  const runs = (b1.hours[1] - b1.hours[0]) * 60 / b1.headwayMin;
+  assert.ok(stops >= runs - 1 && stops <= runs + 1, `${s.id}: ${stops} paradas al día (${runs} salidas)`);
+}
+assert.ok(b1.dwellMin < Math.min(...b1.minutes), 'el bus para menos que el tramo más corto');
+
+// B7 (BUS-FIX-01): cada parada da a una calle: el bus tiene calzada de punta a punta a 3 filas como mucho, sin nada
+// sólido en su fila cerca de la parada; quien baja lo hace en la acera (ni calzada ni carril bici) y llega a pie al resto.
+const SIDEWALK = new Set([',', 'P', 'T', 'c', '~']);
+for (const s of b1.stops) {
+  const loc = getLocation(s.location);
+  const pt = loc.points![s.point];
+  const row = busRow(loc.ground, pt);
+  assert.notEqual(row, null, `${s.id}: la parada no da a ninguna calzada`);
+  assert.ok(Math.abs(row! - pt.ty) <= 3, `${s.id}: el bus para lejos de la parada`);
+  const mask = solidMask(loc);
+  for (let x = Math.max(0, pt.tx - 3); x <= Math.min(loc.ground[0].length - 1, pt.tx + 3); x++) assert.ok(!mask[row!][x], `${s.id}: algo sólido en la calzada del bus en ${x},${row}`);
+  assert.ok(SIDEWALK.has(loc.ground[pt.ty][pt.tx]), `${s.id}: la parada no está en la acera (${loc.ground[pt.ty][pt.tx]})`);
+  const sp = loc.spawns[busSpawnId(s)];
+  assert.ok(SIDEWALK.has(loc.ground[sp.ty][sp.tx]), `${s.id}: se baja en ${loc.ground[sp.ty][sp.tx]} (${sp.tx},${sp.ty}), no en la acera`);
+  const far = Object.entries(loc.points!).find(([id, p]) => id !== s.point && p.kind !== 'edge' && Math.abs(p.tx - sp.tx) + Math.abs(p.ty - sp.ty) > 10);
+  assert.ok(far && tilePath(loc, sp, far[1]), `${s.id}: desde donde se baja no se llega a pie al resto del barrio`);
+}
 
 // El metro, como estaba.
 assert.equal(METRO_FARE, 2);

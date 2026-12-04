@@ -1,12 +1,14 @@
 import type { BuildingDef, LocationDef, PointDef, PropKind, PropPlacement } from '../types/game.ts';
 
 /**
- * LUNA: el barrio de la noche, la última parada de la Línea 2 por el lado de Casco Antiguo. Una sola calle cerrada,
- * peatonal, con las medianeras de la manzana a los dos lados: se llega y se sale por el metro.
+ * LUNA: el barrio de la noche, la última parada de la Línea 2 por el lado de Casco Antiguo. Una sola calle, peatonal
+ * salvo para la B1 (BUS-FIX-01: su carril sale por los dos extremos, entre las medianeras de la manzana): se llega en
+ * metro o en autobús.
  *
  *   y 2–8   los bajos del norte: viviendas, el bar, la tienda, la sala cerrada por obras y la boca de metro
- *   y 9–10  acera norte
- *   y 11–13 la calzada de losa, donde se queda la gente
+ *   y 9–10  acera norte, con la parada de la B1
+ *   y 11    el carril bus
+ *   y 12–13 la calzada de losa, donde se queda la gente
  *   y 14–15 acera sur
  *   y 16–23 los bajos del sur: viviendas
  *
@@ -36,6 +38,10 @@ const GROUND = paint('g', [
   ['T', 27, 9, 3, 1],
   // La Plazuela de Luna: los dos entrantes entre los bajos, al norte y al sur.
   [',', 44, 3, 4, 6], [',', 44, 16, 4, 6],
+  // BUS-FIX-01: la calle se abre por los dos extremos para la B1 (aceras y losa siguen hasta el borde) y el carril bus
+  // de la fila 11 la cruza de punta a punta, junto a la acera norte; se cruza por los pasos de siempre (x 10, 22 y 45–46).
+  [',', 0, 9, 3, 2], [',', 61, 9, 3, 2], ['P', 0, 12, 3, 2], ['P', 61, 12, 3, 2], [',', 0, 14, 3, 2], [',', 61, 14, 3, 2],
+  ['u', 0, 11, W, 1], ['z', 10, 11, 1, 1], ['z', 22, 11, 1, 1], ['z', 45, 11, 2, 1],
 ]);
 
 const b = (
@@ -49,9 +55,11 @@ const b = (
 ): BuildingDef => ({ id, name, style, tx, ty, w, h, front, doorX, ...extra });
 
 const BUILDINGS: readonly BuildingDef[] = [
-  // Las medianeras que cierran la calle a los dos lados.
-  { id: 'lu-cierre-o', name: 'Manzana oeste', style: 'backdrop', tx: 0, ty: 0, w: 3, h: 24 },
-  { id: 'lu-cierre-e', name: 'Manzana este', style: 'backdrop', tx: 61, ty: 0, w: 3, h: 24 },
+  // Las medianeras de la manzana a los dos lados. BUS-FIX-01: la calle (filas 9–15) sigue entre ellas, por donde pasa la B1.
+  { id: 'lu-cierre-o', name: 'Manzana oeste', style: 'backdrop', tx: 0, ty: 0, w: 3, h: 9 },
+  { id: 'lu-cierre-so', name: 'Manzana oeste', style: 'backdrop', tx: 0, ty: 16, w: 3, h: 8 },
+  { id: 'lu-cierre-e', name: 'Manzana este', style: 'backdrop', tx: 61, ty: 0, w: 3, h: 9 },
+  { id: 'lu-cierre-se', name: 'Manzana este', style: 'backdrop', tx: 61, ty: 16, w: 3, h: 8 },
   // El fondo de los dos entrantes de la plazuela.
   { id: 'lu-cierre-pn', name: 'Manzana de la plazuela', style: 'backdrop', tx: 44, ty: 0, w: 4, h: 3 },
   { id: 'lu-cierre-ps', name: 'Manzana de la plazuela', style: 'backdrop', tx: 44, ty: 22, w: 4, h: 2 },
@@ -94,20 +102,21 @@ const PROPS: readonly PropPlacement[] = [
   ...many('bin', [[18, 9], [17, 15]]),
   // Los remates de la calle, contra las medianeras.
   ...many('planter-box', [[4, 12], [59, 12]]),
-  ...many('cafe-table', [[6, 11], [14, 11]]),
+  ...many('cafe-table', [[6, 13], [14, 13]]),
   // MAP-EXP-01, el tramo este: farolas al tresbolillo, sin tapar ninguna puerta; la plazuela, con sus dos árboles y su banco.
   ...many('street-lamp', [[35, 9], [42, 9], [52, 9], [36, 15], [43, 15], [55, 15]]),
   ...many('tree', [[44, 3], [47, 3]]),
   at('plaza-bench', 45, 5),
   ...many('bin', [[49, 9], [39, 15]]),
-  ...many('cafe-table', [[38, 11], [52, 11]]),
+  ...many('cafe-table', [[38, 13], [52, 13]]),
 ];
 
 const p = (tx: number, ty: number, kind: PointDef['kind'], facing?: PointDef['facing']): PointDef => ({ tx, ty, kind, facing });
 const pad = (x: number): string => String(x).padStart(2, '0');
 
 /** Nodos de la acera norte (fila 10) y de la sur (fila 14). */
-const NORTH = [5, 10, 16, 22, 28, 33, 37, 41, 50, 54, 58] as const;
+// BUS-FIX-01: el 45, encima del paso de la plazuela: se cruza el carril bus por el paso, no en diagonal.
+const NORTH = [5, 10, 16, 22, 28, 33, 37, 41, 45, 50, 54, 58] as const;
 const SOUTH = [5, 10, 15, 22, 24, 28, 33, 37, 41, 50, 54, 58] as const;
 
 const POINTS: Record<string, PointDef> = {
@@ -146,7 +155,7 @@ const LINKS: readonly Link[] = [
   ['LU_CORRILLO_01', 'lu-cw'], ['LU_CORRILLO_02', 'lu-cw'], ['LU_CORRILLO_03', 'lu-cw'], ['LU_CORRILLO_04', 'lu-cw'],
   ['LU_CORRILLO_05', 'lu-ce'], ['LU_CORRILLO_06', 'lu-ce'], ['LU_CORRILLO_07', 'lu-ce'], ['LU_CORRILLO_08', 'lu-ce'],
   ['LU_METRO_WAIT_01', 'lu-n28'],
-  ['lu-n41', 'lu-cm'], ['lu-n50', 'lu-cm'], ['lu-s41', 'lu-cm'], ['lu-s50', 'lu-cm'],
+  ['lu-n45', 'lu-cm'], ['lu-s41', 'lu-cm'], ['lu-s50', 'lu-cm'],
   ['lu-pn', 'lu-cm'], ['lu-ps', 'lu-cm'],
   ['LU_CORRILLO_09', 'lu-cm'], ['LU_CORRILLO_10', 'lu-cm'], ['LU_CORRILLO_11', 'lu-cm'], ['LU_CORRILLO_12', 'lu-cm'],
   ['LU_PLAZUELA_WAIT_01', 'lu-pn'], ['LU_PLAZUELA_WAIT_02', 'lu-pn'],
@@ -173,8 +182,8 @@ export const LUNA: LocationDef = {
   inspects: [
     { tx: 30, ty: 9, name: 'Plano del barrio', lines: ['Luna: la Calle de la Luna, el Bar Luna Llena y el Abierto Toda la Noche; más allá, la Plazuela de Luna, el Horno (de 22 a 7), la Lavandería y el Locutorio. Línea 2 hacia Casco Antiguo y Vallesco.'] },
     { tx: 18, ty: 13, name: 'Tablón', lines: ['Un cartel a mano: «Se ha perdido un gato gris por la calle. Responde a Lunes». Debajo, otra letra: «y los demás días no».'] },
-    { tx: 4, ty: 12, name: 'Fin de la calle', lines: ['Aquí acaba la Calle de la Luna: medianeras de la manzana. Se sale por el metro.'] },
-    { tx: 59, ty: 12, name: 'Fin de la calle', lines: ['Aquí acaba la Calle de la Luna: medianeras de la manzana. Se sale por el metro.'] },
+    { tx: 4, ty: 12, name: 'Jardineras', lines: ['Jardineras de hormigón al final de la losa: de aquí en adelante, la Calle de la Luna sólo es para la B1 y para quien va a pie.'] },
+    { tx: 59, ty: 12, name: 'Jardineras', lines: ['Jardineras de hormigón al final de la losa: de aquí en adelante, la Calle de la Luna sólo es para la B1 y para quien va a pie.'] },
   ],
   areas: [
     { name: 'Calle de la Luna', tx: 16, ty: 12 },

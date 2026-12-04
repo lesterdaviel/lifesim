@@ -80,8 +80,9 @@ const seen = new Set([`${origin.tx},${origin.ty}`]);
 const queue = [{ tx: origin.tx, ty: origin.ty }];
 while (queue.length) {
   const { tx, ty } = queue.shift()!;
-  // MAP-EXP-01: la calle llega a x 60; la Plazuela (x 44–47) abre sus dos entrantes de y 3 a y 21.
-  const inStreet = tx >= 3 && tx <= 60 && ty >= 8 && ty <= 16;
+  // MAP-EXP-01: la calle llega a x 60; la Plazuela (x 44–47) abre sus dos entrantes de y 3 a y 21. BUS-FIX-01: la calle
+  // (filas 9–15) sigue hasta los dos bordes, entre las medianeras, por el carril de la B1.
+  const inStreet = (tx >= 3 && tx <= 60 && ty >= 8 && ty <= 16) || (ty >= 9 && ty <= 15);
   const inPlazuela = tx >= 44 && tx <= 47 && ty >= 3 && ty <= 21;
   assert.ok(inStreet || inPlazuela, `se llega a pie a ${tx},${ty}, fuera de la calle`);
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -94,9 +95,13 @@ while (queue.length) {
 assert.equal(Object.values(street.points!).filter((p) => p.kind === 'edge').length, 2, 'dos umbrales de salida, ni uno más');
 assert.ok(route('EDGE_LU_W', 'EDGE_LU_E'), 'los dos umbrales no se conectan');
 
-// MAP-EXP-01: la medianera este pasa a x 61 y cierra de arriba abajo.
+// MAP-EXP-01: la medianera este pasa a x 61 y cierra de arriba abajo. BUS-FIX-01: salvo la calle (filas 9–15), que sale
+// por los dos extremos para la B1; por encima y por debajo, la medianera sigue sin pisarse, y la calle sí se pisa.
 assert.equal(street.buildings!.find((b) => b.id === 'lu-cierre-e')?.tx, 61, 'la medianera este no está en x 61');
-for (let y = 0; y < street.ground.length; y++) for (let x = 61; x < 64; x++) assert.ok(!isWalkable(street, x, y), `se pisa la medianera en ${x},${y}`);
+for (let y = 0; y < street.ground.length; y++) for (let x = 61; x < 64; x++) {
+  const calle = y >= 9 && y <= 15;
+  assert.equal(isWalkable(street, x, y), calle, calle ? `la calle no sale por el este en ${x},${y}` : `se pisa la medianera en ${x},${y}`);
+}
 assert.equal(street.ground[0].length, 64, 'Luna no mide 64 de ancho');
 
 // Todo point cae en suelo pisable y se alcanza a pie desde el metro; también el fondo de los dos entrantes.
