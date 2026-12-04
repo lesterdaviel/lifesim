@@ -22,7 +22,10 @@ const enterable = rows.filter((r) => r.kind === 'enterable');
 for (const r of rows) assert.deepEqual(r.problems, [], `${r.name}: ${r.problems.join(' | ')}`);
 const names = (kind: string): string[] => rows.filter((r) => r.kind === kind).map((r) => r.name).sort();
 assert.deepEqual(names('enterable'), ['Bar Ribera', 'Café del Río', 'Casa Mar', 'Colmado Ribera', 'Escuela de Baile Ribera Norte', 'Ribera Sport', 'Salón Recreativo Nova'], 'los locales de los que se entra');
-assert.deepEqual(names('residence'), ['Ribera 2'], 'las viviendas');
+// CITY-FIX-01: el tramo este añade cuatro portales y tres bajos sin interior (puerta dibujada y su cartel).
+assert.deepEqual(names('residence'), ['Ribera 2', 'Ribera 4', 'Ribera 6', 'Ribera 7', 'Ribera 8'], 'las viviendas');
+assert.deepEqual(names('facade'), ['Club de Remo Ribera', 'Farmacia La Esclusa', 'Tostadero del Canal'], 'los bajos sin interior');
+for (const r of rows.filter((x) => x.kind === 'facade')) assert.ok(!r.interior && !r.place, `${r.name}: un bajo sin interior con puerta o lugar`);
 assert.deepEqual(names('kiosk'), ['Heladería del Muelle'], 'el quiosco');
 // Ningún negocio de Ribera queda fuera del inventario (ni con fachada sin puerta ni olvidado).
 for (const p of placesOfType('business').filter((x) => x.locationId === 'ribera')) assert.ok(rows.some((r) => r.place === p.id), `${p.name} sin inventariar`);
@@ -159,5 +162,5 @@ for (const r of enterable) {
   assert.ok(getLocation('colmado').portals.some((p) => p.to.location === 'ribera'), 'cerrado, el Colmado no tiene salida');
 }
 
-console.log(`Ribera Norte: ${enterable.length} locales en los que se entra, ${names('residence').length} viviendas, ${names('kiosk').length} quiosco · horario, gente, servicio de mesa, tienda, mapa, guardado dentro, medianoche y 10 vueltas OK`);
+console.log(`Ribera Norte: ${enterable.length} locales en los que se entra, ${names('residence').length} viviendas, ${names('facade').length} bajos sin interior, ${names('kiosk').length} quiosco · horario, gente, servicio de mesa, tienda, mapa, guardado dentro, medianoche y 10 vueltas OK`);
 for (const r of rows) console.log(`${`  ${r.kind.padEnd(10)} ${r.name.padEnd(24)} ${r.interior ?? '—'}`.padEnd(60)} ${r.hours}`);

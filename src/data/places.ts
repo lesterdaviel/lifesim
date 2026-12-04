@@ -134,6 +134,11 @@ export const PLACES: readonly PlaceDef[] = [
 
   // Ribera Norte: el barrio del canal. Vivienda moderna arriba, ocio, terrazas y deporte abajo.
   { id: 'res-ribera-2', name: 'Ribera 2', type: 'residence', tags: ['home'], building: 'ribera-res-2', capacity: 14 },
+  // CITY-FIX-01 · el tramo este de Ribera: quien vive aquí sale de su portal y vuelve a él.
+  { id: 'res-ribera-4', name: 'Ribera 4', type: 'residence', tags: ['home'], building: 'ribera-res-4', capacity: 12 },
+  { id: 'res-ribera-6', name: 'Ribera 6', type: 'residence', tags: ['home'], building: 'ribera-res-6', capacity: 14 },
+  { id: 'res-ribera-7', name: 'Ribera 7', type: 'residence', tags: ['home'], building: 'ribera-res-7', capacity: 10 },
+  { id: 'res-ribera-8', name: 'Ribera 8', type: 'residence', tags: ['home'], building: 'ribera-res-8', capacity: 10 },
   { id: 'bar-ribera', name: 'Bar Ribera', type: 'business', tags: ['food', 'social', 'nightlife', WORK], building: 'bar-door', anchors: ['RB_BAR_TERRACE_01', 'RB_BAR_TERRACE_02'], capacity: 16, minReputation: -70, hours: [11, 2] },
   {
     id: 'arcade', name: 'Salón Recreativo Nova', type: 'business', tags: ['leisure', 'social', 'game', WORK], building: 'ribera-arcade', capacity: 22, hours: [12, 24],

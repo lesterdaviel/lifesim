@@ -107,8 +107,11 @@ export class CrowdView {
       this.gestures = gestureSet(this.crowd.agents, view.centerX, view.centerY);
     }
     for (const a of this.crowd.agents) {
-      const px = a.x * 16 + 8;
-      const py = a.y * 16 + 16;
+      // CITY-FIX-01 · entrando o saliendo por el borde: se pinta por la calle de fuera del mapa (Agent.outside).
+      const ox = a.outside ? a.outside.dx * a.outside.k : 0;
+      const oy = a.outside ? a.outside.dy * a.outside.k : 0;
+      const px = (a.x + ox) * 16 + 8;
+      const py = (a.y + oy) * 16 + 16;
       if (px < view.x - MARGIN || px > view.right + MARGIN || py < view.y - MARGIN || py > view.bottom + MARGIN + 24) continue;
       // En la ducha no se ve: la puerta del cubículo la tapa (sale cuando acaba, ya andando).
       if (a.state === 'SHOWER' && !a.moving && a.path.length === 0) continue;
@@ -161,7 +164,7 @@ export class CrowdView {
       if (statue) sprite.setTint(STATUE_TINT);
       else if (sprite.isTinted) sprite.clearTint();
       const lift = settled ? (seatAt(a.point)?.lift ?? (a.act?.kit.includes('pedestal') ? PEDESTAL_LIFT : 0)) : 0;
-      sprite.place({ tx: a.x, ty: a.y, dir: a.dir, moving: a.moving, activity, lift, carry: a.carry, drink: a.drink, ambient }, time);
+      sprite.place({ tx: a.x + ox, ty: a.y + oy, dir: a.dir, moving: a.moving, activity, lift, carry: a.carry, drink: a.drink, ambient }, time);
     }
     // Las cosas de quien ya no está a la vista (o se ha ido del barrio), fuera.
     for (const [id, kit] of this.kits) {

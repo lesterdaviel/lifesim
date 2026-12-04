@@ -229,6 +229,8 @@ export interface Walker extends Agent {
   staying: boolean;
   /** Al acabar el camino desaparece: ha entrado en un sitio o ha salido del barrio. */
   vanish: boolean;
+  /** CITY-FIX-01 · se va por la calle de fuera del mapa (Agent.outside): cuando ya no se le ve, se borra. */
+  offMap?: boolean;
   /** Ms antes de echar a andar: el grupo sale en fila. */
   delay: number;
   /** Si va en grupo y no es quien lo lleva, a quién sigue. */
@@ -282,6 +284,31 @@ export interface Walker extends Agent {
  */
 const FULL_SIM_RADIUS = 30;
 const FAR_STEP_MS = 150;
+
+/**
+ * CITY-FIX-01 · Casillas que se anda fuera del mapa al entrar o salir del barrio por un borde. La cámara no pasa del
+ * borde del mapa (world/LocationBuilder), así que ahí ya no se ve a nadie: la calle sigue y la persona se pierde de
+ * vista, en vez de aparecer o borrarse de golpe sobre la última casilla, que con un mapa del ancho de la pantalla
+ * (Ribera, 40 de ancho a zoom 2) siempre estaba a la vista.
+ */
+// 1,5: el sprite más ancho (24 px, con paraguas) ya queda entero fuera del borde; más sería tenerle de más en la cuenta.
+export const OFF_MAP = 1.5;
+
+/**
+ * Hacia dónde queda «fuera» desde un punto `edge` en el borde del mapa, o null si el punto no toca el borde: un umbral
+ * dentro del mapa (el portal de Luna) no sale a ninguna calle y ahí se sigue entrando y saliendo como antes.
+ */
+export function outwardOf(loc: { ground: readonly string[] }, at: TilePoint): { dx: number; dy: number } | null {
+  const w = loc.ground[0]?.length ?? 0;
+  const h = loc.ground.length;
+  if (at.tx <= 0) return { dx: -1, dy: 0 };
+  if (at.tx >= w - 1) return { dx: 1, dy: 0 };
+  if (at.ty <= 0) return { dx: 0, dy: -1 };
+  if (at.ty >= h - 1) return { dx: 0, dy: 1 };
+  return null;
+}
+
+const FACING_OF: Readonly<Record<string, Walker['dir']>> = { '-1,0': 'left', '1,0': 'right', '0,-1': 'up', '0,1': 'down' };
 /** Hasta dónde (tiles) el jugador ve a alguien entrar por una puerta: más o menos lo que cabe en pantalla. */
 const WITNESS_TILES = 14;
 
@@ -333,6 +360,8 @@ export class StreetLife {
   private readonly places: PlaceInfo[];
   private readonly graph: Set<string>;
   private readonly edges: string[];
+  /** CITY-FIX-01 · tiles de los puntos `edge`: por ahí se entra y se sale andando del barrio (offMapSteps). */
+  private readonly edgeTiles: ReadonlySet<string>;
   private rng: Rng;
   private readonly baseRng: Rng;
   /** Quién tiene cada asiento o sitio para estar (reservado de camino u ocupado): uno, nunca dos. */
@@ -482,6 +511,7 @@ export class StreetLife {
     this.signals = loc.signals ?? [];
     this.waves = (profile.bursts ?? []).map(() => ({ pending: 0, release: 0, train: -1 }));
     this.edges = [...this.graph].filter((id) => loc.points?.[id]?.kind === 'edge');
+    this.edgeTiles = new Set(this.edges.map((id) => `${loc.points![id].tx},${loc.points![id].ty}`));
     this.places = PLACES.map((p) => placeInfo(p.id)!).filter((p) => p.locationId === loc.id);
     this.services = (profile.tableService ?? []).map((terrace) => {
       const post = profile.staff?.find((p) => p.place === terrace.place && p.service === 'waiter');
@@ -690,11 +720,17 @@ export class StreetLife {
       // el semáforo, sólo si la espera pasa de RECOVERY.holdMs (un semáforo que no cambia nunca).
       a.heldMs = a.hold ? (a.heldMs ?? 0) + deltaMs : 0;
       const pausing = a.delay > 0 || (a.timer > 0 && !a.staying && !a.settled && a.kind !== 'staff');
-      const active = a.path.length > 0 && !a.talking && !pausing && (!a.hold || a.heldMs > RECOVERY.holdMs);
+      // Entrando o saliendo por el borde (Agent.outside) anda fuera del mapa, no está atascado.
+      const active = !a.outside && a.path.length > 0 && !a.talking && !pausing && (!a.hold || a.heldMs > RECOVERY.holdMs);
       const level = this.watch.check(a.id, a.x, a.y, active, deltaMs);
       if (level) this.recover(a, level);
     }
     for (const a of this.agents) {
+      // CITY-FIX-01 · por la calle de fuera del mapa, hacia el borde (entra) o alejándose (sale): sólo se mueve el dibujo.
+      if (a.outside) {
+        this.walkOutside(a, deltaMs);
+        continue;
+      }
       // Hablando con el jugador: quieto donde está; su plan sigue al despedirse.
       if (a.talking) a.moving = false;
       else if (a.kind === 'staff') this.advanceStaff(a, deltaMs);
@@ -724,6 +760,17 @@ export class StreetLife {
     for (let i = this.agents.length - 1; i >= 0; i--) {
       const a = this.agents[i];
       if (a.vanish && a.path.length === 0 && a.delay <= 0 && !a.talking) {
+        // CITY-FIX-01 · se va por un borde del barrio: antes de borrarse, sigue andando por la calle de fuera del mapa
+        // (sólo el dibujo: Agent.outside), hasta que la cámara, que no pasa del borde, ya no lo ve.
+        if (!a.offMap && this.edgeTiles.has(`${Math.round(a.x)},${Math.round(a.y)}`)) {
+          const out = outwardOf(this.loc, { tx: Math.round(a.x), ty: Math.round(a.y) });
+          a.offMap = true;
+          if (out) {
+            a.outside = { ...out, k: 0 };
+            continue;
+          }
+        }
+        if (a.outside && a.outside.k < OFF_MAP) continue;
         this.handOff(a);
         this.release(a);
         this.watch.forget(a.id);
@@ -740,7 +787,8 @@ export class StreetLife {
     this.staffShift(clock);
     const reserved = new Set([...insideLooks(this.now), ...gatheringReservedLooks(this.now)]);
     for (const a of this.agents) {
-      if (a.kind !== 'visitor' || a.vanish || a.talking) continue;
+      // CITY-FIX-01: quien está parado un momento (mirando un suceso, StreetLife.react) tampoco: al siguiente repaso.
+      if (a.kind !== 'visitor' || a.vanish || a.talking || a.delay > 0) continue;
       if (!reserved.has(a.look) && !workingAt(IDENTITIES[a.look]?.work, this.now)) continue;
       // Una charla no cambia identidad; al terminar continúa hasta una salida fuera de cámara.
       const edge = this.nearestEdge({ tx: a.x, ty: a.y });
@@ -1202,12 +1250,14 @@ export class StreetLife {
   // ------------------------------------------------------ personal de terraza
 
   /** La gente que cuenta para el nivel de la calle: la de los roles ambiente tiene su propio cupo. */
+  // CITY-FIX-01: quien ya se ha ido por un borde (Agent.outside, saliendo) no cuenta: antes se borraba en el borde. Quien
+  // entra cuenta como antes, cuando nacía en el borde.
   private walkers(): Walker[] {
-    return this.agents.filter((a) => a.kind === 'visitor' && !a.rule?.ambient);
+    return this.agents.filter((a) => a.kind === 'visitor' && !a.rule?.ambient && !(a.offMap && a.outside));
   }
 
   private ambientCount(): number {
-    return this.agents.filter((a) => a.kind === 'visitor' && a.rule?.ambient).length;
+    return this.agents.filter((a) => a.kind === 'visitor' && a.rule?.ambient && !(a.offMap && a.outside)).length;
   }
 
   /** Un rol ambiente más, si cabe en su cupo (AMBIENT_CAP): el grupo se recorta a lo que queda. */
@@ -1492,6 +1542,24 @@ export class StreetLife {
   /** Ese puesto está montado y trabajando ahora mismo: sólo entonces se para alguien a comprar o a mirar. */
   private actWorking(id: string): boolean {
     return this.agents.some((a) => a.gig?.def.id === id && a.staying && !a.vanish && working(a.state));
+  }
+
+  /**
+   * CITY-FIX-01 · Un paso por la calle de fuera del mapa, al ritmo de su andar: quien sale se aleja del borde hasta
+   * OFF_MAP (y entonces update lo borra); quien entra se acerca hasta el borde y sigue su camino desde ahí.
+   */
+  private walkOutside(a: Walker, deltaMs: number): void {
+    const o = a.outside!;
+    const step = stride(a, deltaMs, Infinity);
+    a.moving = true;
+    if (a.offMap) {
+      o.k = Math.min(OFF_MAP, o.k + step);
+      a.dir = FACING_OF[`${o.dx},${o.dy}`] ?? a.dir;
+      return;
+    }
+    o.k -= step;
+    a.dir = FACING_OF[`${-o.dx},${-o.dy}`] ?? a.dir;
+    if (o.k <= 0) a.outside = undefined;
   }
 
   /** El borde del barrio más cerca de ese tile. */
@@ -2149,7 +2217,11 @@ export class StreetLife {
   private newWalker(rule: TripRule | undefined, at: TilePoint, path: TilePoint[], chosen?: number): Walker | undefined {
     const look = chosen ?? this.pickLook(rule, path[path.length - 1] ?? at, this.usedLooks());
     if (look < 0) return undefined;
+    // CITY-FIX-01 · quien llega por un borde del barrio viene de la calle de fuera del mapa: se dibuja fuera de cámara y
+    // entra andando hasta el borde (Agent.outside); hasta entonces no empieza su camino.
+    const out = this.edgeTiles.has(`${at.tx},${at.ty}`) && path.length > 0 ? outwardOf(this.loc, at) : null;
     const walker: Walker = {
+      ...(out ? { outside: { ...out, k: OFF_MAP } } : {}),
       id: this.nextId++, kind: 'visitor', role: rule?.role ?? '', label: rule?.label ?? '', line: rule?.line ?? '', look,
       x: at.tx, y: at.ty, dir: 'down', moving: false, state: 'WALK',
       // Con lluvia se aprieta el paso.

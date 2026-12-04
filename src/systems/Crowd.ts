@@ -155,6 +155,11 @@ export interface Agent {
   /** Posición en tiles (centro del tile = número entero). */
   x: number;
   y: number;
+  /**
+   * CITY-FIX-01 · entrando o saliendo del barrio por un borde (systems/StreetLife): se dibuja `k` tiles más allá, en la
+   * dirección (dx, dy), por la calle que sigue fuera del mapa. Sólo el dibujo: la posición (x, y) se queda en el borde.
+   */
+  outside?: { dx: number; dy: number; k: number };
   dir: Facing;
   moving: boolean;
   state: string;

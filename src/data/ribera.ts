@@ -22,7 +22,13 @@ import { dressBins } from '../systems/Dressing.ts';
  * puesto a mano en coordenadas: quien pasea, corre, saca al perro, se sienta al
  * borde del agua, juega a la pista o echa unas partidas va a un punto.
  */
-const W = 40;
+/**
+ * CITY-FIX-01: 72 de ancho (antes 40, el ancho de la pantalla, con los dos bordes siempre a la vista). Lo de siempre
+ * sigue en x 0–39 sin moverse; el tramo este (x 39–71) alarga la calle, el carril bus, el carril bici, el paseo y el
+ * canal, con la Calle del Remo hacia el norte, más vivienda, el Jardín de la Esclusa, el Club de Remo y el embarcadero.
+ * Las calles llegan a los dos bordes y por ahí se sigue (la gente entra y sale andando fuera de cámara: StreetLife.offMapSteps).
+ */
+const W = 72;
 const H = 30;
 
 /** [carácter, x, y, ancho, alto]. Leyenda en data/locations.ts. */
@@ -38,21 +44,26 @@ function paint(fill: string, rects: readonly Paint[]): string[] {
 
 const GROUND = paint('g', [
   ['a', 0, 26, W, 4], // el canal
-  ['q', 1, 25, 38, 1], // el pretil, con su barandilla (world/TextureFactory)
-  ['P', 1, 22, 38, 3], // el paseo de la Ribera: granito
+  ['q', 0, 25, W, 1], // el pretil, con su barandilla (world/TextureFactory), de punta a punta
+  ['P', 0, 22, W, 3], // el paseo de la Ribera: granito, de punta a punta
   ['b', 0, 20, W, 2], // el carril bici, uno por sentido, de punta a punta
   ['c', 1, 15, 38, 5], // la plaza: adoquín
   ['P', 15, 15, 10, 5], // la plaza del metro: granito
   ['k', 26, 15, 8, 5], // la pista de baloncesto
   ['m', 34, 15, 4, 5], // la zona de calistenia: caucho
-  [',', 1, 9, 38, 2], // acera norte
-  ['c', 1, 11, 38, 3], // la calle de la ribera, peatonal
+  // CITY-FIX-01, el tramo este de abajo: el Jardín de la Esclusa (césped con su camino) y el embarcadero de granito.
+  ['c', 38, 15, 1, 5], ['c', 39, 17, 8, 1], ['c', 42, 15, 1, 5], ['P', 62, 15, 10, 5],
+  // La Calle del Remo, peatonal, sube hacia el norte entre los bloques y sigue fuera del mapa.
+  [',', 45, 0, 3, 9],
+  [',', 0, 9, W, 2], // acera norte, de punta a punta
+  ['c', 0, 11, W, 3], // la calle de la ribera, peatonal
   // BUS-FIX-01: el carril bus de la fila 11, de punta a punta, pegado a la acera norte (las paradas de la B1); se cruza
   // por los dos pasos de siempre (x 16 y 30) y por el ancho de delante del bar (x 6–10), por donde va su camarero a sus
   // dos mesas. Las terrazas quedan en el adoquín de las filas 12–13.
-  ['u', 0, 11, W, 1], ['z', 6, 11, 5, 1], ['z', 16, 11, 2, 1], ['z', 30, 11, 2, 1],
-  [',', 1, 14, 38, 1], // acera sur
+  ['u', 0, 11, W, 1], ['z', 6, 11, 5, 1], ['z', 16, 11, 2, 1], ['z', 30, 11, 2, 1], ['z', 45, 11, 3, 1],
+  [',', 0, 14, W, 1], // acera sur, de punta a punta
   ['z', 9, 20, 1, 2], ['z', 19, 20, 2, 2], ['z', 25, 20, 1, 2], // tres pasos de peatones sobre el carril bici
+  ['z', 42, 20, 1, 2], ['z', 66, 20, 2, 2], // y los dos del tramo este: del jardín y del embarcadero al paseo
   ['M', 18, 15, 3, 3], // la boca del metro
   ['D', 19, 17, 1, 1],
 ]);
@@ -79,9 +90,19 @@ const BUILDINGS: readonly BuildingDef[] = [
   b('ribera-colmado', 'Colmado Ribera', 'super', [22, 2, 5, 7], 's', 24, { floors: 2, enter: into('colmado'), point: 'RB_COLMADO_ENTRANCE' }),
   b('ribera-sports', 'Ribera Sport', 'sports', [27, 2, 5, 7], 's', 29, { floors: 2, enter: into('ribera-sport'), point: 'RB_SPORTS_ENTRANCE' }),
   b('ribera-res-2', 'Ribera 2', 'res-modern', [32, 2, 7, 7], 's', 35, { floors: 3, point: 'RB_RES_2_ENTRANCE' }),
+  // CITY-FIX-01, el tramo este del norte: vivienda a los dos lados de la Calle del Remo (x 45–47) y dos bajos de barrio
+  // sin interior (la puerta dibujada y lo que se lee en ella).
+  b('ribera-res-4', 'Ribera 4', 'res-brick', [39, 2, 6, 7], 's', 41, { floors: 3, point: 'RB_RES_4_ENTRANCE' }),
+  b('ribera-tostadero', 'Tostadero del Canal', 'coffee', [48, 2, 5, 7], 's', 50, { floors: 2, inspect: ['Huele a café recién tostado desde la acera. Sacos de arpillera apilados detrás del cristal y un cartel: «Hoy, Etiopía». Sólo venden en grano.'] }),
+  b('ribera-res-6', 'Ribera 6', 'res-modern', [53, 2, 7, 7], 's', 56, { floors: 3, point: 'RB_RES_6_ENTRANCE' }),
+  b('ribera-farmacia', 'Farmacia La Esclusa', 'pharmacy', [60, 2, 5, 7], 's', 62, { floors: 2, inspect: ['La cruz verde marca 24 °C. En el escaparate, cremas solares y un cartel: «Farmacia de guardia: la del Paseo de Vallesco».'] }),
+  b('ribera-res-8', 'Ribera 8', 'res-plaster', [65, 2, 7, 7], 's', 68, { floors: 2, point: 'RB_RES_8_ENTRANCE' }),
   // Sur de la calle: dos locales con la terraza delante y su espalda al carril bici.
   b('ribera-cafe', 'Café del Río', 'cafe', [1, 15, 8, 5], 'n', 5, { enter: into('cafe-rio'), point: 'RB_CAFE_ENTRANCE' }),
   b('ribera-casamar', 'Casa Mar', 'restaurant', [10, 15, 6, 5], 'n', 12, { enter: into('casa-mar'), point: 'RB_CASAMAR_ENTRANCE' }),
+  // CITY-FIX-01, el tramo este del sur: el Club de Remo (sin interior) y otro bloque de vivienda, de espaldas al carril bici.
+  b('ribera-remo', 'Club de Remo Ribera', 'sports', [47, 15, 8, 5], 'n', 50, { inspect: ['Club de Remo Ribera, desde 1962. En la vitrina, remos firmados y una foto en blanco y negro de una regata en el canal.', 'Dentro se oye el chirrido de las máquinas de remo y a alguien contando paladas en voz alta.'] }),
+  b('ribera-res-7', 'Ribera 7', 'res-modern', [55, 15, 7, 5], 'n', 58, { point: 'RB_RES_7_ENTRANCE' }),
 ];
 
 const at = (kind: PropKind, tx: number, ty: number): PropPlacement => ({ kind, tx, ty });
@@ -90,6 +111,9 @@ const many = (kind: PropKind, cells: readonly (readonly [number, number])[]): Pr
 /** Bancos del paseo (mirando al agua), y dónde se apoya quien se queda mirando el canal. */
 const BENCH_XS = [14, 15, 20, 21, 27, 28, 32, 33, 37, 38] as const;
 const VIEW_XS = [17, 24, 30, 35] as const;
+/** CITY-FIX-01 · los bancos y miradores del tramo este del paseo (sus puntos siguen la numeración de los de siempre). */
+const BENCH_XS_EAST = [41, 42, 49, 50, 57, 58, 65, 66] as const;
+const VIEW_XS_EAST = [46, 54, 62, 69] as const;
 
 const PROPS: readonly PropPlacement[] = [
   // Árboles y matorral del callejón entre los dos bloques y de los bordes.
@@ -123,6 +147,23 @@ const PROPS: readonly PropPlacement[] = [
   ...many('planter-box', [[11, 22], [26, 22]]),
   // El tablón del barrio (systems/Boards): junto al metro, fuera de los caminos de la gente.
   at('notice-board', 22, 15),
+
+  // CITY-FIX-01, el tramo este. Farolas de la calle (fuera de las puertas) y de la Calle del Remo, con sus árboles.
+  ...many('street-lamp-art', [[44, 10], [52, 10], [59, 10], [66, 10], [45, 5]]),
+  ...many('tree', [[51, 1], [58, 1], [64, 1]]),
+  at('planter', 64, 10),
+  // El Jardín de la Esclusa: césped con un camino en cruz, árboles en las esquinas y dos bancos mirando al camino.
+  ...many('tree', [[39, 15], [45, 15], [39, 19], [45, 19]]),
+  ...many('bench', [[41, 16], [43, 16]]),
+  ...many('bush', [[40, 18], [44, 18]]),
+  // El embarcadero: el quiosco de alquiler de kayaks, los kayaks en sus caballetes y un árbol.
+  at('kiosk', 69, 16),
+  at('kayak', 63, 16), at('kayak', 63, 18),
+  at('tree', 70, 18),
+  // El paseo sigue: árboles y farolas al norte, bancos al sur mirando al agua, como en el tramo de siempre.
+  ...many('tree', [[44, 22], [52, 22], [60, 22], [70, 22]]),
+  ...many('street-lamp-art', [[48, 22], [56, 22], [64, 22]]),
+  ...BENCH_XS_EAST.map((x) => at('bench', x, 24)),
 ];
 
 // ---------------------------------------------------------------- puntos
@@ -134,12 +175,16 @@ const pad = (x: number): string => String(x).padStart(2, '0');
 
 /** Nodos del paseo, de oeste a este (también los de los bancos, los miradores y los tres pasos de peatones). */
 const PROMENADE_XS = [2, 5, 9, 12, 14, 15, 17, 19, 20, 21, 24, 25, 27, 28, 30, 32, 33, 35, 37, 38] as const;
+/** CITY-FIX-01 · los del tramo este: bancos, miradores y los pasos del jardín (x 42) y del embarcadero (x 66). */
+const PROMENADE_XS_EAST = [41, 42, 46, 49, 50, 54, 57, 58, 62, 65, 66, 69] as const;
 
 const POINTS: Record<string, PointDef> = {
   // Los bordes del mapa: de donde llega y a donde se va el resto de la ciudad.
   EDGE_RIBERA_NW: p(0, 9, 'edge'), EDGE_RIBERA_NE: p(W - 1, 9, 'edge'),
   EDGE_RIBERA_SW: p(0, 14, 'edge'), EDGE_RIBERA_SE: p(W - 1, 14, 'edge'),
   EDGE_RIBERA_PW: p(0, 23, 'edge'), EDGE_RIBERA_PE: p(W - 1, 23, 'edge'),
+  // CITY-FIX-01: la Calle del Remo sale del mapa por arriba.
+  EDGE_RIBERA_N: p(46, 0, 'edge'),
 
   // Terrazas: cada asiento, delante de su mesa.
   RB_BAR_TERRACE_01: p(5, 13, 'seat', 'up'), RB_BAR_TERRACE_02: p(9, 13, 'seat', 'up'),
@@ -180,6 +225,16 @@ const POINTS: Record<string, PointDef> = {
   'rb-pl-w': p(16, 19, 'path'), 'rb-pl-s': p(19, 19, 'path'), 'rb-pl-e': p(24, 19, 'path'), 'rb-p25': p(25, 19, 'path'),
   'rb-ct': p(30, 19, 'path'), 'rb-cali': p(38, 19, 'path'),
   ...Object.fromEntries(PROMENADE_XS.map((x) => [`rb-pr${pad(x)}`, p(x, 23, 'path')])),
+
+  // CITY-FIX-01, el tramo este: bancos y miradores del paseo (siguen la numeración), los bancos del jardín y los nodos.
+  ...Object.fromEntries(BENCH_XS_EAST.map((x, i) => [`RB_BENCH_${two(BENCH_XS.length + i)}`, p(x, 24, 'seat', 'down')])),
+  ...Object.fromEntries(VIEW_XS_EAST.map((x, i) => [`RB_VIEW_${two(VIEW_XS.length + i)}`, p(x, 24, 'meet', 'down')])),
+  RB_BENCH_J1: p(41, 16, 'seat', 'down'), RB_BENCH_J2: p(43, 16, 'seat', 'down'),
+  ...Object.fromEntries(PROMENADE_XS_EAST.map((x) => [`rb-pr${pad(x)}`, p(x, 23, 'path')])),
+  'rb-n46': p(46, 9, 'path'), 'rb-n50': p(50, 9, 'path'), 'rb-n62': p(62, 9, 'path'),
+  'rb-remo': p(46, 4, 'path'), 'rb-m46': p(46, 12, 'path'),
+  'rb-s42': p(42, 14, 'path'), 'rb-s46': p(46, 14, 'path'), 'rb-s50': p(50, 14, 'path'), 'rb-s66': p(66, 14, 'path'),
+  'rb-g42': p(42, 17, 'path'), 'rb-g42s': p(42, 19, 'path'), 'rb-emb': p(66, 17, 'path'), 'rb-emb-s': p(66, 19, 'path'),
 };
 
 type Link = readonly [string, string];
@@ -188,11 +243,18 @@ const chain = (...ids: string[]): Link[] => ids.slice(1).map((id, i) => [ids[i],
 const LINKS: readonly Link[] = [
   // Acera norte, de oeste a este, con cada puerta en su sitio.
   ...chain('EDGE_RIBERA_NW', 'RB_DANCE_ENTRANCE', 'rb-n06', 'RB_BAR_ENTRANCE', 'rb-n10', 'RB_ARCADE_ENTRANCE', 'rb-n16', 'rb-n20',
-    'RB_COLMADO_ENTRANCE', 'RB_SPORTS_ENTRANCE', 'rb-n30', 'RB_RES_2_ENTRANCE', 'EDGE_RIBERA_NE'),
+    'RB_COLMADO_ENTRANCE', 'RB_SPORTS_ENTRANCE', 'rb-n30', 'RB_RES_2_ENTRANCE',
+    // CITY-FIX-01: la acera norte sigue por el tramo este hasta el borde.
+    'RB_RES_4_ENTRANCE', 'rb-n46', 'rb-n50', 'RB_RES_6_ENTRANCE', 'rb-n62', 'RB_RES_8_ENTRANCE', 'EDGE_RIBERA_NE'),
+  // La Calle del Remo, hacia el norte; y su cruce de la calle por el paso de x 45–47.
+  ...chain('rb-n46', 'rb-remo', 'EDGE_RIBERA_N'), ...chain('rb-n46', 'rb-m46', 'rb-s46'),
   ['BUS_RB_OESTE', 'rb-n20'], ['BUS_RB_ESTE', 'rb-n30'],
   // Acera sur.
   ...chain('EDGE_RIBERA_SW', 'rb-s03', 'RB_CAFE_ENTRANCE', 'rb-s07', 'rb-s09', 'rb-s11', 'RB_CASAMAR_ENTRANCE', 'rb-s14', 'rb-s16',
-    'rb-s24', 'rb-s30', 'rb-s38', 'EDGE_RIBERA_SE'),
+    'rb-s24', 'rb-s30', 'rb-s38', 'rb-s42', 'rb-s46', 'rb-s50', 'RB_RES_7_ENTRANCE', 'rb-s66', 'EDGE_RIBERA_SE'),
+  // CITY-FIX-01: el Jardín de la Esclusa y el embarcadero, de la acera sur al paseo por sus pasos sobre el carril bici.
+  ...chain('rb-s42', 'rb-g42', 'rb-g42s', 'rb-pr42'), ['RB_BENCH_J1', 'rb-g42'], ['RB_BENCH_J2', 'rb-g42'],
+  ...chain('rb-s66', 'rb-emb', 'rb-emb-s', 'rb-pr66'),
   ['RB_CAFE_TERRACE_01', 'rb-s03'], ['RB_CAFE_TERRACE_02', 'rb-s07'],
   ['RB_BAR_TERRACE_01', 'rb-s03'], ['RB_BAR_TERRACE_02', 'rb-s09'],
   ['RB_CASAMAR_TERRACE_01', 'rb-s11'], ['RB_CASAMAR_TERRACE_02', 'rb-s14'],
@@ -213,9 +275,11 @@ const LINKS: readonly Link[] = [
   ['rb-s09', 'rb-pr09'], ['rb-pl-s', 'rb-pr19'], ['rb-p25', 'rb-pr25'],
 
   // El paseo de la Ribera, de punta a punta; cada banco y cada mirador, enganchado a su nodo.
-  ...chain('EDGE_RIBERA_PW', ...PROMENADE_XS.map((x) => `rb-pr${pad(x)}`), 'EDGE_RIBERA_PE'),
+  ...chain('EDGE_RIBERA_PW', ...[...PROMENADE_XS, ...PROMENADE_XS_EAST].map((x) => `rb-pr${pad(x)}`), 'EDGE_RIBERA_PE'),
   ...BENCH_XS.map((x, i): Link => [`RB_BENCH_${two(i)}`, `rb-pr${pad(x)}`]),
   ...VIEW_XS.map((x, i): Link => [`RB_VIEW_${two(i)}`, `rb-pr${pad(x)}`]),
+  ...BENCH_XS_EAST.map((x, i): Link => [`RB_BENCH_${two(BENCH_XS.length + i)}`, `rb-pr${pad(x)}`]),
+  ...VIEW_XS_EAST.map((x, i): Link => [`RB_VIEW_${two(VIEW_XS.length + i)}`, `rb-pr${pad(x)}`]),
   ['RB_SKATE_WATCH_01', 'rb-pr12'], ['RB_SKATE_WATCH_02', 'rb-pr12'],
 ];
 
@@ -273,6 +337,7 @@ const BASE: LocationDef = {
     { tx: 7, ty: 23, name: 'Zona de skate', lines: ['Un cartel atornillado a la rampa: «Casco y rodilleras. Se respeta el turno». Debajo, pegatinas de media ciudad.'] },
     { tx: 33, ty: 18, name: 'Normas de la pista', lines: ['«Pista de uso libre. Balón propio. Después de las diez, sin botar». Alguien ha añadido: «ni de broma».'] },
     { tx: 38, ty: 18, name: 'Calistenia', lines: ['Barras de dominadas y fondos. Un dibujo con la progresión: del principiante al que se cuelga una hora.'] },
+    { tx: 63, ty: 16, name: 'Kayaks', lines: ['Kayaks de alquiler en sus caballetes, con el número pintado en la proa. Una pizarra: «Hoy, canal tranquilo». La caseta está cerrada.'] },
     { tx: 21, ty: 18, name: 'Pizarra de helados', lines: ['Fresa, limón, nata y el de la casa. Cucurucho, tarrina o polo. Pagar en efectivo, que la tarjeta no pilla.'] },
   ],
   terminals: [
@@ -286,6 +351,9 @@ const BASE: LocationDef = {
     { name: 'Pista y calistenia', tx: 31, ty: 18 },
     { name: 'Paseo de la Ribera', tx: 20, ty: 23 },
     { name: 'Zona de skate', tx: 6, ty: 23 },
+    { name: 'Calle del Remo', tx: 46, ty: 4 },
+    { name: 'Jardín de la Esclusa', tx: 42, ty: 17 },
+    { name: 'Embarcadero', tx: 66, ty: 17 },
   ],
 };
 

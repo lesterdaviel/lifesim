@@ -231,7 +231,8 @@ export const ZONES: readonly ZoneDef[] = [
   // Ribera Norte (data/ribera.ts): el paseo, la plaza del metro, la pista y las terrazas de la calle.
   {
     id: 'ribera-paseo', name: 'Paseo de la Ribera', type: 'park', location: 'ribera', districtId: 'ribera',
-    rects: [{ tx: 0, ty: 22, w: 40, h: 3 }],
+    // CITY-FIX-01: el paseo de punta a punta (72 de ancho), con el Jardín de la Esclusa y el embarcadero del tramo este.
+    rects: [{ tx: 0, ty: 22, w: 72, h: 3 }, { tx: 39, ty: 15, w: 8, h: 5 }, { tx: 62, ty: 15, w: 10, h: 5 }],
     population: {
       label: 'paseantes, corredores, perros, parejas y gente sentada junto al agua',
       roles: { jogger: 1.2, 'dog-walker': 1.3, 'riverside-walk': 1.4, 'couple-walk': 1.5, 'river-bench': 1.3, 'river-view': 1.5, 'skate-watch': 1.3, tourist: 1.2 },

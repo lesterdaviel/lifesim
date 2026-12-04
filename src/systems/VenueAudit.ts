@@ -17,7 +17,8 @@ export interface VenueRow {
   building: string;
   name: string;
   place: string | null;
-  kind: 'enterable' | 'residence' | 'kiosk';
+  /** `facade` (CITY-FIX-01): un bajo sin interior ni lugar, con la puerta dibujada y su cartel (`inspect`) y nada más. */
+  kind: 'enterable' | 'residence' | 'kiosk' | 'facade';
   door: TilePoint | null;
   entrance: boolean;
   interior: string | null;
@@ -103,7 +104,7 @@ export function auditVenues(locationId: string): VenueRow[] {
       building: b.id,
       name: b.name,
       place: place?.id ?? null,
-      kind: residence ? 'residence' : 'enterable',
+      kind: residence ? (!place && !b.enter && b.inspect ? 'facade' : 'residence') : 'enterable',
       door,
       entrance: !!b.point && b.doorX !== undefined,
       interior: interiorId,
