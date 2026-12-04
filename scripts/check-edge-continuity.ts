@@ -1,5 +1,5 @@
 // CITY-FIX-01 · nadie aparece ni desaparece a la vista en la calle: `node scripts/check-edge-continuity.ts`.
-// Simula Ribera y Vallesco a su hora punta con el jugador paseando, y mira dónde se pinta cada paseante (posición más
+// Simula Ribera, Vallesco y Luna a su hora punta con el jugador paseando, y mira dónde se pinta cada paseante (posición más
 // Agent.outside, como world/CrowdView) el primer y el último fotograma en que existe. Sólo vale nacer o borrarse:
 //   · fuera del mapa (la calle sigue por el borde y la cámara no pasa de él), o
 //   · en una puerta, la boca de metro o un portal (entra o sale de un sitio), o subido a un coche (systems/Rides).
@@ -22,7 +22,7 @@ function accesses(loc: LocationDef): Set<string> {
   return out;
 }
 
-for (const id of ['ribera', 'district']) {
+for (const id of ['ribera', 'district', 'luna']) {
   const loc = getLocation(id);
   const profile = STREET_PROFILES.find((p) => p.location === id)!;
   const w = loc.ground[0].length;

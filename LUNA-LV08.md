@@ -30,7 +30,7 @@ Implementado solo con datos, con la receta de Casco Antiguo. Nada de lo que sigu
 | Este (x 31–33) | `lu-cierre-e`, medianera | Cerrado. Jardinera en 29,12 con «Fin de la calle» |
 | Norte (fila 8) | Fachadas | Puertas de bar, tienda y metro; el resto, sin afordancia salvo el cartel de la sala |
 | Sur (fila 16) | Fachadas | Portales de vecinos sin interior |
-| Resto de la ciudad | Metro | Única salida del jugador. La gente de la calle sale por `EDGE_LU_W` (5,15) y `EDGE_LU_E` (28,15), umbrales de portal |
+| Resto de la ciudad | Metro | Única salida del jugador. La gente de la calle sale por `EDGE_LU_W` (0,14) y `EDGE_LU_E` (63,14), los extremos de la acera sur en el borde del mapa |
 
 ### Posiciones de las paradas: ninguna se desplaza
 
@@ -77,7 +77,7 @@ Según el encargo, sin consulta directa de este agente: EXP-06 y los barrios pre
 ## Bloqueos parciales y límites
 
 - Sin bloqueos que impidan el barrio mínimo.
-- `EDGE_LU_W` y `EDGE_LU_E` no están en el límite del mapa: la gente aparece y desaparece en esos umbrales, a la vista si el jugador está cerca. Sin comprobar en pantalla.
+- Resuelto (CITY-FIX-01): `EDGE_LU_W` y `EDGE_LU_E` están en el borde del mapa; la gente sale andando fuera de cámara (`scripts/check-edge-continuity.ts`).
 - Sin rol de limpieza, por encargo (sin `sweep`).
 - El bar no enseña ninguna música real: «con música» es solo el texto de la actividad.
 

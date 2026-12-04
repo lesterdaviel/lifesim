@@ -121,8 +121,9 @@ const SOUTH = [5, 10, 15, 22, 24, 28, 33, 37, 41, 50, 54, 58] as const;
 
 const POINTS: Record<string, PointDef> = {
   BUS_LU: p(39, 10, 'wait', 'down'), // AGENT-V2-07 · parada de la B1 (data/busLines.ts)
-  // Umbrales de portal por donde sale la gente al resto de la ciudad; la calle está cerrada.
-  EDGE_LU_W: p(5, 15, 'edge'), EDGE_LU_E: p(28, 15, 'edge'),
+  // Por donde sale la gente al resto de la ciudad: los dos extremos de la acera sur, en el borde del mapa (StreetLife
+  // los hace andar fuera de cámara, sin aparecer ni desaparecer a la vista).
+  EDGE_LU_W: p(0, 14, 'edge'), EDGE_LU_E: p(63, 14, 'edge'),
   ...Object.fromEntries(NORTH.map((x) => [`lu-n${pad(x)}`, p(x, 10, 'path')])),
   ...Object.fromEntries(SOUTH.map((x) => [`lu-s${pad(x)}`, p(x, 14, 'path')])),
   // Los dos cruces de la losa, de acera a acera.
@@ -149,7 +150,7 @@ const LINKS: readonly Link[] = [
   ...chain(...NORTH.map((x) => `lu-n${pad(x)}`)),
   ...chain(...SOUTH.map((x) => `lu-s${pad(x)}`)),
   ['lu-n10', 'lu-cw'], ['lu-cw', 'lu-s10'], ['lu-n22', 'lu-ce'], ['lu-ce', 'lu-s22'],
-  ['EDGE_LU_W', 'lu-s05'], ['EDGE_LU_E', 'lu-s28'],
+  ['EDGE_LU_W', 'lu-s05'], ['EDGE_LU_E', 'lu-s58'],
   ['LU_RES_1_ENTRANCE', 'lu-n05'], ['LU_BAR_ENTRANCE', 'lu-n10'], ['LU_SHOP_ENTRANCE', 'lu-n16'], ['LU_METRO_ENTRANCE', 'lu-n28'], ['LU_HORNO_ENTRANCE', 'lu-n37'],
   ['LU_RES_2_ENTRANCE', 'lu-s15'], ['LU_RES_3_ENTRANCE', 'lu-s24'],
   ['LU_CORRILLO_01', 'lu-cw'], ['LU_CORRILLO_02', 'lu-cw'], ['LU_CORRILLO_03', 'lu-cw'], ['LU_CORRILLO_04', 'lu-cw'],
