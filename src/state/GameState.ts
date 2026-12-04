@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { EventMemory, Facing, GameStateData, PlayerIdentity } from '../types/game';
 import type { Appearance } from '../data/appearance';
-import type { Wallet } from '../systems/Commerce';
+import { euros, type Wallet } from '../systems/Commerce';
 import type { BasketLine } from '../systems/Basket';
 import { START_FITNESS, type Fitness } from '../systems/Fitness';
 import { applyDelta, createSocialProfile, noteSocialMemory, type SocialProfile, type SocialState } from '../systems/Social';
@@ -12,6 +12,10 @@ import { policeMemory, restoreIncidents } from '../systems/Police';
 import { fightMemory, type FightEntry } from '../systems/StreetFight';
 import { addMood, addMoodEvent, eat, needWarnings, parseNeeds, settleNeeds, WARNING_TEXT, type NeedsState } from '../systems/Needs';
 import { ERRAND, deliver as deliverErrand, emptyAlley, expire as expireErrand, isEmptyAlley, type AlleyState } from '../systems/AlleyErrand';
+import {
+  canExercise, healthModifiers, healthStatus, onExerciseStarted, onFoodConsumed, onSleepCompleted, parseHealth, payWithHealth,
+  settleHealth, thresholdWarnings, type HealthChange, type HealthState,
+} from '../systems/Health';
 import { finishShift, shiftEnd, type JobProgress, type ShiftOutcome } from '../systems/Jobs';
 import { allLocations } from '../systems/LocationSystem';
 import { REPUTATION_TRIGGERS } from '../data/reputation';
@@ -19,6 +23,10 @@ import { tensionBand, WORK_GAIN, WORK_LATE_GAIN } from '../systems/Wellbeing';
 
 /** WORK-02 · lo que devuelve cerrar un turno con tareas (systems/Jobs.finishShift). */
 export type ShiftClose = ShiftOutcome & { tasks: number };
+
+/** HEALTH-01: las líneas del turno con el importe que de verdad se cobra (si la salud lo recortó). */
+export const paidLines = (lines: readonly string[], base: number, pay: number): string[] =>
+  pay === base ? [...lines] : lines.map((l) => l.split(euros(base)).join(euros(pay)));
 import { owed, recordMovement, type HouseholdState, type Movement, type MovementType } from '../systems/Household';
 import { emptyCredit, pendingEntry, type CreditResult, type CreditState } from '../systems/Credit';
 import type { RastroLedger } from '../systems/Rastro';
@@ -239,6 +247,12 @@ export class GameState extends Phaser.Events.EventEmitter {
   /** HOSP-01 · turno del hospital (systems/Hospital); undefined en una partida que nunca pidió turno. */
   private _hospital: import('../types/game').HospitalState | undefined;
 
+  /** VEH-HIT-01 · lesión por atropello (systems/VehicleHit); undefined sin lesión. Caduca sola (injuryPace). */
+  private _injury: import('../systems/VehicleHit.ts').Injury | undefined;
+  private _health: HealthState;
+  /** HEALTH-01: true mientras el reloj avanza por dormir (cama o siesta): suma sueño y no agota. No se guarda. */
+  sleeping = false;
+
   /** Guía, avisos dados y señales de progreso (systems/Agenda). */
   private _agenda: AgendaState;
 
@@ -376,6 +390,9 @@ export class GameState extends Phaser.Events.EventEmitter {
     this._housing = structuredClone(initial.housing ?? startHousing());
     this._roommate = initial.roommate === undefined ? undefined : structuredClone(initial.roommate);
     this._hospital = initial.hospital === undefined ? undefined : structuredClone(initial.hospital);
+    this._injury = initial.injury === undefined ? undefined : { ...initial.injury };
+    // HEALTH-01: sin la clave (partida anterior), 100 y el día cargado sin penalizar; cargar no avisa ni procesa nada.
+    this._health = parseHealth(initial.health, initial.day);
 
     this._agenda = structuredClone(initial.agenda ?? parseAgenda(undefined));
 
@@ -795,6 +812,52 @@ export class GameState extends Phaser.Events.EventEmitter {
   /** Comer: suma hambre con tope 100 (la unidad ya la ha restado quien llama). */
   eat(points: number): void {
     this.setNeeds(eat(this._needs, points));
+    // HEALTH-01: sólo la comida real (puntos > 0) cuenta como haber comido hoy.
+    const h = onFoodConsumed(this._health, points);
+    if (h !== this._health) this.applyHealth({ state: h, prev: h.value, next: h.value }, 'food');
+  }
+
+  // HEALTH-01 · salud del jugador (systems/Health).
+  get health(): HealthState {
+    return structuredClone(this._health);
+  }
+
+  /** Sólo el valor, sin copiar (se lee cada frame para el paso del jugador). */
+  get healthValue(): number {
+    return this._health.value;
+  }
+
+  /** Guarda el resultado; si cambió el valor, 'health:changed' y el aviso del umbral cruzado (canal 'needs-warning'). */
+  private applyHealth(r: HealthChange, reason: string): void {
+    this._health = r.state;
+    if (r.next === r.prev) return;
+    this.emit('health:changed', { prev: r.prev, next: r.next, status: healthStatus(r.next), reason });
+    const w = thresholdWarnings(r.prev, r.next);
+    if (w) this.emit('needs-warning', `${w.title}. ${w.body}`);
+    // El tope de energía baja con la salud; al subir no rellena.
+    const max = healthModifiers(r.next).energyMax;
+    if (this._energy > max) this.energy = max;
+  }
+
+  /** Terminar de dormir en la cama: un sueño de 8 h o más recupera +2 una vez por día. La siesta no llama aquí. */
+  sleepCompleted(minutes: number): void {
+    this.applyHealth(onSleepCompleted(this._health, minutes, this._day), 'sleep');
+  }
+
+  /** Antes de entrenar: null si se puede, o el texto de por qué no. */
+  exerciseBlocker(): string | null {
+    const c = canExercise(this._health.value);
+    return c.ok ? null : c.reason;
+  }
+
+  /**
+   * Al empezar una sesión: con poca energía, el sorteo de lesión (uno por sesión). true si se lesiona.
+   * F3: el aviso de la lesión va por un solo canal, el diálogo de quien llama (que además corta la sesión).
+   */
+  exerciseStarted(rng: () => number): boolean {
+    const r = onExerciseStarted(this._health, this._energy, rng, this.absNow());
+    this.applyHealth(r, 'exercise');
+    return r.injured;
   }
 
   /** Un evento de bienestar por clave: la misma clave no vuelve a sumar, tampoco tras recargar. */
@@ -938,6 +1001,15 @@ export class GameState extends Phaser.Events.EventEmitter {
   setHospital(h: import('../types/game').HospitalState): void {
     this._hospital = structuredClone(h);
     this.emit('hospital');
+  }
+
+  /** VEH-HIT-01 · la lesión por atropello, si la hay (puede estar ya caducada: VehicleHit.injuryPace). */
+  get injury(): import('../systems/VehicleHit.ts').Injury | undefined {
+    return this._injury === undefined ? undefined : { ...this._injury };
+  }
+
+  set injury(j: import('../systems/VehicleHit.ts').Injury | undefined) {
+    this._injury = j === undefined ? undefined : { ...j };
   }
 
   // ================================================================
@@ -1349,11 +1421,12 @@ export class GameState extends Phaser.Events.EventEmitter {
   set energy(
     value: number,
   ) {
+    // HEALTH-01: el máximo baja con la salud (crítico: 50); `?.` porque el constructor puede asignar antes de la salud.
     const clamped =
       Phaser.Math.Clamp(
         value,
         0,
-        100,
+        healthModifiers(this._health?.value ?? 100).energyMax,
       );
 
     if (
@@ -1406,6 +1479,7 @@ export class GameState extends Phaser.Events.EventEmitter {
     }
 
     const dayChanged = day !== this._day;
+    const fromAbs = this.absNow();
 
     this._day =
       day;
@@ -1423,6 +1497,11 @@ export class GameState extends Phaser.Events.EventEmitter {
     this.settleWellbeing();
     // LIFE-02: el hambre baja con el mismo reloj (−6/h), con su sello: el sueño y los saltos cuentan una vez.
     this.settleNeeds();
+    // HEALTH-01: agotamiento, sueño y cierre de cada día pasado (una vez cada uno), con el mismo avance del reloj.
+    this.applyHealth(
+      settleHealth(this._health, fromAbs, this.absNow(), { energyZero: this._energy <= 0, asleep: this.sleeping }),
+      'clock',
+    );
     // VID-02 F2: el grafo entre NPC avanza sólo cuando cambia el día, nunca por minuto ni por frame.
     if (dayChanged) this.tickSocial();
     // VID-03 F4: las microhistorias también avanzan sólo con el día.
@@ -1601,11 +1680,18 @@ export class GameState extends Phaser.Events.EventEmitter {
     this.setJob(out.progress);
     this.wellbeingSource('work', out.late ? WORK_LATE_GAIN : WORK_GAIN);
     this.addReputation(zoneId, REPUTATION_TRIGGERS[out.late ? 'shift-late' : 'shift-done'].delta, `shift:${day}:${job.job}`);
+    // HEALTH-01: el sueldo real, con el modificador de la salud (debilitado o crítico, 90 %).
+    const pay = this.healthPay(out.money);
     this.as(`Sueldo · ${def.employer}`, () => {
-      this.money += out.money;
+      this.money += pay;
     });
     this.energy += out.energy;
-    return out;
+    return { ...out, money: pay, lines: paidLines(out.lines, out.money, pay) };
+  }
+
+  /** HEALTH-01: un sueldo de trabajo con el modificador de la salud (debilitado o crítico, 90 %). Regalos y transferencias, no. */
+  healthPay(money: number): number {
+    return payWithHealth(money, this._health.value);
   }
 
   /**
@@ -1736,6 +1822,8 @@ export class GameState extends Phaser.Events.EventEmitter {
       housing: structuredClone(this._housing),
       ...(this._roommate === undefined ? {} : { roommate: structuredClone(this._roommate) }),
       ...(this._hospital === undefined ? {} : { hospital: structuredClone(this._hospital) }),
+      ...(this._injury === undefined ? {} : { injury: { ...this._injury } }),
+      health: structuredClone(this._health),
 
       agenda: structuredClone(this._agenda),
 

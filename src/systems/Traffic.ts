@@ -6,6 +6,7 @@ import { between, dayFactor, type Rng } from './MetroDaily.ts';
 import { weekIndex } from './Calendar.ts';
 import { signalAt } from './Signals.ts';
 import { weatherAt } from './Weather.ts';
+import { HitLog, hitSweep, severity, type Accident, type Feet } from './VehicleHit.ts';
 
 /** px/s de un turismo. Despacio: es una calle de barrio, no una autopista. */
 const CRUISE = 46;
@@ -53,6 +54,8 @@ export interface Vehicle<T extends MoverType = MoverType> {
   stopAt?: number;
   /** Va a un aviso (callTo): las luces del techo, encendidas hasta que sigue su carril (release). */
   alert?: boolean;
+  /** Acaba de atropellar a alguien (VEH-HIT-01): parado hasta que no haya pies encima ni delante. */
+  crashed?: boolean;
 }
 
 export interface TrafficClock {
@@ -186,9 +189,19 @@ export class Traffic<T extends MoverType = MoverType> {
     });
   }
 
+  /** VEH-HIT-01 · si atropella (los coches sí; las bicis, WorldScene lo apaga). */
+  hits = true;
+  /** Los atropellos de este update(). */
+  readonly accidents: Accident[] = [];
+  private readonly hitLog = new HitLog();
+  /** Ms reales acumulados: el reloj de la invulnerabilidad (HitLog). */
+  private realMs = 0;
+
   /** `view`: lo que enseña la cámara en x (px, de izquierda a derecha); sin ella, nadie se da por atascado. */
-  update(deltaMs: number, clock: TrafficClock, pedestrians: readonly Vec2[], view?: readonly [number, number]): void {
+  update(deltaMs: number, clock: TrafficClock, pedestrians: readonly Feet[], view?: readonly [number, number]): void {
     this.feet = pedestrians;
+    this.realMs += deltaMs;
+    this.accidents.length = 0;
     const dt = Math.min(deltaMs, 100) / 1000;
     this.def.lanes.forEach((lane, i) => {
       const target = this.target(clock.minuteOfDay / 60, clock.day, lane);
@@ -198,7 +211,26 @@ export class Traffic<T extends MoverType = MoverType> {
       this.spawn(lane, 0, clock, true);
     });
 
-    for (const v of this.vehicles) this.drive(v, dt, clock.minuteOfDay, pedestrians);
+    const touching = new Set<string>();
+    for (const v of this.vehicles) {
+      const xPrev = v.x;
+      // Parado al empezar el frame (arrancando), recogiendo o ya accidentado: toca pero no atropella.
+      const moving = v.speed >= 1 && v.stopAt === undefined;
+      this.drive(v, dt, clock.minuteOfDay, pedestrians);
+      if (!this.hits) continue;
+      // Todo el tramo de este frame, no sólo donde acaba.
+      for (const i of hitSweep(xPrev, v.x, v.type.length, v.row * TILE, pedestrians)) {
+        const victim = pedestrians[i].key ?? `#${i}`;
+        touching.add(victim);
+        const id = moving && !v.crashed ? this.hitLog.contact(victim, this.realMs) : undefined;
+        if (id === undefined) continue;
+        this.accidents.push({ id, victim, severity: severity(v.speed, v.cruise), vehicle: v.id });
+        v.speed = 0;
+        v.braking = true;
+        v.crashed = true;
+      }
+    }
+    if (this.hits) this.hitLog.separate(touching, this.realMs);
 
     // Sale del todo por el borde: fuera. Atascado y fuera de cámara, también (se fue por otra calle): sin saltos a la vista.
     for (let i = this.vehicles.length - 1; i >= 0; i--) {
@@ -220,6 +252,11 @@ export class Traffic<T extends MoverType = MoverType> {
     for (const p of pedestrians) {
       const ahead = (p.x - front) * v.dir;
       if (p.y > top && p.y < top + TILE + 8 && ahead > -6 && ahead < BRAKE_PX) target = 0;
+    }
+    // Tras un atropello, quieto mientras quede alguien debajo o delante; despejado, sigue (nunca se queda ahí para siempre).
+    if (v.crashed) {
+      if (pedestrians.some((p) => p.y > top && p.y < top + TILE + 8 && (p.x - front) * v.dir > -v.type.length - 6 && (p.x - front) * v.dir < BRAKE_PX)) target = 0;
+      else v.crashed = undefined;
     }
 
     // El semáforo: en rojo para en la línea; en ámbar también, si aún le da para frenar.

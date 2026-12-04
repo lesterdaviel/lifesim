@@ -145,6 +145,8 @@ const HOME: LocationDef = {
   npcs: [],
   spawns: {
     entry: { tx: 10, ty: 13, facing: 'up' },
+    // ONBOARD-01: donde se despierta una partida nueva, en el dormitorio junto a la cama (alfombra, sin mueble).
+    wake: { tx: 17, ty: 5, facing: 'down' },
   },
   // Cada cosa de la casa, con nombre: lo que hoy se hace (dormir, cocinar, vestirse, sentarse) y donde se
   // engancharán el ordenador, guardar cosas, el aseo y las visitas.
@@ -770,5 +772,9 @@ export const LOCATIONS: readonly LocationDef[] = [
   DECATHLON_STORE,
 ];
 
+/** Calle de casa y su spawn: a donde va un sitio guardado que ya no existe, y reserva de safePosition en la calle. */
 export const START_LOCATION = VALLESCO.id;
 export const START_SPAWN = 'start';
+/** ONBOARD-01: una partida nueva empieza dentro del piso, recién despierta. Las cargadas no se mueven. */
+export const NEW_GAME_LOCATION = HOME.id;
+export const NEW_GAME_SPAWN = 'wake';

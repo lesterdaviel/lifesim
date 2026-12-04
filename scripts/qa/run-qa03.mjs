@@ -29,7 +29,7 @@ const server = await createServer({ root, logLevel: 'error', server: { port: VIT
 await server.listen();
 const profile = mkdtempSync(join(tmpdir(), 'lifesim-qa03-'));
 const chrome = spawn(chromePath, [
-  '--headless=new', `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
+  '--headless=new', `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--mute-audio', '--no-default-browser-check',
   '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--window-size=480,270', 'about:blank',
 ], { stdio: 'ignore' });
 

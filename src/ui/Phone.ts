@@ -25,7 +25,7 @@ import { BILLS, GOALS } from '../data/household';
 import { euros } from '../systems/Commerce';
 import { COURSES, getGig, getSkill } from '../data/study';
 import { gigDeadline, gigStatus, hasCamera, knowledge, lessonStatus, levelName, nextSession, sessionLabel } from '../systems/Study';
-import { commitments, departureText, dueText, estimateTrip, guideInputOf, guideProgress, margin, marginLabel, progressSignals, resumeGuide, travelHint, type Commitment, type TravelHint } from '../systems/Agenda';
+import { commitments, departureText, dueText, estimateTrip, guideInputOf, guideProgress, margin, marginLabel, onboardProgress, onboardStage, progressSignals, resumeGuide, travelHint, type Commitment, type TravelHint } from '../systems/Agenda';
 import { TOUR } from '../data/tour';
 import { opportunities, opportunityInput } from '../systems/Opportunities';
 import { getCatalog } from '../data/catalogs';
@@ -594,7 +594,16 @@ export class PhoneScreen {
     // empezada), los textos de siempre; al retomarla en una partida vieja, lo ya hecho cuenta por lo que guarda.
     const guide = el('ul', 'phone__list');
     const chosen = s.agenda.guide;
-    if (chosen) {
+    // ONBOARD-01 · el tramo inicial de la misma guía: tres objetivos, tachados al cumplirse, sin recompensa. Después,
+    // los hitos de siempre (lo hecho ya cuenta).
+    const opening = chosen && onboardStage(s.agenda.marks) === 'active' ? onboardProgress(guideInputOf(s.snapshot)) : null;
+    if (opening && chosen) {
+      for (const goal of opening.goals) {
+        const li = el('li', `phone__row${goal.done ? ' is-done' : goal.id === opening.next && chosen.mode === 'guided' ? ' is-unread' : ''}`);
+        li.append(rowText(goal.title, goal.done ? 'Hecho.' : chosen.mode === 'guided' ? goal.hint : 'Pendiente.'), el('span', 'phone__row-meta', goal.done ? '✓ Hecho' : 'Pendiente'));
+        guide.append(li);
+      }
+    } else if (chosen) {
       const g = guideProgress(guideInputOf(s.snapshot));
       for (const m of g.milestones) {
         const li = el('li', `phone__row${m.id === g.next && chosen.mode === 'guided' ? ' is-unread' : ''}`);

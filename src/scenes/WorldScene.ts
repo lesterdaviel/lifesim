@@ -25,6 +25,8 @@ import { PROPS } from '../world/tiles';
 import { crowdLevel, metroLevel, mix, terraceEmitters, vehicleLevel, type Emitter } from '../systems/Soundscape';
 import { ClosedSigns } from '../world/ClosedSigns';
 import { Traffic } from '../systems/Traffic';
+import { injure, injuryPace, type Feet } from '../systems/VehicleHit';
+import { HEALTH_TEXT, healthModifiers } from '../systems/Health';
 import { withDistrictLanes } from '../systems/Districts';
 import { TrafficView } from '../world/TrafficView';
 import { pruneRiderTextures } from '../world/CyclistArt';
@@ -104,8 +106,9 @@ import { CHARACTERS, type CharacterDef } from '../data/characters';
 import { catchUp, characterDay, committedAt, routineFor, whereabouts, type RoutinePicker, type Whereabouts } from '../systems/Characters';
 import { effectiveDef, forcedFor, isWithdrawn, type NpcLifeState } from '../systems/NpcAging';
 import { STORIES } from '../data/saraStory';
-import { GUIDE, TOUR } from '../data/tour';
-import { freeBetween, shiftClash, type GuideMode } from '../systems/Agenda';
+import { GUIDE, ONBOARD, TOUR } from '../data/tour';
+import { foundMarkOf, freeBetween, onboardStage, shiftClash, type GuideMode } from '../systems/Agenda';
+import { newlyFound } from '../systems/WorldMap';
 import { homeEntry, installedIn } from '../systems/Housing';
 import {
   applyEffect,
@@ -525,7 +528,7 @@ export class WorldScene extends Phaser.Scene {
   private bikes: Traffic<BikeType> | null = null;
   private cyclistView: CyclistView | null = null;
   /** Pies de quien camina por aquí (jugador, personajes y gente): los coches frenan y las puertas se abren. */
-  private readonly pedestrians: Vec2[] = [];
+  private readonly pedestrians: Feet[] = [];
   /** Personajes que van de un sitio a otro según la hora; se ven sólo si están aquí. */
   private characters: {
     def: CharacterDef;
@@ -1040,6 +1043,8 @@ export class WorldScene extends Phaser.Scene {
     // Ningún coche aparece encima del jugador ni de quien ya está en la calle (al volver a la escena, tampoco).
     this.gatherPedestrians();
     this.bikes = def.traffic?.bikes ? new Traffic(withDistrictLanes(def, def.traffic.bikes), BIKES, def.signals ?? [], built.widthPx, trafficRng('bikes')) : null;
+    // VEH-HIT-01 · los atropellos son de los coches: una bici sólo frena.
+    if (this.bikes) this.bikes.hits = false;
     // Coches y bicis comparten BUDGETS.vehicles (cada Traffic sólo limita por carril): al poblar, el primero no se lo come
     // entero; a cada uno, su parte en proporción a lo que aguantan sus carriles (Traffic.capacity). Menos una plaza,
     // reservada para hail()/forceSpawn(), que no miran limit.
@@ -1487,6 +1492,14 @@ export class WorldScene extends Phaser.Scene {
     const vehicleBudget = BUDGETS[QUALITY.level].vehicles - 1;
     if (this.traffic) this.traffic.limit = vehicleBudget - (this.bikes?.vehicles.length ?? 0);
     this.traffic?.update(delta, this.trafficClock(), this.pedestrians, view);
+    // VEH-HIT-01 · atropello al jugador: la lesión en el estado. A un NPC, sólo se para el coche (Traffic).
+    for (const hit of this.traffic?.accidents ?? []) {
+      if (hit.victim !== 'player') continue;
+      const state = this.services.state;
+      const out = injure(state, hit, state.absMinute());
+      state.energy = out.energy;
+      state.injury = out.injury;
+    }
     this.trafficView?.sync(time);
     // Después del update de los coches: con la cuenta de este frame, no con la de antes (si no, 17 + 8 = 25).
     if (this.bikes) this.bikes.limit = vehicleBudget - (this.traffic?.vehicles.length ?? 0);
@@ -1606,7 +1619,7 @@ export class WorldScene extends Phaser.Scene {
 
     // MAP-08: fuera, el chaparrón, la tormenta o la niebla frenan el paso; bajo techo, nada.
     const paceState = this.services.state;
-    this.player.weatherPace = getLocation(paceState.locationId).kind === 'exterior' ? weatherEffects(weatherAt(paceState.day, paceState.hour + paceState.minute / 60)).walkPace : 1;
+    this.player.weatherPace = (getLocation(paceState.locationId).kind === 'exterior' ? weatherEffects(weatherAt(paceState.day, paceState.hour + paceState.minute / 60)).walkPace : 1) * injuryPace(paceState.injury, paceState.absMinute()) * healthModifiers(paceState.healthValue).speed;
     // Teclas y joystick, al mismo movimiento: las teclas por su lado y el stick, analógico. En bici, la física de systems/Cycling.
     if (paceState.ride.phase !== 'ON_FOOT') this.rideFrame(delta);
     else {
@@ -1634,6 +1647,7 @@ export class WorldScene extends Phaser.Scene {
     }
 
     this.syncState();
+    this.discoverAround();
 
     // Lo que su historia tiene que decir (systems/Story): de uno en uno y sólo con el jugador libre. Si no hay
     // nada pendiente, quizá le salude ella primero al cruzarse.
@@ -2536,13 +2550,18 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     // VID-12 · primero se elige, una vez por partida: con guía (los cuatro hitos, seguidos en Hoy) o a tu aire. Esc = libre.
-    const hitos = GUIDE.map((g, i) => `${i + 1}. ${g.title}.`).join(' ');
-    dialogue.ask('Tus primeros días',[`Puedes seguir cuatro hitos: ${hitos} Se ven en el móvil (P) → Hoy, y allí se puede retomar o dejar la guía.`], ['Empezar con guía', 'Explorar libremente'], (i) => {
+    // ONBOARD-01 · en una partida nueva la guía empieza por su tramo inicial (tres objetivos) y no hay recorrido de
+    // textos: se aprende jugando. Saltarla no cambia nada de la partida, sólo quita las pistas y enseña todo el mapa.
+    const opening = onboardStage(state.agenda.marks) === 'active';
+    const text = opening
+      ? `Para empezar, tres objetivos: ${ONBOARD.map((g, i) => `${i + 1}. ${g.title}.`).join(' ')} Luego, los hitos de la primera semana. Todo se ve en el móvil (P) → Hoy, y allí se puede dejar o retomar la guía.`
+      : `Puedes seguir cuatro hitos: ${GUIDE.map((g, i) => `${i + 1}. ${g.title}.`).join(' ')} Se ven en el móvil (P) → Hoy, y allí se puede retomar o dejar la guía.`;
+    dialogue.ask('Tus primeros días', [text], ['Empezar con guía', opening ? 'Saltar introducción' : 'Explorar libremente'], (i) => {
       const mode: GuideMode = i === 0 ? 'guided' : 'free';
       const guide = { mode, chosenAt: Math.floor(this.absMinute()), baseRides: state.events.rides };
-      if (mode === 'free') {
+      if (mode === 'free' || opening) {
         this.services.clock.setPaused(false);
-        state.setAgenda({ ...state.agenda, tour: 'skipped', guide });
+        state.setAgenda({ ...state.agenda, tour: mode === 'free' ? 'skipped' : 'done', guide });
         this.persist();
         return;
       }
@@ -2617,7 +2636,7 @@ export class WorldScene extends Phaser.Scene {
   private gatherPedestrians(): void {
     const feet = this.pedestrians;
     feet.length = 0;
-    feet.push({ x: this.player.x, y: this.player.y });
+    feet.push({ x: this.player.x, y: this.player.y, key: 'player' });
     for (const c of this.characters) if (c.sprite.visible) feet.push({ x: c.sprite.x, y: c.sprite.y });
     for (const view of this.crowdViews) for (const p of view.people) feet.push({ x: p.x, y: p.y });
   }
@@ -2630,6 +2649,26 @@ export class WorldScene extends Phaser.Scene {
   /** Tile de los pies del jugador: Crowd no aparece encima de él ni le tapa la puerta. */
   private playerTile(): TilePoint {
     return { tx: Math.floor(this.player.x / TILE), ty: Math.floor((this.player.y - 1) / TILE) };
+  }
+
+  /** Última casilla en la que se miró el descubrimiento: sólo se recalcula al cambiar de casilla o de sitio. */
+  private discoveredAt = '';
+
+  /**
+   * ONBOARD-01: en una partida nueva, los lugares del mapa a pocos tiles de su entrada quedan descubiertos para siempre
+   * (agenda.marks, systems/WorldMap.newlyFound). Una partida de antes no lo necesita: su mapa lo enseña todo.
+   */
+  private discoverAround(): void {
+    const { state } = this.services;
+    const tile = this.playerTile();
+    const key = `${state.locationId}:${tile.tx}:${tile.ty}`;
+    if (key === this.discoveredAt) return;
+    this.discoveredAt = key;
+    const agenda = state.agenda;
+    if (!onboardStage(agenda.marks)) return;
+    const found = newlyFound(state.locationId, tile, agenda.marks);
+    if (!found.length) return;
+    state.setAgenda({ ...agenda, marks: { ...agenda.marks, ...Object.fromEntries(found.map((id) => [foundMarkOf(id), String(state.absMinute())])) } });
   }
 
   /** Personas del local a las que se puede hablar, con su interactuable de siempre. */
@@ -2966,6 +3005,9 @@ export class WorldScene extends Phaser.Scene {
     const zone = a.spar;
     if (!zone || state.locationId !== a.location || this.spar || this.workout || this.court || this.pitch || this.player.isBusyTraining) return;
     const fail = (message: string): void => { dialogue.start(a.name, [message]); };
+    // HEALTH-01: en crítico o inconsciente no se combate (como openTraining).
+    const weak = state.exerciseBlocker();
+    if (weak) return fail(weak);
     if (state.energy < 15 || state.fitness.fatigue >= 85) return fail('Descansa primero: hace falta energía 15 y cansancio menor de 85.');
     if (state.hunger < MIN_HUNGER_TO_TRAIN) return fail(HUNGRY_TO_TRAIN);
     if (state.hour < a.hours[0] || state.hour >= a.hours[1]) return fail('La academia está cerrada.');
@@ -2983,6 +3025,8 @@ export class WorldScene extends Phaser.Scene {
     }
     const inside = (x: number, y: number): boolean => Math.abs(y / TILE - (zone.ty + 1)) < 0.8 && x / TILE >= zone.tx - 1 && x / TILE <= zone.tx + 4.8;
     if (this.crowd?.agents.some(a => inside((a.x + 0.5) * TILE, (a.y + 1) * TILE)) || this.characters.some(c => c.sprite.visible && inside(c.sprite.x, c.sprite.y))) return fail('Espera a que quede libre el espacio de combate.');
+    // HEALTH-01: un sorteo de lesión por sesión, ya con el ring libre y antes de cobrar; si se lesiona, no empieza.
+    if (state.exerciseStarted(Math.random)) return fail(HEALTH_TEXT.injury.body);
     let entry: Entry | undefined;
     let opponent = 'Compañero de práctica';
     // El compañero: su nivel base (data/academies.ts spar.level) más lo que tú hayas progresado.
@@ -3120,11 +3164,22 @@ export class WorldScene extends Phaser.Scene {
       this.services.dialogue.start(STATIONS[target.station].name, ['Está ocupada. Cuando se libere, o prueba con otra.']);
       return;
     }
-    if (getStation(target.station)?.drill) {
-      this.menus.openKickClass(target.station, (exam) => this.startWorkout(target, 'normal', 30, exam));
+    // HEALTH-01: en crítico o inconsciente no se entrena; con poca energía, un sorteo de lesión por sesión que la corta.
+    const name = STATIONS[target.station].name;
+    const weak = this.services.state.exerciseBlocker();
+    if (weak) {
+      this.services.dialogue.start(name, [weak]);
       return;
     }
-    this.menus.openTraining(target.station, (intensity, minutes) => this.startWorkout(target, intensity, minutes));
+    const begin = (start: () => void): void => {
+      if (this.services.state.exerciseStarted(Math.random)) this.services.dialogue.start(name, [HEALTH_TEXT.injury.body]);
+      else start();
+    };
+    if (getStation(target.station)?.drill) {
+      this.menus.openKickClass(target.station, (exam) => begin(() => this.startWorkout(target, 'normal', 30, exam)));
+      return;
+    }
+    this.menus.openTraining(target.station, (intensity, minutes) => begin(() => this.startWorkout(target, intensity, minutes)));
   }
 
   /** Reserva el puesto en el acto y echa a andar hacia él: desde aquí es del jugador. */
@@ -3457,6 +3512,12 @@ export class WorldScene extends Phaser.Scene {
   /** Reserva el sitio, va a él mirando a la canasta y crea lo que se ve: el balón, el medidor y la red. */
   private startCourt(target: Extract<Interactable, { kind: 'court' }>): void {
     if (!this.textures.exists('fx-ball')) throw new Error('falta el dibujo del balón (fx-ball)');
+    // HEALTH-01: en crítico o inconsciente tampoco se tira a canasta.
+    const weak = this.services.state.exerciseBlocker();
+    if (weak) {
+      this.services.dialogue.start('Canasta', [weak]);
+      return;
+    }
     const p = getLocation(this.services.state.locationId).points![target.point];
     const feet = { x: p.tx * TILE + TILE / 2, y: p.ty * TILE + TILE };
     const hx = target.spot.hoop.tx * TILE + TILE / 2;
@@ -3629,6 +3690,12 @@ export class WorldScene extends Phaser.Scene {
   /** Reserva el sitio, va a él mirando a la portería y crea lo que se ve: el balón, el portero, el medidor y el marcador. */
   private startPitch(target: Extract<Interactable, { kind: 'pitch' }>, league?: LeagueMatch): void {
     if (!this.textures.exists('fx-ball')) throw new Error('falta el dibujo del balón (fx-ball)');
+    // HEALTH-01: en crítico o inconsciente tampoco se tiran penaltis.
+    const weak = this.services.state.exerciseBlocker();
+    if (weak) {
+      this.services.dialogue.start('Portería', [weak]);
+      return;
+    }
     const p = getLocation(this.services.state.locationId).points![target.point];
     const feet = { x: p.tx * TILE + TILE / 2, y: p.ty * TILE + TILE };
     const g = target.pitch.goal;
@@ -4644,6 +4711,9 @@ export class WorldScene extends Phaser.Scene {
     const { state, dialogue } = this.services;
     const t = this.eventMinute();
     const night = view.event.nightAt(t);
+    // HEALTH-01: en estado crítico no se apunta a pelear, como en el gimnasio.
+    const weak = state.exerciseBlocker();
+    if (weak) return dialogue.start('La persona de la libreta', [weak]);
     const r = fightSignUp({ night, t, energy: state.energy, hunger: state.hunger, busy: this.fightBusy(), entry: state.streetFight });
     if (!r.ok) return dialogue.start('La persona de la libreta', [r.reason]);
     state.streetFight = r.entry;

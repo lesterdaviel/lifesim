@@ -19,7 +19,10 @@ import { isOpen, nextOpening, placeForInterior, placeInfo } from './Places.ts';
 import { nowAt, opportunityInput, whereNow } from './Opportunities.ts';
 import { travel } from './World.ts';
 import { destinationsFrom, journeyFare, routeBetween, serviceOpen, stopAtStation, type MetroJourney } from './Transit.ts';
-import { WEEKDAY_LABEL, weekdayOf, weekIndex } from './Calendar.ts';
+import { formatDateShort, WEEKDAY_LABEL, weekdayOf, weekIndex } from './Calendar.ts';
+import { euros } from './Commerce.ts';
+import { ONBOARD, ONBOARD_TEXT, type OnboardId } from '../data/tour.ts';
+import type { Movement } from './Household.ts';
 import { levelOf, nextShift, settle, type JobProgress } from './Jobs.ts';
 import { lessonStatus, nextSession, gigStatus, knowledge, levelName, type StudyState } from './Study.ts';
 import { goalById, goalView, unpaid, total, type HouseholdState } from './Household.ts';
@@ -128,6 +131,8 @@ export interface GuideInput {
   people?: readonly GuidePerson[];
   /** Con nadie a la vista: la próxima media hora en que alguna está parada en el mapa, y dónde (`when` ya redactado). */
   later?: GuidePerson & { when: string };
+  /** ONBOARD-01: las cuentas de casa (el alquiler pagado o pendiente). Sin ellas, el alquiler no cuenta como pagado. */
+  household?: HouseholdState;
 }
 
 /** `reachable`: visible en el mapa (no dentro de ningún sitio), ande o esté parada; `moving`: va de camino. */
@@ -259,12 +264,91 @@ export function guideInputOf(s: GameStateData): GuideInput {
     metroJourney: s.metroJourney ?? null, location: s.locationId, money: s.money, job: s.job ?? null,
     ledger: s.ledger ?? [], marks: s.agenda?.marks ?? {}, plans: s.phone?.plans ?? [], diary: s.diary?.entries ?? [],
     ...(s.agenda?.guide ? { guide: s.agenda.guide } : {}),
+    ...(s.household ? { household: s.household } : {}),
   };
 }
 
 /** «Retomar la guía»: vuelve a 'guided' sin tocar nada más; en una partida sin guía la crea con los viajes de ahora como base. */
 export function resumeGuide(a: AgendaState, now: number, rides: number): AgendaState {
   return { ...a, guide: a.guide ? { ...a.guide, mode: 'guided' } : { mode: 'guided', chosenAt: Math.floor(now), baseRides: rides } };
+}
+
+// ================================================================
+// ONBOARD-01 · TRAMO INICIAL DE LA GUÍA (puro). Tres objetivos leídos de la partida; lo hecho se fija una vez en
+// agenda.marks['onboard:<id>'] (main.ts), así que nunca se desmarca aunque cambie el estado (otro alquiler, despido).
+// Sólo existe en partidas nuevas: createInitialState pone marks.onboard = 'active'; una partida de antes no lo tiene.
+// ================================================================
+
+export type OnboardStage = 'active' | 'done';
+export const ONBOARD_MARK = 'onboard';
+export const onboardMarkOf = (id: OnboardId | 'nudge' | 'paid' | 'landlord'): string => `onboard:${id}`;
+/** Lugares descubiertos en el mapa: agenda.marks['onboard:found:<id del marcador>']. Monótono: nunca se borra. */
+export const foundMarkOf = (marker: string): string => `onboard:found:${marker}`;
+
+/** La partida tiene el tramo inicial (nueva desde ONBOARD-01): 'active' mientras falte algo, 'done' al acabarlo. */
+export const onboardStage = (marks: Readonly<Record<string, string>> | undefined): OnboardStage | undefined => {
+  const v = marks?.[ONBOARD_MARK];
+  return v === 'active' || v === 'done' ? v : undefined;
+};
+
+/** Un sueldo cobrado de verdad: el de un turno con contrato (GameState.closeShift, Menus.clockIn) o un turno suelto. */
+export const earnedWage = (ledger: readonly Pick<Movement, 'label' | 'amount'>[]): boolean =>
+  ledger.some((l) => l.amount > 0 && (l.label.startsWith('Sueldo · ') || CASUAL_LABELS.has(l.label)));
+
+export interface OnboardGoal { id: OnboardId; title: string; done: boolean; hint: string }
+export interface OnboardProgress { goals: OnboardGoal[]; next?: OnboardId; complete: boolean }
+
+export function onboardProgress(input: GuideInput): OnboardProgress {
+  const marked = (id: OnboardId): boolean => input.marks[onboardMarkOf(id)] === 'done';
+  // Pistas de trabajo y de conocer a alguien: las mismas de la guía (horario del local, quién está a la vista).
+  const g = guideProgress(input);
+  const hintOf = (id: GuideId): string => g.milestones.find((m) => m.id === id)!.hint;
+
+  // Trabajo: contrato firmado o un sueldo cobrado. Pedir el puesto o rechazarlo NO cuenta (más estricto que VID-12).
+  const trabajo = marked('trabajo') || input.job?.status === 'active' || earnedWage(input.ledger);
+
+  // Alquiler: un periodo de alquiler pagado de verdad (Household.pay). Tener el dinero no cuenta.
+  const rents = (input.household?.obligations ?? []).filter((o) => o.bill === 'rent');
+  const alquiler = marked('alquiler') || rents.some((o) => o.paid !== undefined);
+  const pending = rents.filter((o) => o.paid === undefined).sort((a, b) => a.due - b.due)[0];
+  const fill = (s: string): string => (pending
+    ? s.replace('{importe}', euros(total(pending))).replace('{dia}', String(pending.due)).replace('{fecha}', formatDateShort(pending.due))
+      .replace('{falta}', euros(Math.max(0, total(pending) - input.money)))
+    : s);
+  const rentHint = !pending ? ONBOARD_TEXT.rentLater : fill(input.money + 1e-9 >= total(pending) ? ONBOARD_TEXT.rentPay : ONBOARD_TEXT.rentShort);
+
+  // Conocer a alguien: el mismo hecho que el hito «vecino» (que se presente o te dé su número), nunca por cercanía.
+  const conocer = marked('conocer') || g.milestones.find((m) => m.id === 'vecino')!.done;
+
+  const done: Record<OnboardId, boolean> = { trabajo, alquiler, conocer };
+  const hints: Record<OnboardId, string> = { trabajo: hintOf('trabajo'), alquiler: rentHint, conocer: hintOf('vecino') };
+  const goals = ONBOARD.map((d) => ({ id: d.id, title: d.title, done: done[d.id], hint: hints[d.id] }));
+  const next = goals.find((x) => !x.done)?.id;
+  return { goals, ...(next ? { next } : {}), complete: !next };
+}
+
+/**
+ * Las marcas que faltan por fijar con lo que ya está hecho: cada objetivo cumplido y, si están los tres, el tramo
+ * acabado. Vacío si no hay nada nuevo (idempotente: llamarlo dos veces no cambia nada).
+ */
+export function onboardMarks(marks: Readonly<Record<string, string>>, p: OnboardProgress): Record<string, string> {
+  const add: Record<string, string> = {};
+  for (const goal of p.goals) if (goal.done && marks[onboardMarkOf(goal.id)] !== 'done') add[onboardMarkOf(goal.id)] = 'done';
+  if (p.complete && marks[ONBOARD_MARK] !== 'done') add[ONBOARD_MARK] = 'done';
+  return add;
+}
+
+/** El mensaje del casero con el primer alquiler (importe y vencimiento reales). */
+export const landlordMessage = (amount: number, due: number): string =>
+  ONBOARD_TEXT.landlord.replace('{importe}', euros(amount)).replace('{dia}', String(due)).replace('{fecha}', formatDateShort(due));
+
+/**
+ * Tras el primer cobro: el café sólo si, pagándolo, aún llega para el alquiler pendiente; si no, ahorrar.
+ * Nunca compra nada: sólo lo sugiere.
+ */
+export function firstPayTip(money: number, rentOwed: number, coffee: { name: string; price: number } | undefined): string {
+  const room = coffee && money - coffee.price + 1e-9 >= rentOwed;
+  return `${ONBOARD_TEXT.paid} ${room ? ONBOARD_TEXT.treat.replace('{cafe}', `${coffee.name.toLowerCase()} (${euros(coffee.price)})`) : ONBOARD_TEXT.save}`;
 }
 
 // ================================================================

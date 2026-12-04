@@ -287,6 +287,22 @@ Formato: hallazgo · dónde (`ruta:símbolo`) · prueba (comando→resultado) ·
 - Invalida si: cambian `scripts/qa/e2e.mjs` (`robberyAt`, `openAndWarn`), `Pickpocket.ts` o `STREET_PICKPOCKET`.
 - Estado: **observado, intermitente con y sin el cambio**. No es una regresión de WORLD-01; el escenario necesita más de 8 intentos o un robo que no termine solo.
 
+**H-012 · TRAFFIC-CLEAR-01 (ticket abierto): con 1 s de rojo total, un autobús que entra en ámbar puede seguir en el paso al ponerse el verde peatonal** (2026-12-05, VEH-HIT-01)
+- Hallazgo: un autobús (100 px a ~35 px/s) necesita ~3 s para despejar el paso; `src/systems/Signals.ts:PHASES` deja 1 s de rojo total tras el ámbar. Quien sale en el primer segundo de verde puede ser golpeado de costado.
+- Prueba: `scripts/check-vehicle-hit.ts` A9 con el peatón que sale en verde sin mirar → 1 atropello (ms=246000, walk con 5,5 s, vehículo de 100 px). Con 3 s de rojo total (verde de coches 11→9 s) pasa, pero rompe el e2e `work-tasks` (H-014): se revirtió.
+- Alcance: `Signals.ts:PHASES`, que leen `Characters`, `StreetLife`, `Traffic` y `SignalView`. Mientras tanto, A9 usa un peatón que espera a que el paso quede libre.
+- Invalida si: cambian `PHASES` o la cesión de `Traffic.drive`, o los peatones del juego miran el paso antes de cruzar.
+- Estado: **abierto**. Necesita ticket propio: rojo total ≥ 3 s sin romper `work-tasks`, o peatones que esperan a que el paso quede libre.
+
+**H-013 · e2e `street-fight` falla en la base: la E delante de la persona de la libreta no abre nada** (2026-12-05)
+- Prueba: `node scripts/qa/e2e.mjs --only=street-fight` → FAIL «sin el menú del organizador» en `ba88d61` (worktree limpio) y en el árbol de trabajo; objetivo `npc:La persona de la libreta`, consola sin errores, ~14 fps.
+- Estado: **reproducido, preexistente**, sin investigar.
+
+**H-014 · e2e `work-tasks` falla con 3 s de rojo total en `Signals.ts`** (2026-12-05)
+- Prueba: base `ba88d61` + `Traffic.ts`/`VehicleHit.ts` → PASS; además `Signals.ts` (verde 9 s, rojo total 3 s) → FAIL «en 8 intentos no se encuentra un cliente al que atender», 4 de 4. Con trazas: turno abierto y en la tienda, pero sin objetivo delante al pulsar E. Descartado: salud, carga de CPU, cliente andando y pulsación de 400 ms.
+- Causa: **no encontrada**. El cambio de `Signals.ts` se revirtió por decisión del usuario.
+- Invalida si: cambian `PHASES` o el bucle del cliente de running en `e2e.mjs`.
+
 **Regresiones conocidas: pendientes de verificar, no son arreglos confirmados**
 - **R-01 · NPC que camina sobre el fondo negro o las vías del metro. REPRODUCIDO, INTERMITENTE.** `npm run test:e2e -- --only=npc-tracks` en el andén de Vallesco, 3 ciclos de tren por ejecución. De 2 ejecuciones, 1 PASS y 1 **FAIL**. En el FAIL, un pasajero quedó en la vía en la fase BOARDING/BOARDING (`y=78`, borde `80`), con `onTrackAfterPhysics: 1` y `diag: invasion 1, guard 1`. Es decir, la guarda lo devolvió, pero llegó a pisar la vía tras un paso de física. Artefactos en `.autodev/e2e/2026-11-26T01-25-08-489Z/npc-tracks/`. SHA `1b148e4`, 2026-11-26. No se ha corregido: es gameplay fuera de esta misión. Ticket: **`QA-09.md`**. Alcance: solo vallesco-station. Invalida si cambian `PassengerAI.ts`, `MetroSystem.ts` o `data/zones.ts`.
 - **R-02 · Sprites y ojos al caminar con el zoom lejano.** `npm run test:e2e -- --only=visual` deja capturas `zoom-near.png` y `zoom-far.png` en `.autodev/e2e/<ejecución>/visual/` y confirma nearest-neighbor. La comparación con una referencia sigue **NO VERIFICADA**: no hay baseline aprobada, la tiene que revisar una persona. `check-eye-frame.ts` solo cubre un frame quieto.

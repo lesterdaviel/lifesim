@@ -148,3 +148,46 @@ export const GUIDE: readonly GuideMilestoneDef[] = [
     },
   },
 ];
+
+// ================================================================
+// ONBOARD-01 · El tramo inicial de la misma guía: tres objetivos, sólo textos. Qué está hecho lo decide
+// systems/Agenda.onboardProgress con lo que guarda la partida. `{importe}`, `{dia}`, `{fecha}` y `{falta}` se rellenan allí.
+// ================================================================
+
+export type OnboardId = 'trabajo' | 'alquiler' | 'conocer';
+
+export const ONBOARD: readonly { id: OnboardId; title: string }[] = [
+  { id: 'trabajo', title: 'Encontrar trabajo' },
+  { id: 'alquiler', title: 'Pagar el alquiler' },
+  { id: 'conocer', title: 'Conocer a alguien del barrio' },
+];
+
+export const ONBOARD_TEXT = {
+  /** El alquiler pendiente, con saldo: se paga cuando se quiera, antes de que venza. */
+  rentPay: 'El alquiler son {importe} y vence el día {dia} ({fecha}): págalo en el móvil (P) → Cuentas.',
+  /** Sin saldo para el alquiler: cuánto falta y cómo se consigue (data/jobs.ts: el turno suelto del primer empleo). */
+  rentShort: `El alquiler son {importe} y vence el día {dia} ({fecha}): te faltan {falta}. Un turno suelto en ${JOBS[0].employer} lo cubre.`,
+  /** Aún no hay periodo de alquiler creado (no debería pasar en una partida nueva). */
+  rentLater: 'El alquiler llega a Cuentas al empezar la semana.',
+  /** Mensaje del casero, una vez, con el primer alquiler (main.ts syncHousehold). */
+  landlord: 'El alquiler son {importe}, vence el día {dia} ({fecha}). Se paga en el móvil (P) → Cuentas. Tus primeros objetivos, en el móvil → Hoy.',
+  /** La pista de Kevin (data/roommate.ts: os conocéis de antes), una vez por partida. */
+  nudge: `¿Buscas curro? En ${JOBS[0].employer} buscan gente: hay turnos sueltos en el cartel de la entrada. En metro, desde Vallesco.`,
+  /** Al primer cobro real, una vez. */
+  paid: 'Ya has cobrado. Puedes ahorrar para el alquiler o darte un pequeño capricho.',
+  /** Con margen: el café sólo si después sigue llegando para el alquiler pendiente. `{cafe}` = nombre y precio. */
+  treat: 'Si te apetece, {cafe} en la Cafetería Pausa y aún te llega para el alquiler.',
+  save: 'Mejor guárdalo: aún no te llega para el alquiler.',
+} as const;
+
+/** Quien manda la pista del trabajo: un personaje que ya te conoce (data/roommate.ts). */
+export const ONBOARD_NUDGE_FROM = 'Kevin';
+
+/** Segundos reales sin moverse, con el juego libre (sin menús), tras los que llega la pista del trabajo. */
+export const ONBOARD_IDLE_SECONDS = 45;
+
+/** Lugares (data/places.ts) que se ven en el mapa desde el principio, además de casa, transporte, civiles y puertas. */
+export const ONBOARD_START_PLACES: readonly string[] = ['cafe', 'supermarket', 'decathlon-tienda'];
+
+/** Radio (tiles) alrededor de la entrada de un lugar a partir del cual queda descubierto. */
+export const ONBOARD_DISCOVER_RADIUS = 3;

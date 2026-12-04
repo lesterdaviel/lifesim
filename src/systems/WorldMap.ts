@@ -5,6 +5,8 @@ import { allLocations, getLocation, isWalkable } from './LocationSystem.ts';
 import { findPoint } from './Navigation.ts';
 import { placesOfType, type PlaceInfo } from './Places.ts';
 import type { PlaceType } from '../data/places.ts';
+import { ONBOARD_DISCOVER_RADIUS, ONBOARD_START_PLACES } from '../data/tour.ts';
+import { foundMarkOf, onboardStage } from './Agenda.ts';
 
 /**
  * El mapa del mundo sale del mundo: el suelo de cada localización exterior, sus
@@ -169,6 +171,32 @@ export function worldMapFor(locationId: string): WorldMapData {
   cache.set(locationId, data);
   return data;
 }
+
+// ------------------------------------------------- ONBOARD-01 · descubrimiento
+
+/** Lo que nunca se oculta: casa, transporte, servicios públicos (hospital, policía, estudios) y las puertas de paso. */
+const ALWAYS_SHOWN: readonly PoiCategory[] = ['home', 'metro', 'bus', 'civic', 'door'];
+
+/**
+ * Los marcadores que se ven. Sólo una partida nueva (con el tramo inicial) y con la guía puesta descubre poco a poco;
+ * una partida de antes, sin guía o con la guía dejada lo ve todo. Ocultar un marcador no toca calles, edificios,
+ * colisiones ni viajes: sólo el icono del mapa.
+ */
+export function visibleMarkers(markers: readonly MapMarker[], marks: Readonly<Record<string, string>>, guided: boolean): MapMarker[] {
+  if (!onboardStage(marks) || !guided) return [...markers];
+  return markers.filter((m) => ALWAYS_SHOWN.includes(m.category) || ONBOARD_START_PLACES.includes(m.id) || marks[foundMarkOf(m.id)] !== undefined);
+}
+
+/** Marcadores de este mapa a `radius` tiles o menos de la casilla del jugador que aún no estaban descubiertos. */
+export function newlyFound(locationId: string, tile: { tx: number; ty: number }, marks: Readonly<Record<string, string>>, radius = ONBOARD_DISCOVER_RADIUS): string[] {
+  if (!hasLocationMap(locationId)) return [];
+  const at = tileToMap(tile.tx, tile.ty);
+  return worldMapFor(locationId).markers
+    .filter((m) => marks[foundMarkOf(m.id)] === undefined && Math.hypot(m.x - at.x, m.y - at.y) <= radius)
+    .map((m) => m.id);
+}
+
+const hasLocationMap = (locationId: string): boolean => allLocations().some((l) => l.id === locationId);
 
 // --------------------------------------------------------- dónde estás
 

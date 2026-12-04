@@ -109,7 +109,7 @@ if (cmd === 'start') {
   if (keep) mkdirSync(profile, { recursive: true });
   // El tamaño, la densidad y el táctil van en el arranque: la emulación de CDP se pierde al cerrar cada orden.
   const screen = mobile ? ['--window-size=390,844', '--force-device-scale-factor=3', '--touch-events=enabled'] : ['--window-size=1440,900', '--force-device-scale-factor=1'];
-  const chrome = spawn(chromePath, ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...screen, URL], { stdio: 'ignore', detached: true, windowsHide: true });
+  const chrome = spawn(chromePath, ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--mute-audio', '--no-default-browser-check', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...screen, URL], { stdio: 'ignore', detached: true, windowsHide: true });
   chrome.unref();
   writeFileSync(STATE, JSON.stringify({ pid: chrome.pid, profile, mobile, ...(keep && { keep: true }) }));
   for (let i = 0; i < 80; i++) { await sleep(250); if (await fetch(`http://127.0.0.1:${PORT}/json/list`).then(() => true).catch(() => false)) break; }

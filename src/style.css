@@ -1802,6 +1802,13 @@ body.has-touch .dialogue__choices li {
   color: var(--white);
 }
 
+/* ONBOARD-01: un objetivo cumplido se queda en la lista, tachado. */
+.phone__row.is-done .phone__row-text b,
+.phone__row.is-done .phone__row-text span {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
 .phone__row-meta {
   display: flex;
   flex-direction: column;

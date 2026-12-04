@@ -8,15 +8,15 @@ import { getGathering } from '../src/systems/Parish.ts';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { SAVE_KEY, SAVE_VERSION } from '../src/config/constants.ts';
-import { START_LOCATION, START_SPAWN } from '../src/data/locations.ts';
+import { SAVE_KEY, SAVE_VERSION, TILE } from '../src/config/constants.ts';
+import { NEW_GAME_LOCATION, NEW_GAME_SPAWN, START_LOCATION, START_SPAWN } from '../src/data/locations.ts';
 import { getCatalog } from '../src/data/catalogs.ts';
 import { getActivity } from '../src/data/activities.ts';
 import { STORES, GARMENTS } from '../src/data/retail.ts';
 import { LINES, STOPS } from '../src/data/transit.ts';
 import { allLocations, getLocation, isWalkable } from '../src/systems/LocationSystem.ts';
 import { destinationsFrom } from '../src/systems/Transit.ts';
-import { SaveSystem, createInitialState } from '../src/systems/SaveSystem.ts';
+import { SaveSystem } from '../src/systems/SaveSystem.ts';
 import { emptyMemory } from '../src/systems/MetroEventManager.ts';
 import { START_FITNESS } from '../src/systems/Fitness.ts';
 import type { GameStateData } from '../src/types/game.ts';
@@ -47,6 +47,9 @@ const start = getLocation(START_LOCATION);
 const spawn = start.spawns[START_SPAWN];
 assert.ok(spawn, `spawn inicial ${START_SPAWN} no existe en ${START_LOCATION}`);
 assert.ok(isWalkable(start, spawn.tx, spawn.ty), 'spawn inicial sólido');
+// ONBOARD-01: la partida nueva se despierta en el piso.
+const wake = getLocation(NEW_GAME_LOCATION).spawns[NEW_GAME_SPAWN];
+assert.ok(wake && isWalkable(getLocation(NEW_GAME_LOCATION), wake.tx, wake.ty), `spawn de partida nueva ${NEW_GAME_SPAWN} no existe o es sólido en ${NEW_GAME_LOCATION}`);
 
 // 5. Interiores: cada interior tiene salida a un sitio que a su vez tiene puerta hacia él.
 for (const loc of allLocations()) {
@@ -113,8 +116,9 @@ const full: GameStateData = {
   hour: 21,
   minute: 35,
   locationId: START_LOCATION,
-  // La posición guardada se valida al cargar (SaveSystem.restore → safePosition): el fixture va en una casilla libre, la del spawn inicial.
-  position: { ...createInitialState().position },
+  // La posición guardada se valida al cargar (SaveSystem.restore → safePosition): el fixture va en una casilla libre,
+  // la del spawn de la calle (START_LOCATION). ONBOARD-01: la partida nueva empieza en el piso, así que ya no sirve la suya.
+  position: { x: spawn.tx * TILE + TILE / 2, y: spawn.ty * TILE + TILE },
   facing: 'left',
   events: emptyMemory(),
   inventory: { water: 2 },

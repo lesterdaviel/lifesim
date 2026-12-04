@@ -11,7 +11,7 @@ if (!chromePath) throw Error('Chrome no disponible');
 const server = await createServer({ root, logLevel: 'error', server: { port: 5198, strictPort: true, hmr: false } });
 await server.listen();
 const profile = mkdtempSync(join(tmpdir(), 'lifesim-qa08-'));
-const chrome = spawn(chromePath, ['--headless=new', '--remote-debugging-port=9335', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--window-size=960,720', 'about:blank'], { stdio: 'ignore', windowsHide: true });
+const chrome = spawn(chromePath, ['--headless=new', '--remote-debugging-port=9335', `--user-data-dir=${profile}`, '--no-first-run', '--mute-audio', '--no-default-browser-check', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--window-size=960,720', 'about:blank'], { stdio: 'ignore', windowsHide: true });
 let ws;
 let code = 1;
 try {

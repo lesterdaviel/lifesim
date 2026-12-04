@@ -8,7 +8,7 @@ import { GARMENT_IDS, getGarment } from '../data/retail.ts';
 import { ITEMS } from '../data/items.ts';
 import { DESIGN_IDS, ZONE_IDS } from '../data/tattoos.ts';
 import { parseFitness, START_FITNESS } from './Fitness.ts';
-import { LOCATIONS, START_LOCATION, START_SPAWN } from '../data/locations.ts';
+import { LOCATIONS, NEW_GAME_LOCATION, NEW_GAME_SPAWN, START_SPAWN } from '../data/locations.ts';
 import { getLocation, hasLocation, isWalkable, safePosition } from './LocationSystem.ts';
 import { mayStay, parseTickets, venueOf } from './Tickets.ts';
 import { parsePolice } from './Police.ts';
@@ -28,7 +28,9 @@ import { emptyStudy, parseStudy } from './Study.ts';
 import { emptyParish, parseParish } from './Parish.ts';
 import { emptyPregnancy, parsePregnancy } from './Pregnancy.ts';
 import { parseHospital } from './Hospital.ts';
-import { parseAgenda, startAgenda } from './Agenda.ts';
+import { parseInjury } from './VehicleHit.ts';
+import { parseHealth } from './Health.ts';
+import { ONBOARD_MARK, parseAgenda, startAgenda } from './Agenda.ts';
 import { parseMetroJourney } from './Transit.ts';
 import { parseReputation } from './Reputation.ts';
 import { emptyConsequences, parseConsequences } from './Consequences.ts';
@@ -62,11 +64,19 @@ import { parseRoommate } from './Roommate.ts';
  */
 
 /** Partida nueva: en el portal de casa, a la hora de empezar. */
+/** Un spawn con nombre, en coordenadas de mundo (los pies en el borde de abajo del tile). */
+function spawnAt(locationId: string, name: string): Pick<GameStateData, 'locationId' | 'position' | 'facing'> {
+  const loc = LOCATIONS.find((l) => l.id === locationId);
+  if (!loc) throw new Error(`Localizacion inicial desconocida: ${locationId}`);
+  const spawn = loc.spawns[name];
+  if (!spawn) throw new Error(`Spawn inicial desconocido: ${name} en ${locationId}`);
+  return { locationId: loc.id, position: { x: spawn.tx * TILE + TILE / 2, y: spawn.ty * TILE + TILE }, facing: spawn.facing };
+}
+
 export function createInitialState(): GameStateData {
-  const start = LOCATIONS.find((loc) => loc.id === START_LOCATION);
-  if (!start) throw new Error(`Localizacion inicial desconocida: ${START_LOCATION}`);
-  const spawn = start.spawns[START_SPAWN];
-  if (!spawn) throw new Error(`Spawn inicial desconocido: ${START_SPAWN}`);
+  // ONBOARD-01: se despierta en el piso (data/locations.ts NEW_GAME_*), con el tramo inicial de la guía por hacer.
+  const start = spawnAt(NEW_GAME_LOCATION, NEW_GAME_SPAWN);
+  const agenda = startAgenda();
 
   return {
     metroJourney: null,
@@ -76,9 +86,7 @@ export function createInitialState(): GameStateData {
     day: INITIAL_CLOCK.day,
     hour: INITIAL_CLOCK.hour,
     minute: INITIAL_CLOCK.minute,
-    locationId: start.id,
-    position: { x: spawn.tx * TILE + TILE / 2, y: spawn.ty * TILE + TILE },
-    facing: spawn.facing,
+    ...start,
     events: emptyMemory(),
     // Se empieza sin tarjeta de transporte: se compra en la máquina del metro.
     inventory: {},
@@ -98,7 +106,7 @@ export function createInitialState(): GameStateData {
     credit: emptyCredit(),
     study: emptyStudy(),
     housing: startHousing(),
-    agenda: startAgenda(),
+    agenda: { ...agenda, marks: { ...agenda.marks, [ONBOARD_MARK]: 'active' } },
     parish: emptyParish(),
     pregnancy: emptyPregnancy(),
     identity: startIdentity(),
@@ -108,17 +116,14 @@ export function createInitialState(): GameStateData {
 
 /**
  * De lo cargado (o de nada) a la partida con la que se arranca. Un sitio que ya
- * no existe (renombrado o quitado) manda al portal de casa, pero conserva todo
+ * no existe (renombrado o quitado) manda a casa (donde empieza una partida nueva), pero conserva todo
  * lo demás; una posición que ahora cae dentro de algo va al tile libre más
  * cercano (systems/LocationSystem.safePosition).
  */
 export function restore(loaded: GameStateData | null): GameStateData {
   if (!loaded) return createInitialState();
   loaded = { ...loaded, metroJourney: parseMetroJourney(loaded.metroJourney, loaded.locationId) };
-  if (!hasLocation(loaded.locationId)) {
-    const fresh = createInitialState();
-    return { ...loaded, locationId: fresh.locationId, position: fresh.position, facing: fresh.facing };
-  }
+  if (!hasLocation(loaded.locationId)) return { ...loaded, ...spawnAt(NEW_GAME_LOCATION, NEW_GAME_SPAWN) };
   // Dentro de un recinto con entrada (el estadio) sin derecho a estar (cerrado, partido acabado, sin entrada usada):
   // se aparece en su salida, a la calle. Nada más cambia: ni el dinero ni las entradas.
   const venue = venueOf(getLocation(loaded.locationId).venue);
@@ -485,6 +490,10 @@ function parseState(value: unknown): GameStateData | null {
     ...((r) => (r ? { roommate: r } : {}))(parseRoommate(s.roommate)),
     // HOSP-01 · sin turno guardado (partida anterior o dañado) carga sin la clave: sin turno.
     ...((h) => (h ? { hospital: h } : {}))(parseHospital(s.hospital)),
+    // VEH-HIT-01 · sin lesión guardada (partida anterior o dañada) carga sin la clave: sin lesión.
+    ...((j) => (j ? { injury: j } : {}))(parseInjury(s.injury)),
+    // HEALTH-01 · sin salud guardada (partida anterior) carga sin la clave: GameState empieza en 100 sin penalizar hoy.
+    ...(s.health === undefined ? {} : { health: parseHealth(s.health, Math.floor(total / 1440) + 1) }),
     // Una partida anterior a la agenda no ve la guía del principio ni avisos de lo que ya pasó.
     agenda: parseAgenda(s.agenda),
     // Una partida anterior a la parroquia carga sin ensayos: el próximo sábado se puede ir como cualquiera.

@@ -344,7 +344,7 @@ function render(): void {
     }).join('')}</div>`;
     // VID-14 · el modo de vida, con los dos explicados antes de elegir; por defecto, Vida libre.
     const modes = `<p class="title__label" id="new-mode">Modo de vida</p>${(['free', 'full'] as const).map((m) => `<p class="title__muted"><strong>${LIFE_MODE_LABEL[m]}</strong>: ${LIFE_MODE_TEXT[m]}</p>`).join('')}<div class="title__row" role="group" aria-labelledby="new-mode">${(['free', 'full'] as const).map((m) => button(`mode:${m}`, `${m === lifeMode ? '✓ ' : ''}${LIFE_MODE_LABEL[m]}`, `aria-pressed="${m === lifeMode}"`)).join('')}</div>`;
-    const who = `${chooser}${modes}<p>Empezar como <strong>${esc(draft.name)}</strong> en el portal de casa, con lo de una partida nueva, en la ranura ${slot}.</p>`;
+    const who = `${chooser}${modes}<p>Empezar como <strong>${esc(draft.name)}</strong> en tu piso, con lo de una partida nueva, en la ranura ${slot}.</p>`;
     if (info.status === 'none') {
       body = `<div class="title__text" role="alertdialog" aria-labelledby="confirm-text"><div id="confirm-text">${who}</div></div>
         <nav class="title__menu">

@@ -2,7 +2,7 @@ import { PALETTE } from '../config/constants';
 import type { GameState } from '../state/GameState';
 import type { Vec2 } from '../types/game';
 import { hoursLabel, isOpen } from '../systems/Places';
-import { MapViewport, mapPositionOf, worldMapFor, type MapMarker, type MapPosition, type PoiCategory, type Terrain, type WorldMapData } from '../systems/WorldMap';
+import { MapViewport, mapPositionOf, visibleMarkers, worldMapFor, type MapMarker, type MapPosition, type PoiCategory, type Terrain, type WorldMapData } from '../systems/WorldMap';
 
 /**
  * El mapa (tecla M o el botón): una capa de DOM encima del juego, como el menú.
@@ -205,7 +205,7 @@ export class MapScreen {
     if (here.inside) return `Estás dentro: ${here.inside}`;
     const near = <T extends Vec2>(list: readonly T[], max: number): T | undefined =>
       list.map((m) => [m, Math.hypot(m.x - here.x, m.y - here.y)] as const).filter(([, d]) => d <= max).sort((a, b) => a[1] - b[1])[0]?.[0];
-    const spot = near(map.markers, 2.5);
+    const spot = near(this.shownMarkers(map), 2.5);
     const area = near(map.areas, 14);
     return spot ? `Estás junto a ${spot.label}` : area ? `Estás en ${area.name}` : `Estás en ${map.name}`;
   }
@@ -244,6 +244,12 @@ export class MapScreen {
     return c;
   }
 
+  /** ONBOARD-01: con la guía puesta en una partida nueva, sólo lo descubierto (systems/WorldMap.visibleMarkers). */
+  private shownMarkers(map: WorldMapData): MapMarker[] {
+    const agenda = this.state.agenda;
+    return visibleMarkers(map.markers, agenda.marks, agenda.guide?.mode === 'guided');
+  }
+
   /** Iconos y nombres de calles: DOM, para que el texto sea nítido a cualquier zoom. */
   private buildLayer(): void {
     const map = this.map!;
@@ -253,7 +259,7 @@ export class MapScreen {
       el.textContent = a.name;
       return { el, at: a as Vec2, area: true };
     });
-    const pois = map.markers.map((m) => {
+    const pois = this.shownMarkers(map).map((m) => {
       const el = document.createElement('button');
       el.type = 'button';
       el.className = `map__poi map__poi--${m.category}`;

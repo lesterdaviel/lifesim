@@ -17,7 +17,9 @@ import { CityAudio } from './audio/CityAudio';
 import { placeInfo, placesOfType } from './systems/Places';
 import { forceWeather, weatherAt } from './systems/Weather';
 import { dateOf, dayOfDate, formatDate, onNewDay, SEASON_LABEL } from './systems/Calendar';
-import { announce, billOf, sync as syncBills, total as yourPart } from './systems/Household';
+import { announce, billOf, owed, sync as syncBills, total as yourPart } from './systems/Household';
+import { ONBOARD_IDLE_SECONDS, ONBOARD_NUDGE_FROM, ONBOARD_TEXT } from './data/tour';
+import { CATALOGS } from './data/catalogs';
 import { applyShare, evaluateCommitment, rememberCommitment } from './systems/Roommate';
 import { getMate } from './data/roommate';
 import { rentsOf } from './systems/Housing';
@@ -68,7 +70,10 @@ import { auditableLocations, auditVenues, lastTransitionError } from './systems/
 import { getLocation } from './systems/LocationSystem';
 import type { WorldScene as WorldSceneType } from './scenes/WorldScene';
 import { HUD } from './ui/HUD';
-import { commitmentLine, commitments, departureText, dueText, estimateTrip, guideInputOf, guideProgress, margin, marginLabel, review, travelHint, type TravelHint } from './systems/Agenda';
+import {
+  commitmentLine, commitments, departureText, dueText, earnedWage, estimateTrip, firstPayTip, guideInputOf, guideProgress, landlordMessage, margin,
+  marginLabel, onboardMarkOf, onboardMarks, onboardProgress, onboardStage, review, travelHint, type TravelHint,
+} from './systems/Agenda';
 import { opportunities, opportunityInput } from './systems/Opportunities';
 import { LINES } from './data/transit';
 import { DialogueBox } from './ui/DialogueBox';
@@ -199,7 +204,16 @@ const syncHousehold = (): void => {
   services.save.save(state.snapshot);
   const fined = r.fined.map((o) => `${billOf(o).name}: sigue sin pagar pasado el margen; recargo único de ${euros(o.fee)}.`);
   const splits = shared.applied.map((o) => `${billOf(o).name} compartido: ${euros(o.amount)} en total, ${euros(o.mate ?? 0)} los pone tu compañero y tu parte es ${euros(yourPart(o))}.`);
-  if (r.news.length || fined.length || splits.length) phone.notice('Cuentas', [...r.news.map(announce), ...splits, ...fined].join(' '));
+  // ONBOARD-01: en una partida nueva, el primer alquiler lo cuenta el casero, una vez (importe y vencimiento reales).
+  const agenda = state.agenda;
+  const first = onboardStage(agenda.marks) && !agenda.marks[onboardMarkOf('landlord')] ? r.news.find((o) => o.bill === 'rent' && o.period === 0) : undefined;
+  if (first) {
+    phone.notice(billOf(first).payee, landlordMessage(yourPart(first), first.due));
+    state.setAgenda({ ...agenda, marks: { ...agenda.marks, [onboardMarkOf('landlord')]: String(state.absMinute()) } });
+    services.save.save(state.snapshot);
+  }
+  const news = r.news.filter((o) => o !== first);
+  if (news.length || fined.length || splits.length) phone.notice('Cuentas', [...news.map(announce), ...splits, ...fined].join(' '));
   if (kept.events.length) phone.notice('Casa', kept.events.map((e) => e.line).join(' '));
 };
 syncHousehold();
@@ -266,6 +280,64 @@ onNewDay(state, syncPlayerStall);
 // mira qué toca avisar, qué se ha perdido entre medias y qué progreso ha cambiado. Lo avisado se guarda en la
 // partida: recargar no lo repite. El HUD enseña lo próximo, con su sitio y cuánto se tarda desde donde se está.
 let reviewedAt = -1;
+/** El café de la Cafetería Pausa (data/catalogs.ts), para la sugerencia del primer cobro. */
+const COFFEE = ((p) => (p ? { name: p.label, price: p.price } : undefined))(CATALOGS.find((c) => c.id === 'cafe-counter')?.products.find((p) => p.id === 'coffee'));
+
+/** Añade marcas a la agenda (sólo las nuevas) y guarda. */
+const addMarks = (add: Record<string, string>): void => {
+  if (!Object.keys(add).length) return;
+  const a = state.agenda;
+  state.setAgenda({ ...a, marks: { ...a.marks, ...add } });
+  services.save.save(state.snapshot);
+};
+
+/** La pista del trabajo de Kevin (ONBOARD-01): una vez por partida, sólo con la guía y el trabajo por hacer. */
+const onboardNudge = (): void => {
+  const marks = state.agenda.marks;
+  if (onboardStage(marks) !== 'active' || marks[onboardMarkOf('nudge')] || marks[onboardMarkOf('trabajo')] === 'done') return;
+  if (state.job?.status === 'active' || earnedWage(state.ledger)) return;
+  phone.notice(ONBOARD_NUDGE_FROM, ONBOARD_TEXT.nudge, 'today');
+  addMarks({ [onboardMarkOf('nudge')]: String(state.absMinute()) });
+};
+
+/**
+ * ONBOARD-01 · el tramo inicial de la guía, por eventos (lo llama reviewAgenda: una vez por minuto o casilla).
+ * Fija lo hecho (monótono), da el aviso del primer cobro y la pista del trabajo al salir de casa. Devuelve la pista
+ * del siguiente objetivo mientras el tramo está abierto; undefined si no hay tramo (partida de antes) o ya acabó.
+ */
+const onboardReview = (hints: boolean): string | undefined => {
+  const marks = state.agenda.marks;
+  const stage = onboardStage(marks);
+  if (!stage) return undefined;
+  // Al primer sueldo de verdad, una vez: ahorrar o un pequeño capricho que no se coma el alquiler. Nunca compra nada.
+  if (hints && !marks[onboardMarkOf('paid')] && earnedWage(state.ledger)) {
+    phone.notice('Hoy', firstPayTip(state.money, owed(state.household), COFFEE), 'today');
+    addMarks({ [onboardMarkOf('paid')]: String(state.absMinute()) });
+  }
+  if (stage !== 'active') return undefined;
+  // Al salir de casa por primera vez (un sitio que no es una vivienda, por los datos), la pista del trabajo.
+  if (hints && !getLocation(state.locationId).home) onboardNudge();
+  const p = onboardProgress(guideInputOf(state.snapshot));
+  addMarks(onboardMarks(state.agenda.marks, p));
+  return p.complete ? undefined : p.goals.find((g) => g.id === p.next)?.hint;
+};
+
+// ONBOARD-01 · 45 s reales sin moverse, con los controles libres (sin diálogo, menú, móvil ni mapa) y la guía puesta:
+// la pista del trabajo. Cuenta segundos de reloj real, no frames; moverse o abrir algo vuelve a empezar.
+let idleFor = 0;
+let idleAt = '';
+window.setInterval(() => {
+  const here = `${state.locationId}:${Math.round(state.position.x)},${Math.round(state.position.y)}`;
+  const busy = dialogue.isOpen || menu.isOpen || phone.isOpen || services.map.isOpen || document.hidden;
+  if (here !== idleAt || busy || state.agenda.guide?.mode !== 'guided') {
+    idleAt = here;
+    idleFor = 0;
+    return;
+  }
+  idleFor += 1;
+  if (idleFor >= ONBOARD_IDLE_SECONDS) onboardNudge();
+}, 1000);
+
 let shownFor = '';
 const reviewAgenda = (): void => {
   const now = (state.day - 1) * 1440 + state.hour * 60 + state.minute;
@@ -321,9 +393,13 @@ const reviewAgenda = (): void => {
   // VID-10 · con un encargo de reparto vivo, lo que toca de él en lugar de la idea libre.
   const delivery = next ? undefined : deliveryHint(state.delivery);
   // VID-12 · con la guía puesta, la pista del siguiente hito; nunca con un diálogo o menú abierto (vuelve al minuto siguiente).
-  const tour = s.agenda?.guide?.mode === 'guided' && !services.dialogue.isOpen && !services.menu.isOpen ? guideProgress(guideInputOf(s)) : null;
+  const free = !services.dialogue.isOpen && !services.menu.isOpen;
+  const guided = s.agenda?.guide?.mode === 'guided';
+  // ONBOARD-01 · mientras el tramo inicial está abierto, su pista sustituye a la del hito (nunca dos objetivos a la vez).
+  const opening = onboardReview(guided && free);
+  const tour = guided && free && !opening ? guideProgress(guideInputOf(s)) : null;
   const step = tour?.milestones.find((m) => m.id === tour.next);
-  const tip = step ? ` · Guía: ${step.hint}` : '';
+  const tip = opening && guided && free ? ` · Guía: ${opening}` : step ? ` · Guía: ${step.hint}` : '';
   if (delivery) services.hud.setNext(`Reparto: ${delivery}.${tip}`, 'ok');
   else if (!next) services.hud.setNext(idea ? `Libre · Puedes: ${idea.title}. Más en el móvil (P) → Hoy.${tip}` : `Libre. Ideas y guía: móvil (P) → Hoy.${tip}`, 'ok');
   else {

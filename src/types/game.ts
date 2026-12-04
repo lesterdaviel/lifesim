@@ -934,6 +934,8 @@ export interface GameStateData {
   pregnancy?: import('../systems/Pregnancy.ts').PregnancyState;
   /** Turno de consulta del hospital (systems/Hospital). Opcional: una partida anterior carga sin turno. */
   hospital?: HospitalState;
+  /** HEALTH-01 · salud del jugador (systems/Health). Opcional: una partida anterior carga con 100. */
+  health?: import('../systems/Health.ts').HealthState;
 }
 
 /** Un turno pedido en la recepción del hospital: esperando, llamado a consulta, atendido o cancelado. */

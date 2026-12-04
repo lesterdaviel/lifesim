@@ -1,5 +1,6 @@
 import { allLocations, getLocation } from '../systems/LocationSystem';
 import type { Services } from '../services';
+import { paidLines } from '../state/GameState';
 import { getCatalog, type Catalog, type Product } from '../data/catalogs';
 import { garmentIcon, itemIcon } from '../ui/ItemIcons';
 import { getItem } from '../data/items';
@@ -936,14 +937,16 @@ export class Menus {
     state.wellbeingSource('work', out.late ? WORK_LATE_GAIN : WORK_GAIN);
     // MAP-07: el barrio donde se trabaja lo nota; un turno por día y trabajo.
     state.addReputation(zoneOf(state.locationId), REPUTATION_TRIGGERS[out.late ? 'shift-late' : 'shift-done'].delta, `shift:${state.day}:${job.id}`);
+    // HEALTH-01: el sueldo con el modificador de la salud; el diálogo enseña lo cobrado.
+    const pay = state.healthPay(out.money);
     state.as(`Sueldo · ${job.employer}`, () => {
-      state.money += out.money;
+      state.money += pay;
     });
     state.energy += out.energy;
     clock.advanceMinutes(out.minutes + extraMinutes);
     this.host.persist();
     const ready = promotionReady(out.progress, unlocks) ? `${job.manager.split(',')[0]} quiere hablar contigo antes de que te vayas.` : '';
-    dialogue.start(job.employer, [note, ...out.lines, ready, `${formatClock(state.day, state.hour, state.minute)}.`].filter(Boolean));
+    dialogue.start(job.employer, [note, ...paidLines(out.lines, out.money, pay), ready, `${formatClock(state.day, state.hour, state.minute)}.`].filter(Boolean));
     dialogue.once('close', () => back());
   }
 
@@ -3194,7 +3197,11 @@ export class Menus {
         dialogue.start(title, [blocked]);
         return;
       }
-      const out = perform(def, state.wallet.inventory);
+      const base = perform(def, state.wallet.inventory);
+      // HEALTH-01: el turno suelto de un puesto (data/jobs.ts `casual`) es sueldo: cobra con el modificador de la salud.
+      const casual = JOBS.some((j) => j.casual === def.id);
+      const pay = casual && base.money > 0 ? state.healthPay(base.money) : base.money;
+      const out = pay === base.money ? base : { ...base, money: pay, lines: paidLines(base.lines, base.money, pay) };
       const r = applyOutcome(state.wallet, out);
       if (!r.ok) {
         dialogue.start(title, [r.message]);
@@ -3206,12 +3213,20 @@ export class Menus {
       });
       // VID-13: lo que se recupera, según la etapa; un coste (negativo) pasa igual.
       state.energy += scaleRecovery(out.energy, state.lifeStage.age);
-      clock.advanceMinutes(out.minutes);
+      // HEALTH-01: la cama y la siesta avanzan el reloj dormido (suman sueño, no agotan); sólo la cama da el +2.
+      const asleep = def.id === 'sleep' || def.id === 'nap';
+      state.sleeping = asleep;
+      try {
+        clock.advanceMinutes(out.minutes);
+      } finally {
+        state.sleeping = false;
+      }
+      if (def.id === 'sleep') state.sleepCompleted(out.minutes);
       // LIFE-02: después del reloj (el hambre del rato ya contada), lo que da la actividad; el bienestar, una vez por clave.
       if (out.hunger) state.eat(out.hunger);
       if (out.mood) state.addMood(out.mood, moodKey(def, state.day, state.absMinute()));
       // VID-12: el turno suelto de un puesto (data/jobs.ts `casual`) cuenta para la guía.
-      if (JOBS.some((j) => j.casual === def.id)) this.markJob('casual');
+      if (casual) this.markJob('casual');
       this.host.persist();
       dialogue.start(title, [...out.lines, `${formatClock(state.day, state.hour, state.minute)}.`]);
       if (after) dialogue.once('close', after);

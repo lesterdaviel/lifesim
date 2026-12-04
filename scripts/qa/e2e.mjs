@@ -240,7 +240,7 @@ const chromePath = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Applicat
 async function harness(artifacts, mobile) {
   const profile = mkdtempSync(join(tmpdir(), 'lifesim-e2e-'));
   const size = mobile ? '390,844' : '1280,800';
-  const chrome = spawn(chromePath, ['--headless=new', `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
+  const chrome = spawn(chromePath, ['--headless=new', `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--mute-audio', '--no-default-browser-check',
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
     ...(flag('gpu') ? ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu-rasterization'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), `--window-size=${size}`, 'about:blank'], { stdio: 'ignore', windowsHide: true });
   let target = null;
@@ -344,10 +344,11 @@ async function newGame(h) {
 /**
  * VID-12: la guía de los primeros días es una pregunta (dialogue.ask) que para el reloj. Si está abierta (o se abre en
  * `ms`), se elige «Explorar libremente» con su tecla real (2), como el jugador, y se espera a que la partida lo apunte.
+ * ONBOARD-01: en una partida nueva la misma opción (tecla 2) se llama «Saltar introducción».
  */
 async function dismissGuide(h, ms = 2_000) {
   if (await h.page(() => lifesim.services.state.agenda.tour !== 'new')) return false; // ya elegida: no vuelve
-  if (!(await h.waitFor(() => lifesim.services.dialogue.choices.includes('Explorar libremente'), 'la guía', ms).catch(() => false))) return false;
+  if (!(await h.waitFor(() => ['Explorar libremente', 'Saltar introducción'].includes(lifesim.services.dialogue.choices[1]), 'la guía', ms).catch(() => false))) return false;
   await h.press('2');
   await h.waitFor(() => lifesim.services.state.agenda.tour !== 'new' && !lifesim.services.dialogue.isOpen, 'la guía elegida (Explorar libremente)', 3_000);
   h.step('guía: Explorar libremente (tecla 2)');
@@ -587,7 +588,7 @@ async function cross(h, m, d, into, drv, { twice = false, hold = 0 } = {}) {
   ok(!b.leaving && b.ready && !b.black, `A8 ${tag}: sin control o a negro (leaving ${b.leaving}, ready ${b.ready}, negro ${b.black}, fadeAlpha ${b.fadeAlpha}, fadeDir ${b.fadeDir}, fadeRunning ${b.fadeRunning})`);
   ok(s.maxAlpha >= 0.99, `A8 ${tag}: el fundido de salida no llegó a negro (maxAlpha ${s.maxAlpha})`);
   // VID-12: si la guía de los primeros días aparece tras cruzar, se anota (settle la cierra y la cuenta en el ciclo siguiente).
-  if (await h.page(() => lifesim.services.menu.isOpen && document.body.textContent.includes('Explorar libremente'))) (m.extras.guia ??= []).push(tag);
+  if (await h.page(() => lifesim.services.menu.isOpen && /Explorar libremente|Saltar introducción/.test(document.body.textContent))) (m.extras.guia ??= []).push(tag);
   ok(b.worlds === 1, `A12 ${tag}: ${b.worlds} escenas World activas`);
   m.transitions.push({ tag, key: `${d.interior}:${into ? 'in' : 'out'}`, ms: s.ms, maxDelta: s.maxDelta, maxAlpha: s.maxAlpha, fadeOutDone: s.fadeOutDone, fadeOutSamples: s.fadeOutSamples, maxTickGap: s.maxTickGap, lockedAtControl: s.lockedAtControl, children: b.children, kinds: b.kinds, chars: b.chars, crowd: b.crowd, scenes: b.scenes });
   return b;
