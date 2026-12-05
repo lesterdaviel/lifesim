@@ -455,6 +455,8 @@ export const DECATHLON_STORE: LocationDef = {
   spawns: { entry: { ...EXIT, facing: 'up' } },
   npcs: [],
   racks: RACKS,
+  // BICI-02 · en la sección de ciclismo, junto a la fila de bicis expuestas: la venta de la bici propia.
+  terminals: [{ tx: 67, ty: 21, name: 'Bicis · Ciclismo', catalog: 'decathlon-bicis' }],
   // DEC-06 · los probadores del jugador: los mismos puntos de los clientes, delante de cada cabina.
   fittings: FITTING_ROOMS.map((f, i) => ({ point: `${P}_FITTING_${TWO(i)}`, store: 'decathlon', name: fittingName(f) })),
   inspects: SECTORS.map((s): InspectDef => ({ tx: s.look.tx, ty: s.look.ty, name: s.name, lines: s.look.lines })),

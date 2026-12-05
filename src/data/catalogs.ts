@@ -6,6 +6,7 @@
  */
 
 import { FOOD_VENUE_CATALOGS } from './foodVenues.ts';
+import { PLAYER_BIKE_MODELS, type BikeFrame } from './bikes.ts';
 
 /** Qué se lleva el jugador al pagar. */
 export type Effect =
@@ -20,6 +21,8 @@ export interface Product {
   /** Euros. */
   price: number;
   effect: Effect;
+  /** BICI-02 · una bici propia: modelo y color con los que aparece aparcada delante de casa (scenes/Menus). */
+  bike?: { frame: BikeFrame; color: number };
 }
 
 export interface Catalog {
@@ -148,6 +151,13 @@ export const CATALOGS: readonly Catalog[] = [
     // VID-01 · la bici (una por persona, data/items.ts max 1): €180 son tres turnos de dependiente de sección (€60,
     // data/jobs.ts) o cinco de auxiliar (€36): un objetivo de unos días de trabajo, no de una tarde.
     products: [item('water', 'Agua', 1.2), item('energy-drink', 'Bebida energética', 2.3), item('chocolate', 'Chocolatina', 1.3), item('gift-bike-bell', 'Timbre de bici', 6), item('gift-bike-light', 'Luz de bici', 9), item('bike', 'Bicicleta de ciudad', 180)],
+  },
+  {
+    // BICI-02 · Decathlon, sección de ciclismo: la bici propia (una por persona: data/items.ts `bike`, max 1), con su
+    // modelo y su color. No se queda en la tienda: aparece aparcada delante de tu casa.
+    id: 'decathlon-bicis',
+    greeting: 'Bicis de ciudad y de carretera, revisadas y listas. Te la dejamos aparcada delante de casa.',
+    products: PLAYER_BIKE_MODELS.map((m) => ({ id: `bike-${m.id}`, label: m.label, price: m.price, effect: { item: 'bike' }, bike: { frame: m.frame, color: m.color } })),
   },
   {
     // CA-04 · Panadería Cuatro Hornos (Campo Alto): pan y bollería de barrio, algo más barato que la barra del café.

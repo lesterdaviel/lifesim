@@ -31,6 +31,26 @@ export interface BikeType extends MoverType {
   lean: boolean;
 }
 
+/**
+ * BICI-02 · Las bicis propias que se venden en Decathlon (data/catalogs.ts `decathlon-bicis`): modelo (cuadro) y color.
+ * Una por persona (data/items.ts `bike`, max 1); al comprarla aparece aparcada delante de tu casa (systems/Housing.bikeParking).
+ */
+export interface PlayerBikeModel {
+  id: string;
+  label: string;
+  frame: Extract<BikeFrame, 'city' | 'road'>;
+  /** Color del cuadro, de la misma paleta que las bicis de la calle. */
+  color: number;
+  price: number;
+}
+
+export const PLAYER_BIKE_MODELS: readonly PlayerBikeModel[] = [
+  { id: 'ciudad-verde', label: 'Bici de ciudad · verde azulado', frame: 'city', color: 0x3f6f78, price: 180 },
+  { id: 'ciudad-crema', label: 'Bici de ciudad · crema', frame: 'city', color: 0xc9b98f, price: 180 },
+  { id: 'carretera-granate', label: 'Bici de carretera · granate', frame: 'road', color: 0x8a3f45, price: 240 },
+  { id: 'carretera-negra', label: 'Bici de carretera · negra', frame: 'road', color: 0x2b2d33, price: 240 },
+];
+
 export const BIKES: readonly BikeType[] = [
   {
     id: 'commuter', frame: 'road', length: 20, pace: 0.9, colors: ['#2b2d33', '#8a3f45', '#3f6f78'],

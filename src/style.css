@@ -980,6 +980,15 @@ body.has-touch .hud__key {
   cursor: pointer;
 }
 
+/* BICI-02 · lo que se localiza desde el móvil (tu bici): más grande y en ámbar, sin tocar (no es un sitio). */
+.map__poi--target {
+  --poi: #e2b93b;
+  width: 26px;
+  height: 26px;
+  font-size: 15px;
+  cursor: default;
+}
+
 .map__poi:hover,
 .map__poi:focus-visible {
   outline: 2px solid var(--white);

@@ -211,13 +211,26 @@ export function nextPublicBikeId(ledger: readonly { movementId?: string }[], abs
 
 export const playerBike = (state: BikesState): BikeState | undefined => state.list.find((b) => b.owner === 'player');
 
-/** La bici propia (urbana, color '#3f6f78' de data/bikes.ts) aparece aparcada en `at` si se tiene y aún no existe. */
-export function ensurePlayerBike(state: BikesState, owns: boolean, at: Spot): BikesState {
+/**
+ * La bici propia aparece aparcada en `at` si se tiene y aún no existe (nunca dos: una por id y por dueño). Sin modelo,
+ * la urbana verde azulada de siempre (la del Taller Biciclo y las partidas de antes); con él (BICI-02), la comprada.
+ */
+export function ensurePlayerBike(state: BikesState, owns: boolean, at: Spot, model: { frame: BikeFrame; color: number } = { frame: 'city', color: 0x3f6f78 }): BikesState {
   if (!owns || playerBike(state) || state.list.some((b) => b.id === PLAYER_BIKE_ID)) return state;
   return {
     v: 1,
-    list: [...state.list, { id: PLAYER_BIKE_ID, owner: 'player', ...at, status: 'parked', frame: 'city', color: 0x3f6f78 }],
+    list: [...state.list, { id: PLAYER_BIKE_ID, owner: 'player', ...at, status: 'parked', frame: model.frame, color: model.color }],
   };
+}
+
+/**
+ * BICI-02 · mudarse: la bici propia aparcada pasa al sitio de la casa nueva. Si la llevas montada no se toca (se queda
+ * donde te bajes). Las de reparto y de alquiler no son tuyas: nunca se mueven aquí.
+ */
+export function parkPlayerBike(state: BikesState, at: Spot): BikesState {
+  const bike = playerBike(state);
+  if (!bike || bike.status !== 'parked') return state;
+  return { v: 1, list: state.list.map((b) => (b === bike ? { ...b, ...at } : b)) };
 }
 
 export function moveBike(state: BikesState, id: string, location: string, x: number, y: number): BikesState {

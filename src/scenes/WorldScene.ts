@@ -262,7 +262,7 @@ import * as RideSys from '../systems/Cycling';
 import { CYCLING as RIDE_CFG } from '../config/cycling';
 import { parkedBikeTexture, type RiderLook as BikeRiderLook } from '../world/CyclistArt';
 import { collectCompanyBikes, companyBikeBlocker, returnsCompanyBike } from '../systems/Delivery';
-import { homeDoor as bikeHomeDoor } from '../systems/Housing';
+import { bikeParking } from '../systems/Housing';
 import { ROADWAY as BIKE_ROADWAY } from '../systems/LocationSystem';
 import { BIKE_SHARE_FARE, BIKE_SHARE_STATIONS, type BikeShareStation } from '../data/bikeShare';
 import { bikeDockTexture } from '../world/CyclistArt';
@@ -873,18 +873,12 @@ export class WorldScene extends Phaser.Scene {
     for (const seat of seatsIn(def)) {
       this.interactables.push({ kind: 'seat', x: seat.tx * TILE + TILE / 2, y: seat.ty * TILE + TILE / 2, seat });
     }
-    // BIKE-01 · la bici propia aparece delante de casa (el spawn de su puerta, de los datos) si se tiene y aún no existe.
-    const bikeDoor = bikeHomeDoor(state.housing);
-    const bikeLoc = getLocation(bikeDoor.location);
-    const bikeSpawn = bikeLoc.spawns[bikeDoor.spawn];
-    if (bikeSpawn) {
-      // Una casilla a un lado del spawn (la primera transitable), para no salir debajo del jugador; si ninguna, el spawn.
-      const side = [1, -1, 2, -2].find((dx) => isWalkable(bikeLoc, bikeSpawn.tx + dx, bikeSpawn.ty)) ?? 0;
-      const at = spawnToWorld({ ...bikeSpawn, tx: bikeSpawn.tx + side });
-      const before = state.bikes;
-      const after = RideSys.ensurePlayerBike(before, (state.wallet.inventory.bike ?? 0) >= 1, { location: bikeDoor.location, x: at.x, y: at.y, facing: bikeSpawn.facing });
-      if (after !== before) state.setBikes(after);
-    }
+    // BIKE-01 · la bici propia aparece delante de casa si se tiene y aún no existe (la del Taller Biciclo, o una partida
+    // de antes). BICI-02: en el sitio de aparcar de la casa de ahora (systems/Housing.bikeParking). La comprada en
+    // Decathlon ya se crea al pagarla (scenes/Menus), con su modelo y su color.
+    const before = state.bikes;
+    const after = RideSys.ensurePlayerBike(before, (state.wallet.inventory.bike ?? 0) >= 1, bikeParking(state.housing));
+    if (after !== before) state.setBikes(after);
     // Sin turno de reparto, la bici de empresa que quedó aparcada la recoge el servicio (systems/Delivery).
     const collected = collectCompanyBikes(state.bikes, state.delivery);
     if (collected !== state.bikes) state.setBikes(collected);
@@ -1177,6 +1171,13 @@ export class WorldScene extends Phaser.Scene {
         if (read !== phone) this.services.state.setPhone(read);
       },
       persist: () => this.persist(),
+      // BICI-02 · «Mi bici»: el mapa del sitio donde la dejaste, centrado en ella.
+      locateBike: () => {
+        const bike = RideSys.playerBike(this.services.state.bikes);
+        if (!bike) return;
+        this.services.phone.close();
+        this.services.map.open({ location: bike.location, x: bike.x, y: bike.y, label: bike.status === 'ridden' ? 'Tu bici (vas en ella)' : 'Tu bici' });
+      },
       // Un campo del móvil con foco: Phaser no lee teclas ni les quita su efecto (WASD, Espacio, Intro se escriben);
       // al soltarlo, todo vuelve como estaba y sin teclas «pegadas» de antes.
       typing: (on) => {

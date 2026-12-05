@@ -25,6 +25,7 @@ import { BILLS, GOALS } from '../data/household';
 import { euros } from '../systems/Commerce';
 import { COURSES, getGig, getSkill } from '../data/study';
 import { gigDeadline, gigStatus, hasCamera, knowledge, lessonStatus, levelName, nextSession, sessionLabel } from '../systems/Study';
+import { playerBike } from '../systems/Cycling';
 import { commitments, departureText, dueText, estimateTrip, guideInputOf, guideProgress, margin, marginLabel, onboardProgress, onboardStage, progressSignals, resumeGuide, travelHint, type Commitment, type TravelHint } from '../systems/Agenda';
 import { TOUR } from '../data/tour';
 import { opportunities, opportunityInput } from '../systems/Opportunities';
@@ -71,6 +72,8 @@ export interface PhoneHost {
   persist(): void;
   /** Un campo de texto del móvil coge (true) o suelta (false) el foco: el juego deja o vuelve a escuchar el teclado. */
   typing?(on: boolean): void;
+  /** BICI-02 · abre el mapa donde está tu bici. */
+  locateBike?(): void;
 }
 
 type Screen =
@@ -520,6 +523,9 @@ export class PhoneScreen {
     app('◆', 'Reputación', () => this.go({ app: 'reputation' }));
     app('❖', 'Diario', () => this.go({ app: 'diary' }));
     app('☁', 'Tiempo', () => this.go({ app: 'weather' }));
+    // BICI-02 · sólo con bici propia (sin ella no hay nada que localizar): abre el mapa donde la dejaste.
+    const host = this.host;
+    if (host?.locateBike && playerBike(this.state.bikes)) app('⚲', 'Mi bici', () => host.locateBike!());
     app('◉', 'Cámara', null);
     app('♪', 'Música', null);
     // VID-13 · edad, etapa y cuándo se puede cumplir el siguiente (el calendario de casa).

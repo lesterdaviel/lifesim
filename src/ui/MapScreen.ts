@@ -81,6 +81,8 @@ export class MapScreen {
   private readonly baked = new Map<string, HTMLCanvasElement>();
   private map: WorldMapData | null = null;
   private here: MapPosition | null = null;
+  /** BICI-02 · lo que se ha pedido localizar (tu bici): su sitio en el mapa y cómo se llama. Null en el mapa de siempre. */
+  private focus: (MapPosition & { label: string }) | null = null;
   /** Iconos y nombres de calle colocados sobre el mapa, con su punto en espacio del mapa. */
   private placed: { el: HTMLElement; at: Vec2; area: boolean }[] = [];
   /** El icono cuyo nombre se enseña, y si está fijado (clic o toque) o sólo por pasar el ratón. */
@@ -157,24 +159,38 @@ export class MapScreen {
     else this.open();
   }
 
-  /** Abre el mapa del sitio donde estás, centrado en ti. No abre encima de un diálogo o un menú. */
-  open(): void {
+  /**
+   * Abre el mapa del sitio donde estás, centrado en ti. Con `target` (BICI-02, «Mi bici»), el mapa del sitio donde está
+   * eso, con su marca y centrado en ella; si estás en otro mapa, sin «Estás aquí». No abre encima de un diálogo o un menú.
+   */
+  open(target?: { location: string; x: number; y: number; label: string }): void {
     if (this.opened || this.blocked()) return;
     this.here = mapPositionOf(this.state.locationId, this.state.position);
-    if (!this.here) return;
-    this.map = worldMapFor(this.here.mapId);
+    const at = target ? mapPositionOf(target.location, { x: target.x, y: target.y }) : null;
+    this.focus = at && target ? { ...at, label: target.label } : null;
+    const mapId = this.focus?.mapId ?? this.here?.mapId;
+    if (!mapId) return;
+    this.map = worldMapFor(mapId);
     this.opened = true;
     this.hideTip();
     this.root.classList.add('is-open');
     this.button.classList.add('is-hidden');
     this.titleEl.textContent = this.map.name;
-    this.whereEl.textContent = this.describeHere();
+    this.whereEl.textContent = this.focus ? `${this.focus.label}${this.focus.inside ? `: dentro de ${this.focus.inside}` : ` · ${this.map.name}`}` : this.describeHere();
     this.buildLayer();
     this.view.setMap(this.map.width, this.map.height);
     this.view.zoom = OPEN_ZOOM;
     window.addEventListener('resize', this.onResize);
     this.fit();
-    this.centerOnPlayer();
+    if (this.focus) {
+      this.view.centerOn(this.focus);
+      this.render();
+    } else this.centerOnPlayer();
+  }
+
+  /** El jugador está en el mapa que se enseña (con «Mi bici» puede ser otro). */
+  private youHere(): boolean {
+    return !!this.here && this.here.mapId === this.map?.id;
   }
 
   close(): void {
@@ -188,6 +204,12 @@ export class MapScreen {
   }
 
   centerOnPlayer(): void {
+    // Mirando tu bici en otro mapa: «Dónde estoy» vuelve al tuyo.
+    if (this.focus && !this.youHere()) {
+      this.close();
+      this.open();
+      return;
+    }
     if (this.here) this.view.centerOn(this.here);
     this.render();
   }
@@ -283,8 +305,18 @@ export class MapScreen {
       });
       return { el, at: m as Vec2, area: false };
     });
-    this.layer.replaceChildren(...areas.map((a) => a.el), ...pois.map((p) => p.el));
-    this.placed = [...areas, ...pois];
+    // BICI-02 · lo que se localiza (tu bici): una marca más, con su nombre siempre a la vista.
+    const target = this.focus ? (() => {
+      const el = document.createElement('span');
+      el.className = 'map__poi map__poi--target';
+      el.textContent = '⚲';
+      el.setAttribute('role', 'img');
+      el.setAttribute('aria-label', this.focus.label);
+      el.title = this.focus.label;
+      return [{ el, at: this.focus as Vec2, area: false }];
+    })() : [];
+    this.layer.replaceChildren(...areas.map((a) => a.el), ...pois.map((p) => p.el), ...target.map((t) => t.el));
+    this.placed = [...areas, ...pois, ...target];
   }
 
   private showTip(m: MapMarker): void {
@@ -347,6 +379,8 @@ export class MapScreen {
       el.hidden = area && !showAreas;
       el.style.transform = `translate(${Math.round(s.x)}px, ${Math.round(s.y)}px) translate(-50%, -50%)`;
     }
+    this.you.hidden = !this.youHere();
+    if (!this.here) return;
     const you = this.view.toScreen(this.here);
     this.you.style.transform = `translate(${Math.round(you.x)}px, ${Math.round(you.y)}px)`;
     // Dentro de un edificio la orientación no dice nada: sin flecha.

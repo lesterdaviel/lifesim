@@ -1,6 +1,7 @@
 // Sin Phaser: lo usan Menus, WorldScene, SaveSystem, main y scripts/check-housing.ts.
 import { HOMES, SLOTS, UPGRADES, getHome, getUpgrade, type HomeDef, type Placement, type UpgradeDef } from '../data/housing.ts';
 import { STORIES } from '../data/saraStory.ts';
+import { TILE } from '../config/constants.ts';
 import type { LocationDef, TilePoint } from '../types/game.ts';
 import { euros } from './Commerce.ts';
 import { allLocations, baseLocation, installLocation, isWalkable } from './LocationSystem.ts';
@@ -249,6 +250,21 @@ export function homeDoor(h: HousingState): { location: string; spawn: string } {
   const street = allLocations().find((l) => (l.buildings ?? []).some((b) => b.id === door));
   if (!street) throw new Error(`La puerta ${door} no está en ningún mapa`);
   return { location: street.id, spawn: door };
+}
+
+/**
+ * BICI-02 · donde se aparca la bici propia: en la acera junto a la puerta de casa, a un lado (nunca en la puerta ni
+ * pegada a ninguna, para que E siga siendo la puerta). La bici aparcada no tiene cuerpo: no corta la acera ni el paso
+ * de la gente. Coordenadas de mundo, como Cycling.Spot (los pies en el borde de abajo del tile).
+ */
+export function bikeParking(h: HousingState): { location: string; x: number; y: number; facing: 'up' | 'down' | 'left' | 'right' } {
+  const door = homeDoor(h);
+  const loc = allLocations().find((l) => l.id === door.location)!;
+  const spawn = loc.spawns[door.spawn] ?? Object.values(loc.spawns)[0];
+  const nearDoor = (tx: number, ty: number): boolean => loc.portals.some((p) => Math.abs(p.tx - tx) <= 1 && Math.abs(p.ty - ty) <= 1);
+  const ok = (tx: number, ty: number): boolean => isWalkable(loc, tx, ty) && !nearDoor(tx, ty);
+  const side = [2, -2, 3, -3, 4, -4].find((dx) => ok(spawn.tx + dx, spawn.ty)) ?? 0;
+  return { location: loc.id, x: (spawn.tx + side) * TILE + TILE / 2, y: (spawn.ty + 1) * TILE, facing: spawn.facing };
 }
 
 /** Dónde aparece quien entra: el spawn de la entrada de la casa de ahora. */

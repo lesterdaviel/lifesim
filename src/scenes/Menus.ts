@@ -87,7 +87,8 @@ const productIcon = (p: Product): string => itemIcon('item' in p.effect ? p.effe
 
 const SLOT_LABEL = { top: 'arriba (torso y brazos)', bottom: 'abajo (piernas)', shoes: 'en los pies', glasses: 'en la cara', cap: 'en la cabeza', scarf: 'al cuello' } as const;
 import { UPGRADES, getHome, getUpgrade } from '../data/housing';
-import { buy, buyBlocker, installAll, installedIn, layout, move, moveBlocker, movePlans, moveSummary, optionsOf, quote as housingQuote, relocate, slotName, storedIn, type HousingState } from '../systems/Housing';
+import { bikeParking, buy, buyBlocker, installAll, installedIn, layout, move, moveBlocker, movePlans, moveSummary, optionsOf, quote as housingQuote, relocate, slotName, storedIn, type HousingState } from '../systems/Housing';
+import { ensurePlayerBike, parkPlayerBike } from '../systems/Cycling';
 import { active as mateActive, endRoommate, endSummary as mateEndSummary, moveEffect, moveNote, quote as mateQuote, startRoommate } from '../systems/Roommate';
 import { MATES } from '../data/roommate';
 import { owed, statusOf as billStatus, unpaid } from '../systems/Household';
@@ -290,6 +291,13 @@ export class Menus {
             state.as(p.label, () => {
               state.wallet = result.wallet;
             });
+            // BICI-02 · la bici propia no se queda en la tienda: aparece ya aparcada delante de tu casa, con su modelo y
+            // su color (una por persona: el objeto `bike` no deja comprar otra).
+            if ('item' in p.effect && p.effect.item === 'bike') {
+              const had = state.bikes;
+              const bikes = ensurePlayerBike(had, true, bikeParking(state.housing), p.bike);
+              if (bikes !== had) state.setBikes(bikes);
+            }
             if (rare(p) === 'available') state.rastro = markSold(state.rastro, state.day, p.id);
             // CAS-05 · tique de lo comprado en el Rastro (lista o regateado; openHaggle paga por aquí): lo realmente cobrado.
             // ponytail: regalar un objeto (Gifts) no quita su tique; la venta exige tener la unidad y consume el tique más
@@ -1414,6 +1422,10 @@ export class Menus {
       const moved = movePlans(state.snapshot.stories ?? {}, from.home, homeId);
       for (const [npc, story] of Object.entries(moved)) state.setStory(npc, story);
       state.setHousing(r.housing);
+      // BICI-02 · la bici propia aparcada se viene: al sitio de aparcar de la casa nueva (montada, se queda contigo).
+      const had = state.bikes;
+      const bikes = parkPlayerBike(had, bikeParking(r.housing));
+      if (bikes !== had) state.setBikes(bikes);
       // SIM-05 · el compañero se viene a una casa con sitio para dos; a una sin él, la convivencia termina hoy.
       const mateNote = moveNote(state.roommate, homeId);
       const roommate = moveEffect(state.roommate, homeId, state.day);
