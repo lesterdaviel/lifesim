@@ -2,7 +2,7 @@
 // B1 paradas en el mundo (una por barrio), B2 línea circular, B3 más lento que el metro, B4 horario, B5 cobro y metro intacto.
 import assert from 'node:assert/strict';
 import { BUS_LINES } from '../src/data/busLines.ts';
-import { busAtStop, busPhase, busRow, busServiceOpen, busSpawnId, destinationsFrom, firstBus, nextDeparture, prepareBusRide, rideMinutes, tripMinutes } from '../src/systems/Bus.ts';
+import { busAtStop, busPhase, busPosition, busRow, busServiceOpen, busSpotIn, busSpawnId, destinationsFrom, firstBus, nextDeparture, prepareBusRide, rideMinutes, tripMinutes } from '../src/systems/Bus.ts';
 import { getLocation, isWalkable, ROADWAY, solidMask, validate } from '../src/systems/LocationSystem.ts';
 import { tilePath } from '../src/systems/Navigation.ts';
 import { routeBetween } from '../src/systems/Transit.ts';
@@ -178,6 +178,28 @@ for (const s of b1.stops) {
   assert.ok(SIDEWALK.has(loc.ground[sp.ty][sp.tx]), `${s.id}: se baja en ${loc.ground[sp.ty][sp.tx]} (${sp.tx},${sp.ty}), no en la acera`);
   const far = Object.entries(loc.points!).find(([id, p]) => id !== s.point && p.kind !== 'edge' && Math.abs(p.tx - sp.tx) + Math.abs(p.ty - sp.ty) > 10);
   assert.ok(far && tilePath(loc, sp, far[1]), `${s.id}: desde donde se baja no se llega a pie al resto del barrio`);
+}
+
+// B8 (BUS-02): un solo bus a la vista por barrio, sin saltos. Ribera y Vallesco tienen dos paradas seguidas: antes se
+// pintaban dos buses a la vez (357 y 289 min al día) y uno atravesaba al otro, parado. Cada minuto, como mucho una
+// parada del barrio lo pinta; si se ve en dos instantes seguidos de la misma calzada, se ha movido poco (no salta); en
+// la parada, a la hora de llegada, está parado delante.
+for (const locId of new Set(b1.stops.map((s) => s.location))) {
+  const loc = getLocation(locId);
+  const spot = (s: (typeof b1.stops)[number]) => busSpotIn(loc, s);
+  const here = b1.stops.filter((s) => s.location === locId);
+  let prev: { row: number; x: number } | null = null;
+  for (let m = 0; m < 1440 * 2; m += 0.05) {
+    const seen = here.map((s) => ({ s, x: busPosition(b1, s, m % 1440, spot) })).filter((v) => v.x !== null);
+    assert.ok(seen.length <= 1, `${locId} ${m.toFixed(2)}: ${seen.length} buses a la vez (${seen.map((v) => v.s.id).join(', ')})`);
+    const now = seen[0] ? { row: spot(seen[0].s)!.row, x: seen[0].x! } : null;
+    if (prev && now && prev.row === now.row) assert.ok(Math.abs(now.x - prev.x) < 3, `${locId} ${m.toFixed(2)}: el bus salta de ${prev.x.toFixed(1)} a ${now.x.toFixed(1)}`);
+    prev = now;
+  }
+  for (const s of here) {
+    const at = nextDeparture(b1, s, hm(9, 0))!;
+    assert.equal(busPosition(b1, s, at + 0.5, spot), spot(s)!.x, `${s.id}: parado delante de la parada`);
+  }
 }
 
 // El metro, como estaba.

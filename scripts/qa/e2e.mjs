@@ -55,6 +55,14 @@ export const CASES = [
     regression: 'check-metro*, check-economy (tarifa), METRO-LV07.md.',
   },
   {
+    id: 'bus', title: 'Parada → espera → bus → llegada a Ribera Norte',
+    requirement: 'El bus pasa solo por horario; se espera, se sube con él parado, cobra €1,50 y llega a su hora; un solo bus a la vista por barrio (BUS-02).',
+    input: 'Fixture: tarjeta con 10 €, junto a la parada Avenida de Vallesco (sur) (spawn y point de los datos), 2 min antes del bus (Bus.nextDeparture). E → menú de espera; al parar el bus, clic en «Calle de la Ribera (oeste)».',
+    expected: 'El menú de espera cambia solo al de destinos cuando llega el bus; sube; la tarjeta baja 1,50 €; el reloj salta entre 19 y 21 min (21 de trayecto menos lo que ya llevaba parado); aparece en Ribera junto a la parada oeste con el bus parado delante; nunca hay dos buses a la vista en el mismo barrio.',
+    negative: 'Antes de llegar el bus, el menú es el de espera (no hay destinos que elegir).',
+    regression: 'check-bus (B1–B8).',
+  },
+  {
     id: 'npc-tracks', title: 'NPC dentro de zonas transitables (sin vía ni fondo negro)',
     requirement: 'Ningún pasajero ni vigilante pisa la vía (QA-03/QA-04).',
     input: 'Fixture: andén de Vallesco. Reutiliza scripts/qa/qa03-metro-tracks.js con 3 ciclos de tren.',
@@ -1930,6 +1938,78 @@ const RUN = {
     } finally {
       await h.page(() => { lifesim.weather.force(null); return true; });
     }
+  },
+  async bus(h, ev) {
+    await newGame(h);
+    // Fixture: tarjeta con saldo (se prueba el viaje, no la compra: eso es el caso metro) y la parada, de los datos.
+    const at = await h.page(async () => {
+      const { BUS_LINES } = await import('/src/data/busLines.ts');
+      const { nextDeparture, busSpawnId } = await import('/src/systems/Bus.ts');
+      const { getLocation } = await import('/src/systems/LocationSystem.ts');
+      const line = BUS_LINES[0], from = line.stops.find((s) => s.id === 'b1-avenida-sur');
+      const loc = getLocation(from.location), pt = loc.points[from.point], sp = loc.spawns[busSpawnId(from)];
+      const st = lifesim.services.state;
+      st.wallet = { ...st.wallet, cards: { ...st.wallet.cards, transport: 10 } };
+      const arrives = nextDeparture(line, from, 9 * 60);
+      const facing = sp.ty < pt.ty ? 'down' : sp.ty > pt.ty ? 'up' : sp.tx < pt.tx ? 'right' : 'left';
+      return { loc: from.location, tx: sp.tx, ty: sp.ty, facing, arrives, start: arrives - 2 };
+    });
+    await place(h, at.loc, at.tx, at.ty, at.facing, Math.floor(at.start / 60), at.start % 60);
+    // Observador de solo lectura (cada 20 ms): cambios de sitio con la hora, y el máximo de buses visibles a la vez por sitio.
+    await h.page(() => {
+      const st = lifesim.services.state;
+      const now = () => st.day * 1440 + st.hour * 60 + st.minute;
+      let prev = now();
+      const log = (window.__e2eLoc = [{ loc: st.locationId, abs: prev, prevAbs: prev }]);
+      const most = (window.__e2eBuses = {});
+      window.__e2eLocTimer = setInterval(() => {
+        const a = now();
+        if (st.locationId !== log[log.length - 1].loc) log.push({ loc: st.locationId, abs: a, prevAbs: prev });
+        prev = a;
+        const W = lifesim.game.scene.getScene('World');
+        const seen = [...(W.busViews?.values() ?? [])].filter((v) => v.bus.visible).length;
+        most[st.locationId] = Math.max(most[st.locationId] ?? 0, seen);
+      }, 20);
+      return true;
+    });
+    // El reloj corre a 2 min de juego por segundo: se pone a 4 min del bus justo antes de la E (place tarda segundos).
+    await h.page((t) => { const st = lifesim.services.state; st.setClock(st.day, Math.floor(t / 60), t % 60); return true; }, at.arrives - 4);
+    const a = await read(h);
+    await h.press('E');
+    await h.waitFor(() => lifesim.services.menu.isOpen, 'el menú de la parada');
+    const waiting = await menuText(h);
+    ev.push(`${a.hour}:${String(a.minute).padStart(2, '0')}, E en la parada: ${waiting}`);
+    ok(/Dejar de esperar/.test(waiting) && !/Ribera/.test(waiting), 'antes de llegar el bus ya ofrece destinos (o no espera)');
+    await h.waitFor(() => /Calle de la Ribera \(oeste\)/.test(document.querySelector('#menu')?.innerText ?? ''), 'el bus parado (menú de destinos)', 120_000);
+    const b = await read(h);
+    ev.push(`${b.hour}:${String(b.minute).padStart(2, '0')}, el bus para: ${await menuText(h)}`);
+    await h.clickText('Calle de la Ribera (oeste)');
+    await h.waitFor(() => lifesim.services.state.locationId === 'ribera' && !!lifesim.game.scene.getScene('World').busViews?.get('b1-ribera-oeste'), 'llegar a Ribera Norte', 30_000);
+    const arrival = await h.page(async () => {
+      const { BUS_LINES } = await import('/src/data/busLines.ts');
+      const { busAtStop, busSpawnId } = await import('/src/systems/Bus.ts');
+      const { getLocation } = await import('/src/systems/LocationSystem.ts');
+      const S = lifesim.services, W = lifesim.game.scene.getScene('World'), line = BUS_LINES[0];
+      const to = line.stops.find((s) => s.id === 'b1-ribera-oeste');
+      const loc = getLocation('ribera'), pt = loc.points[to.point], sp = loc.spawns[busSpawnId(to)];
+      const view = W.busViews.get(to.id);
+      return {
+        parked: busAtStop(line, to, S.clock.minuteOfDay) !== null,
+        busVisible: !!view?.bus.visible, busX: view ? view.bus.x / 16 : null, stopX: pt.tx + 0.5,
+        player: { tx: Math.floor(W.player.x / 16), ty: Math.floor(W.player.y / 16) }, spawn: { tx: sp.tx, ty: sp.ty },
+      };
+    });
+    const c = await read(h);
+    const hops = await h.page(() => { clearInterval(window.__e2eLocTimer); return { log: window.__e2eLoc, most: window.__e2eBuses }; });
+    const hop = hops.log.find((x) => x.loc === 'ribera');
+    const ride = hop.abs - hop.prevAbs;
+    ev.push(`llegada: ${c.loc} ${c.hour}:${String(c.minute).padStart(2, '0')}, salto del reloj ${ride} min · tarjeta ${b.card} → ${c.card} · ${JSON.stringify(arrival)}`);
+    ev.push(`máximo de buses a la vista a la vez: ${JSON.stringify(hops.most)} · captura ${await h.shot('llegada-ribera')}`);
+    ok(Math.round((b.card - c.card) * 100) === 150, `la tarjeta no baja exactamente 1,50 € (${b.card} → ${c.card})`);
+    ok(ride >= 19 && ride <= 21, `el viaje Vallesco sur → Ribera oeste no salta 19–21 min (${ride})`);
+    ok(arrival.parked && arrival.busVisible && Math.abs(arrival.busX - arrival.stopX) < 0.5, 'al llegar, el bus no está parado delante de la parada');
+    ok(Math.abs(arrival.player.tx - arrival.spawn.tx) <= 1 && Math.abs(arrival.player.ty - arrival.spawn.ty) <= 1, 'no aparece junto a la parada de llegada');
+    ok(Object.values(hops.most).every((n) => n <= 1), `dos buses a la vista a la vez en un barrio: ${JSON.stringify(hops.most)}`);
   },
   doors: (h, ev) => doorRun(h, ev, { cycles: 20, mobile: false }),
   'doors-mobile': (h, ev) => doorRun(h, ev, { cycles: 5, mobile: true }), // ponytail: 5 ciclos por local por tiempo; los 40 completos van en doors

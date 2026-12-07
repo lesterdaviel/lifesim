@@ -94,6 +94,56 @@ export function busPhase(line: BusLine, stop: BusStop, minuteOfDay: number): Bus
   return { phase: 'leave', arrives, k: Math.min(1, (minuteOfDay - arrives - line.dwellMin) / BUS_LEAVE_MIN) };
 }
 
+/** Tiles que recorre el bus al entrar en el encuadre hasta la parada y al salir de él: más lejos no se ve. */
+export const BUS_SPAN_TILES = 22;
+
+/** Dónde para el bus de una parada: columna del centro de la parada (en tiles), fila de su calzada y sentido. */
+export interface BusSpot { x: number; row: number; dir: 1 | -1 }
+
+/**
+ * BUS-02 · Columna (en tiles) del bus de `stop` a esa hora, o null si no se ve. Es una sola pasada aunque el barrio tenga
+ * dos paradas seguidas (Ribera este → oeste, Vallesco norte → sur): si el bus aún está en la anterior cuando ésta lo
+ * espera, no se pintan dos. En la misma calzada y sentido va de una parada a la otra sin desaparecer; en otra calle, la
+ * anterior lo saca en la primera mitad del tramo y ésta lo trae en la segunda. `spot` da la parada en el mapa actual
+ * (null si es de otro barrio).
+ */
+export function busPosition(line: BusLine, stop: BusStop, minuteOfDay: number, spot: (s: BusStop) => BusSpot | null): number | null {
+  const here = spot(stop);
+  const p = busPhase(line, stop, minuteOfDay);
+  if (!here || !p) return null;
+  if (p.phase === 'dwell') return here.x;
+  const n = line.stops.length;
+  const i = line.stops.findIndex((s) => s.id === stop.id);
+  // Los dos lados del tramo comparten bus si la salida de una y la llegada a la otra se solapan.
+  const shared = (gap: number): boolean => gap - line.dwellMin < BUS_APPROACH_MIN + BUS_LEAVE_MIN;
+  if (p.phase === 'approach') {
+    const prev = spot(line.stops[(i - 1 + n) % n]);
+    const gap = line.minutes[(i - 1 + n) % n];
+    const dep = p.arrives - gap + line.dwellMin;
+    if (prev && shared(gap)) {
+      if (prev.row === here.row && prev.dir === here.dir) {
+        if (minuteOfDay < dep) return null;
+        const k = (minuteOfDay - dep) / (p.arrives - dep);
+        return prev.x + (here.x - prev.x) * (1 - (1 - k) ** 2);
+      }
+      const split = (dep + p.arrives) / 2;
+      if (minuteOfDay < split) return null;
+      return here.x - here.dir * BUS_SPAN_TILES * (1 - (minuteOfDay - split) / (p.arrives - split)) ** 2;
+    }
+    return here.x - here.dir * BUS_SPAN_TILES * (1 - p.k) ** 2;
+  }
+  const next = spot(line.stops[(i + 1) % n]);
+  const gap = line.minutes[i];
+  if (next && shared(gap)) {
+    if (next.row === here.row && next.dir === here.dir) return null;
+    const dep = p.arrives + line.dwellMin;
+    const split = (dep + p.arrives + gap) / 2;
+    if (minuteOfDay >= split) return null;
+    return here.x + here.dir * BUS_SPAN_TILES * ((minuteOfDay - dep) / (split - dep)) ** 2;
+  }
+  return here.x + here.dir * BUS_SPAN_TILES * p.k ** 2;
+}
+
 /** Si a esa hora hay un bus parado en la parada, el minuto en que llegó; si no (viene, se ha ido o no hay), null. */
 export function busAtStop(line: BusLine, stop: BusStop, minuteOfDay: number): number | null {
   const p = busPhase(line, stop, minuteOfDay);
@@ -119,6 +169,13 @@ export function busRow(ground: readonly string[], pt: { tx: number; ty: number }
 
 /** Sentido del bus en su fila: por la derecha, con la acera de la parada a su derecha (al sur de la parada va al oeste). */
 export const busDirection = (row: number, pt: { ty: number }): 1 | -1 => (row > pt.ty ? -1 : 1);
+
+/** BUS-02 · La parada `stop` en el mapa `loc`, para `busPosition`; null si es de otro barrio o no da a la calzada. */
+export function busSpotIn(loc: { id: string; ground: readonly string[]; points?: Record<string, { tx: number; ty: number }> }, stop: BusStop): BusSpot | null {
+  const pt = stop.location === loc.id ? loc.points?.[stop.point] : undefined;
+  const row = pt ? busRow(loc.ground, pt) : null;
+  return pt && row !== null ? { x: pt.tx + 0.5, row, dir: busDirection(row, pt) } : null;
+}
 
 export type BusRide = { ok: true; wallet: Wallet; minutes: number; departs: number } | { ok: false; message: string };
 

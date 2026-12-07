@@ -1,14 +1,12 @@
 import Phaser from 'phaser';
 import { PALETTE, TILE } from '../config/constants';
 import type { BusLine, BusStop } from '../data/busLines';
-import { busDirection, busPhase, busRow } from '../systems/Bus';
+import { busDirection, busPosition, busRow, busSpotIn, type BusSpot } from '../systems/Bus';
 import type { LocationDef, PointDef } from '../types/game';
 import { drawWord, make, px } from './paint';
 
 /** AGENT-V2-07 · el autobús de una parada (textura de world/VehicleArt) y el poste con el rótulo de su línea. */
 const BUS_KEY = 'veh-bus-0';
-/** Tiles que recorre al entrar en el encuadre y al salir: lejos de la parada no se ve. */
-const SPAN = TILE * 22;
 
 /** El poste de la parada, con su línea pintada (sólo B y dígitos: la fuente de paint.ts). */
 function busPole(scene: Phaser.Scene, pt: PointDef, line: string): void {
@@ -36,11 +34,13 @@ export class BusStopView {
   private readonly dir: 1 | -1;
   private readonly line: BusLine;
   private readonly stop: BusStop;
+  private readonly spot: (s: BusStop) => BusSpot | null;
   private held = false;
 
   constructor(scene: Phaser.Scene, loc: LocationDef, line: BusLine, stop: BusStop, pt: PointDef) {
     this.line = line;
     this.stop = stop;
+    this.spot = (s) => busSpotIn(loc, s);
     busPole(scene, pt, line.id);
     const row = busRow(loc.ground, pt);
     if (row === null) throw new Error(`[${loc.id}] parada ${stop.id}: sin calzada para el bus junto a ${pt.tx},${pt.ty}`);
@@ -50,21 +50,20 @@ export class BusStopView {
     this.bus = scene.add.image(this.x, bottom, BUS_KEY).setOrigin(0.5, 1).setFlipX(this.dir < 0).setDepth(bottom).setVisible(false);
   }
 
-  /** El jugador ha subido: el bus sigue parado delante de la parada, pase lo que pase con el reloj. */
-  hold(): void {
+  /**
+   * El jugador ha subido: el bus sigue parado delante de la parada, pase lo que pase con el reloj (`visible`). Las demás
+   * paradas del barrio se congelan sin bus (`visible` false): es el mismo, no se pinta otro mientras dura el fundido.
+   */
+  hold(visible = true): void {
     this.held = true;
-    this.bus.setPosition(this.x, this.bus.y).setVisible(true);
+    this.bus.setPosition(this.x, this.bus.y).setVisible(visible);
   }
 
   update(minuteOfDay: number): void {
     if (this.held) return;
-    const p = busPhase(this.line, this.stop, minuteOfDay);
-    if (!p) {
-      this.bus.setVisible(false);
-      return;
-    }
-    // Frena al llegar (k² al revés) y arranca despacio al irse (k²).
-    const off = p.phase === 'approach' ? -((1 - p.k) ** 2) : p.phase === 'leave' ? p.k ** 2 : 0;
-    this.bus.setPosition(this.x + this.dir * SPAN * off, this.bus.y).setVisible(true);
+    // Frena al llegar y arranca despacio al irse (systems/Bus.busPosition); una sola pasada aunque haya dos paradas aquí.
+    const x = busPosition(this.line, this.stop, minuteOfDay, this.spot);
+    this.bus.setVisible(x !== null);
+    if (x !== null) this.bus.setPosition(x * TILE, this.bus.y);
   }
 }

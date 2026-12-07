@@ -6080,7 +6080,7 @@ export class WorldScene extends Phaser.Scene {
     if (this.leaving || this.boarding || from.location !== state.locationId) return;
     this.boarding = true;
     this.busWait = null;
-    this.busViews.get(from.id)?.hold();
+    for (const [id, view] of this.busViews) view.hold(id === from.id);
     this.player.halt();
     this.player.setVisible(false);
     this.prompt.setVisible(false);
