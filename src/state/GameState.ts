@@ -35,7 +35,7 @@ import type { LeagueState } from '../systems/League';
 import { emptyStudy, type StudyState } from '../systems/Study';
 import { emptyParish, type ParishState } from '../systems/Parish';
 import { emptyPregnancy, usePregnancies, type PregnancyState } from '../systems/Pregnancy';
-import { startIdentity } from '../systems/PlayerIdentity';
+import { startIdentity, usePronouns } from '../systems/PlayerIdentity';
 import { startHousing, type HousingState } from '../systems/Housing';
 import type { RoommateState } from '../systems/Roommate';
 import { parseAgenda, type AgendaState } from '../systems/Agenda';
@@ -399,6 +399,7 @@ export class GameState extends Phaser.Events.EventEmitter {
     this._parish = structuredClone(initial.parish ?? emptyParish());
 
     this._identity = { ...(initial.identity ?? startIdentity()) };
+    usePronouns(this._identity.pronouns);
     this._pregnancy = structuredClone(initial.pregnancy ?? emptyPregnancy());
     usePregnancies(this._pregnancy);
   }

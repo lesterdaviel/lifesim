@@ -2,7 +2,7 @@
 import { INITIAL_CLOCK, INITIAL_ENERGY, INITIAL_MONEY, SAVE_KEY, SAVE_VERSION, TILE } from '../config/constants.ts';
 import type { EventMemory, Facing, GameStateData, SaveFile } from '../types/game.ts';
 import { emptyMemory } from './MetroEventManager.ts';
-import { EYE_IDS, HAIR_COLOR_IDS, HAIR_IDS, SKIN_IDS, type Appearance, type HairStyle, type TattooMark } from '../data/appearance.ts';
+import { BROWS, BUILDS, EYE_IDS, FACIAL_HAIR, HAIR_COLOR_IDS, HAIR_IDS, HEIGHTS, JAWS, SKIN_IDS, type Appearance, type Brows, type Build, type FacialHair, type HairStyle, type Height, type Jaw, type TattooMark } from '../data/appearance.ts';
 import { parseIdentity, startIdentity } from './PlayerIdentity.ts';
 import { GARMENT_IDS, getGarment } from '../data/retail.ts';
 import { ITEMS } from '../data/items.ts';
@@ -600,6 +600,12 @@ function parseAppearance(
     if (typeof a.skin === 'string' && SKIN_IDS.has(a.skin)) parsed.skin = a.skin;
     if (typeof a.hairColor === 'string' && HAIR_COLOR_IDS.has(a.hairColor)) parsed.hairColor = a.hairColor;
     if (typeof a.eyes === 'string' && EYE_IDS.has(a.eyes)) parsed.eyes = a.eyes;
+    // CHAR-02: cuerpo y cara del creador. Lo que no está en la lista se queda en el de serie.
+    if (BUILDS.includes(a.build as Build)) parsed.build = a.build as Build;
+    if (HEIGHTS.includes(a.height as Height)) parsed.height = a.height as Height;
+    if (FACIAL_HAIR.includes(a.facialHair as FacialHair)) parsed.facialHair = a.facialHair as FacialHair;
+    if (BROWS.includes(a.brows as Brows)) parsed.brows = a.brows as Brows;
+    if (JAWS.includes(a.jaw as Jaw)) parsed.jaw = a.jaw as Jaw;
 
     const shoes =
       garmentFor(

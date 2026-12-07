@@ -116,7 +116,7 @@ export const SARA_STORY: StoryDef = {
         cost: 5,
         choices: [
           {
-            label: 'Estoy bastante agotado con el trabajo',
+            label: 'Estoy bastante {agotado|agotada|agotade} con el trabajo',
             reply: ['Uf. Normal, con todo lo que llevas encima. No tienes que poder con todo a la vez, ¿eh?', 'Te escucha sin mirar el móvil ni una vez. Cuando acabas, pide otra ronda y cambia de tema para que desconectes.'],
             then: { set: ['sara_tarde'], social: { friendship: 3 }, event: 'tarde-pausa', decision: ['tarde-charla', 'trabajo'] },
             wellbeing: 5,

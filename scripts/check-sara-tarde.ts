@@ -7,6 +7,7 @@ import { JOBS } from '../src/data/jobs.ts';
 import { shiftClash } from '../src/systems/Agenda.ts';
 import { committedAt, routineFor } from '../src/systems/Characters.ts';
 import { hire } from '../src/systems/Jobs.ts';
+import { pron } from '../src/systems/PlayerIdentity.ts';
 import { phoneOptions, createPhone as createPhoneState } from '../src/systems/Phone.ts';
 import { createSocialProfile, type SocialProfile } from '../src/systems/Social.ts';
 import {
@@ -153,7 +154,8 @@ const accepted = chooseBeat(opened.story, known(), def, offer(opened.story, at(2
   assert.equal(talkNow(story, def, at(2, '19:10')), null, 'otro día no');
   assert.equal(watchPlan(story, profile, def, at(3, '19:10'), true), null, 'estar al lado no la cumple');
   assert.equal(def.plans.tarde.talk!.ask, '¿Qué tal te está yendo todo últimamente?');
-  assert.deepEqual(def.plans.tarde.talk!.choices.map((c) => c.label), ['Estoy bastante agotado con el trabajo', 'Me están saliendo bien las cosas', 'La verdad es que necesito un consejo']);
+  // CHAR-02: la respuesta va con los pronombres del jugador; sin elegirlos, el texto de siempre.
+  assert.deepEqual(def.plans.tarde.talk!.choices.map((c) => pron(c.label)), ['Estoy bastante agotado con el trabajo', 'Me están saliendo bien las cosas', 'La verdad es que necesito un consejo']);
   blocks++;
 }
 

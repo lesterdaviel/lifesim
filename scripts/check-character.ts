@@ -6,11 +6,11 @@ import assert from 'node:assert/strict';
 import { SAVE_KEY } from '../src/config/constants.ts';
 import { EYE_COLORS, EYE_IDS, HAIR_COLOR_IDS, HAIR_COLORS, HAIRSTYLES, SKIN_IDS, SKIN_TONES } from '../src/data/appearance.ts';
 import { getGarment } from '../src/data/retail.ts';
-import { withAppearance } from '../src/systems/Appearance.ts';
+import { withAge, withAppearance } from '../src/systems/Appearance.ts';
 import { BASE_DRAFT, CATEGORIES, cycle, draftAppearance, newGameState, OPTIONS, randomDraft, readable, type CreatorDraft } from '../src/systems/CharacterCreator.ts';
-import { cleanName, DEFAULT_NAME, NAME_MAX } from '../src/systems/PlayerIdentity.ts';
+import { cleanName, DEFAULT_NAME, LABEL_MAX, NAME_MAX, parseIdentity, pron, usePronouns } from '../src/systems/PlayerIdentity.ts';
 import { createInitialState, SaveSystem, type SaveStorage } from '../src/systems/SaveSystem.ts';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import type { HumanColors } from '../src/world/HumanArt.ts';
 
 const memory = (): { store: Map<string, string>; save: SaveSystem } => {
@@ -131,4 +131,101 @@ assert.equal(withAppearance(player, undefined), player);
 const bare = withAppearance({ ...player, sleeves: player.skin }, { skin: 'piel-1' });
 assert.equal(bare.sleeves, bare.skin);
 
-console.log(`check-character: OK (nombre, ${OPTIONS.hair.length} peinados, ${SKIN_TONES.length} pieles, ${HAIR_COLORS.length} pelos, ${EYE_COLORS.length} ojos, partida nueva limpia, ida y vuelta, versión 1, ids rotos, 2000 al azar)`);
+// ------------------------------------------------------------------ CHAR-02
+// 10 · Combinaciones: cada identidad con cada pronombre, trans o no, y cuerpos y caras sueltos. Todo vuelve igual tras
+// guardar y cargar, y el aspecto no depende de la identidad (la misma cara con cualquier género).
+let combos = 0;
+for (const gender of OPTIONS.gender) for (const pronouns of OPTIONS.pronouns) for (const trans of OPTIONS.trans) {
+  const body = randomDraft(combos * 7 + 3);
+  const d: CreatorDraft = { ...body, name: 'Río', gender, pronouns, trans, genderLabel: gender === 'other' ? '  Género fluido ' : 'ignorado' };
+  const g = newGameState(d);
+  const expect: Record<string, unknown> = { name: 'Río' };
+  if (gender) expect.gender = gender;
+  if (gender === 'other') expect.genderLabel = 'Género fluido';
+  if (trans) expect.trans = true;
+  if (pronouns) expect.pronouns = pronouns;
+  assert.deepEqual(g.identity, expect, `identidad ${gender}/${pronouns}/${trans}`);
+  assert.deepEqual(g.appearance.player, draftAppearance(body), 'la identidad cambia el aspecto');
+  const { save } = memory();
+  assert.ok(save.save(g));
+  const back = save.load()!;
+  assert.deepEqual(back.identity, g.identity, 'la identidad no vuelve igual');
+  assert.deepEqual(back.appearance.player, g.appearance.player, 'el cuerpo o la cara no vuelven igual');
+  combos++;
+}
+assert.equal(combos, 5 * 4 * 2);
+// Un cuerpo y una cara completos, con cualquier identidad.
+const full: CreatorDraft = { ...BASE_DRAFT, gender: 'woman', trans: true, pronouns: 'ella', build: 'muscular', height: 'tall', brows: 'thick', jaw: 'square', facialHair: 'beard' };
+assert.deepEqual(draftAppearance(full), { hair: 'short', skin: 'piel-4', hairColor: 'negro', eyes: 'oscuro', build: 'muscular', height: 'tall', brows: 'thick', jaw: 'square', facialHair: 'beard' });
+assert.deepEqual(draftAppearance({ ...full, gender: 'man', trans: false, pronouns: 'el' }), draftAppearance(full), 'el género cambia el aspecto');
+// Recorrer una opción de identidad no toca el aspecto, y «Al azar» y «De serie» no tocan la identidad.
+for (const cat of ['gender', 'pronouns', 'trans'] as const) assert.deepEqual(draftAppearance(cycle(full, cat, 1)), draftAppearance(full), `${cat} cambia el aspecto`);
+for (let seed = 0; seed < 200; seed++) {
+  const r = randomDraft(seed, full);
+  assert.deepEqual([r.gender, r.trans, r.pronouns, r.name], [full.gender, full.trans, full.pronouns, full.name], 'al azar cambia la identidad');
+}
+// Al azar salen cuerpos y caras de todo tipo (no sólo la de serie).
+const bodies = new Set(Array.from({ length: 400 }, (_, s) => { const r = randomDraft(s); return `${r.build}/${r.facialHair}`; }));
+assert.ok(bodies.size >= 15, 'al azar casi no varía el cuerpo');
+
+// 11 · Partidas anteriores: nada se deduce. Sin los campos, la identidad es sólo el nombre; con valores rotos, se descartan.
+assert.deepEqual(parseIdentity({ name: 'Alex' }), { name: 'Alex' });
+assert.deepEqual(parseIdentity({ name: 'Alex', gender: 'robot', pronouns: 'they', trans: 'sí', genderLabel: 'X' }), { name: 'Alex' });
+assert.deepEqual(parseIdentity({ name: 'Alex', gender: 'man', genderLabel: 'sólo con otra' }), { name: 'Alex', gender: 'man' });
+assert.deepEqual(parseIdentity({ name: 'Alex', gender: 'other', genderLabel: '🙂 ' }), { name: 'Alex', gender: 'other' });
+assert.deepEqual(parseIdentity({ name: 'Alex', trans: true }), { name: 'Alex', trans: true }, 'trans sin género se guarda tal cual');
+assert.equal([...parseIdentity({ name: 'A', gender: 'other', genderLabel: 'x'.repeat(60) }).genderLabel!].length, LABEL_MAX);
+{
+  const { store, save } = memory();
+  const old: Record<string, unknown> = { ...createInitialState(), identity: { name: 'Vera' }, appearance: { player: { hair: 'bob', build: 'ogro', facialHair: 'perilla', jaw: 'square' } } };
+  store.set(SAVE_KEY, JSON.stringify({ version: 2, savedAt: 1, state: old }));
+  const s = save.load()!;
+  assert.deepEqual(s.identity, { name: 'Vera' }, 'una partida anterior gana identidad o pronombres');
+  assert.deepEqual(s.appearance.player, { hair: 'bob', jaw: 'square' }, 'cuerpo o cara rotos entran');
+}
+
+// 12 · Pronombres en los textos: cada forma con los suyos; sin elegirlos, el texto de siempre.
+const line = 'Estás {cansado|cansada|cansade}. ¡{Bienvenido|Bienvenida|Bienvenide}!';
+usePronouns(undefined);
+assert.equal(pron(line), 'Estás cansado. ¡Bienvenido!', 'sin pronombres cambia el texto de siempre');
+usePronouns('el');
+assert.equal(pron(line), 'Estás cansado. ¡Bienvenido!');
+usePronouns('ella');
+assert.equal(pron(line), 'Estás cansada. ¡Bienvenida!');
+usePronouns('elle');
+assert.equal(pron(line), 'Estás cansade. ¡Bienvenide!');
+assert.equal(pron('Sin marcas | ni {llaves}.'), 'Sin marcas | ni {llaves}.', 'toca texto sin marcas');
+usePronouns(undefined);
+// Ningún texto del juego deja una marca mal cerrada (la vería el jugador tal cual).
+{
+  const files = readdirSync(new URL('../src/', import.meta.url), { recursive: true }).map(String).filter((f) => f.endsWith('.ts'));
+  let marks = 0;
+  for (const f of files) {
+    const src = readFileSync(new URL(`../src/${f.replaceAll('\\', '/')}`, import.meta.url), 'utf8');
+    for (const m of src.matchAll(/\{([\p{L}]*)\|([\p{L}]*)\|([\p{L}]*)\}/gu)) {
+      assert.ok(m[1] && m[2] && m[3], `${f}: marca de pronombres con una forma vacía: ${m[0]}`);
+      marks++;
+    }
+    // Las relaciones (quién puede ser pareja) ni nada más deciden con el género del jugador: sólo se enseña
+    // (PlayerIdentity.identityLine). Los pronombres sólo los lee GameState para los textos.
+    assert.doesNotMatch(src, /identity\.(gender|genderLabel|trans)\b/, `${f} decide algo con la identidad del jugador`);
+    if (!f.endsWith('GameState.ts')) assert.doesNotMatch(src, /identity\.pronouns\b/, `${f} lee los pronombres fuera de los textos`);
+  }
+  assert.ok(marks >= 15, `sólo ${marks} textos con pronombres`);
+}
+
+// 13 · Envejecimiento: canas, arrugas y postura encima del cuerpo y la cara elegidos, que no se pierden; la barba encanece con el pelo.
+{
+  const chosen = withAppearance(player, { build: 'heavy', height: 'short', facialHair: 'beard', brows: 'fine', jaw: 'narrow', hairColor: 'negro' });
+  const old = withAge(chosen, 82);
+  assert.deepEqual([old.build, old.height, old.facialHair, old.brows, old.jaw], ['heavy', 'short', 'beard', 'fine', 'narrow'], 'la edad borra el cuerpo o la cara');
+  assert.equal(old.wrinkles, 2);
+  assert.equal(old.posture, 'stooped');
+  assert.notEqual(old.hair, chosen.hair, 'el pelo (y con él la barba) no encanece');
+  assert.deepEqual(withAge(chosen, 20), chosen, 'a los 20 cambia algo');
+  // Lo entrenado manda sobre la constitución elegida (como en TextureFactory.repaintPerson).
+  const tf = readFileSync(new URL('../src/world/TextureFactory.ts', import.meta.url), 'utf8');
+  assert.match(tf, /build: build \?\? changes\.build/, 'el sprite del jugador ignora la constitución elegida');
+}
+
+console.log(`check-character: OK (nombre, ${OPTIONS.hair.length} peinados, ${SKIN_TONES.length} pieles, ${HAIR_COLORS.length} pelos, ${EYE_COLORS.length} ojos, partida nueva limpia, ida y vuelta, versión 1, ids rotos, 2000 al azar; CHAR-02: ${combos} identidades, sin deducir, pronombres, edad)`);

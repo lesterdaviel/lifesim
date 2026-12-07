@@ -47,7 +47,7 @@ export function blocker(def: ActivityDef, ctx: ActivityContext): string | null {
   const t = ctx.hour + ctx.minute / 60;
   if (r?.days && !r.days.includes(weekIndex(ctx.day))) return 'Hoy no toca.';
   if (r?.start && (t < r.start[0] || t >= r.start[1])) return `Sólo se empieza entre las ${hh(r.start[0])} y las ${hh(r.start[1])}.`;
-  if (r?.energy !== undefined && ctx.energy < r.energy) return 'Estás demasiado cansado.';
+  if (r?.energy !== undefined && ctx.energy < r.energy) return 'Estás demasiado {cansado|cansada|cansade}.';
   if (def.cost && ctx.money < def.cost) return `No te llega: cuesta ${euros(def.cost)}.`;
   const missing = ingredientsOf(def).find((c) => (ctx.inventory?.[c.item] ?? 0) < c.qty);
   if (missing) return `Te falta: ${getItem(missing.item).name.toLowerCase()}.`;

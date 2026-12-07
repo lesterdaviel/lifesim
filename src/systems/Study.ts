@@ -114,7 +114,7 @@ export function courseOffer(c: CourseDef, day: number, fee = c.fee): string {
 /** Una matrícula por curso y vida: no se repite uno aprobado (su beneficio no se suma dos veces), ni se pisan dos. */
 export function enrollBlocker(c: CourseDef, s: StudyState, money: number, fee = c.fee): string | null {
   if (passedCourse(s, c.id)) return 'Ya aprobaste este curso.';
-  if (s.course?.id === c.id) return 'Ya estás matriculado.';
+  if (s.course?.id === c.id) return 'Ya estás {matriculado|matriculada|matriculade}.';
   const open = courseOpen(s);
   if (open) return open;
   if (money < fee) return `Te faltan ${euros(fee - money)} para la matrícula (${euros(fee)}). Un turno de trabajo lo cubre; la plaza sigue aquí.`;
@@ -196,7 +196,7 @@ export function classBlocker(c: CourseDef, s: StudyState, now: number, energy: n
     const next = nextSession(c, p, now);
     return next ? `Ahora no hay clase. Próxima: ${sessionLabel(c, next)}.` : 'Ahora no hay clase.';
   }
-  if (energy < c.minEnergy) return `Estás demasiado cansado para atender (mínimo ${c.minEnergy} de energía).`;
+  if (energy < c.minEnergy) return `Estás demasiado {cansado|cansada|cansade} para atender (mínimo ${c.minEnergy} de energía).`;
   return null;
 }
 
@@ -239,7 +239,7 @@ export function practiceBlocker(site: PracticeSite, s: StudyState, now: number, 
   if (!hasCamera(s)) return s.gig?.done ? 'Ya devolviste la cámara del centro.' : 'Sin cámara. El centro de estudios presta una al matricularte en el curso de fotografía.';
   const hour = (now % 1440) / 60;
   if (hour < site.hours[0] || hour >= site.hours[1]) return `Sin luz para practicar aquí: de ${hh(site.hours[0])} a ${hh(site.hours[1])}.`;
-  if (energy < PRACTICE_MIN_ENERGY) return `Estás demasiado cansado (mínimo ${PRACTICE_MIN_ENERGY} de energía).`;
+  if (energy < PRACTICE_MIN_ENERGY) return `Estás demasiado {cansado|cansada|cansade} (mínimo ${PRACTICE_MIN_ENERGY} de energía).`;
   return null;
 }
 
@@ -272,7 +272,7 @@ export function demoBlocker(c: CourseDef, s: StudyState, now: number, energy: nu
   if (p.demoDay === dayOf(now)) return 'Hoy ya hiciste la prueba. Puedes repetirla mañana.';
   const hour = (now % 1440) / 60;
   if (hour < c.demo.hours[0] || hour >= c.demo.hours[1]) return `La prueba se hace de ${hh(c.demo.hours[0])} a ${hh(c.demo.hours[1])}.`;
-  if (energy < c.minEnergy) return `Estás demasiado cansado (mínimo ${c.minEnergy} de energía).`;
+  if (energy < c.minEnergy) return `Estás demasiado {cansado|cansada|cansade} (mínimo ${c.minEnergy} de energía).`;
   return null;
 }
 
@@ -341,7 +341,7 @@ export function deliverBlocker(g: GigDef, s: StudyState, now: number, energy: nu
   if (!hasCamera(s)) return 'Sin cámara.';
   const hour = (now % 1440) / 60;
   if (hour < g.hours[0] || hour >= g.hours[1]) return `Se hace entre las ${hh(g.hours[0])} y las ${hh(g.hours[1])}, con el horno abierto.`;
-  if (energy < g.minEnergy) return `Estás demasiado cansado (mínimo ${g.minEnergy} de energía).`;
+  if (energy < g.minEnergy) return `Estás demasiado {cansado|cansada|cansade} (mínimo ${g.minEnergy} de energía).`;
   return null;
 }
 

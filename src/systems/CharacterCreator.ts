@@ -1,13 +1,16 @@
 // Sin Phaser: lo usan ui/CharacterCreator.ts y scripts/check-character.ts.
-import { EYE_COLORS, HAIR_COLORS, HAIRSTYLES, SKIN_TONES, swatchColor, type Appearance, type HairStyle } from '../data/appearance.ts';
+import {
+  BROWS, BROWS_LABEL, BUILD_LABEL, BUILDS, EYE_COLORS, FACIAL_HAIR, FACIAL_HAIR_LABEL, HAIR_COLORS, HAIRSTYLES, HEIGHT_LABEL, HEIGHTS, JAW_LABEL, JAWS,
+  SKIN_TONES, swatchColor, type Appearance, type Brows, type Build, type FacialHair, type HairStyle, type Height, type Jaw,
+} from '../data/appearance.ts';
 import { getGarment } from '../data/retail.ts';
 import type { GameStateData } from '../types/game.ts';
 import { createInitialState } from './SaveSystem.ts';
 import { DEFAULT_LIFE_MODE, type LifeMode } from './Biography.ts';
-import { cleanName, DEFAULT_NAME } from './PlayerIdentity.ts';
+import { DEFAULT_NAME, GENDER_LABEL, GENDERS, parseIdentity, PRONOUN_LABEL, PRONOUNS, type PlayerGender, type Pronouns } from './PlayerIdentity.ts';
 
 /**
- * Creador de personaje (Alpha-04): sólo aspecto y nombre. Nada de esto toca dinero, forma física, cuerpo para
+ * Creador de personaje (Alpha-04): aspecto y nombre; desde CHAR-02 también identidad, pronombres, cuerpo y cara. Nada de esto toca dinero, forma física, cuerpo para
  * chocar ni ninguna regla: el resultado es GameStateData.identity, appearance.player y la ropa del armario.
  *
  * La ropa sale del catálogo de siempre (data/retail.ts), no de otro: lo elegido entra en el armario como si
@@ -17,6 +20,21 @@ import { cleanName, DEFAULT_NAME } from './PlayerIdentity.ts';
 
 export interface CreatorDraft {
   name: string;
+  /**
+   * CHAR-02 · quién es: identidad, pronombres y si es trans, por separado (null/false: sin especificar). Ninguno
+   * cambia una opción de aspecto ni de cuerpo, y «Al azar» y «De serie» no los tocan: no son aspecto.
+   */
+  gender: PlayerGender | null;
+  /** Sólo cuenta con gender 'other'. */
+  genderLabel: string;
+  trans: boolean;
+  pronouns: Pronouns | null;
+  /** CHAR-02 · cuerpo y cara, para cualquier identidad. */
+  build: Build;
+  height: Height;
+  brows: Brows | null;
+  jaw: Jaw | null;
+  facialHair: FacialHair | null;
   skin: string;
   hair: HairStyle;
   hairColor: string;
@@ -26,8 +44,12 @@ export interface CreatorDraft {
   shoes: string | null;
 }
 
-export type CreatorCategory = Exclude<keyof CreatorDraft, 'name'>;
-export const CATEGORIES: readonly CreatorCategory[] = ['skin', 'hair', 'hairColor', 'eyes', 'top', 'bottom', 'shoes'];
+export type CreatorCategory = Exclude<keyof CreatorDraft, 'name' | 'genderLabel'>;
+export const CATEGORIES: readonly CreatorCategory[] = [
+  'gender', 'pronouns', 'trans',
+  'build', 'height', 'skin', 'eyes', 'brows', 'jaw', 'facialHair',
+  'hair', 'hairColor', 'top', 'bottom', 'shoes',
+];
 
 /** Prendas para empezar: básicas, de las que hay en las tiendas del barrio, ninguna pieza única. */
 const START_TOPS = ['camiseta-basica', 'camiseta-grafica', 'camiseta-raya', 'camiseta-mostaza', 'camiseta-tirantes', 'sudadera-lila', 'sudadera-entreno', 'camisa-cuadros', 'rebeca-punto'];
@@ -36,6 +58,14 @@ const START_SHOES = ['lona-blanca', 'zapatilla-retro', 'bota-cuero'];
 
 /** Lo que se puede elegir en cada categoría, en orden. */
 export const OPTIONS: { readonly [K in CreatorCategory]: readonly CreatorDraft[K][] } = {
+  gender: [null, ...GENDERS],
+  pronouns: [null, ...PRONOUNS],
+  trans: [false, true],
+  build: BUILDS,
+  height: HEIGHTS,
+  brows: [null, ...BROWS],
+  jaw: [null, ...JAWS],
+  facialHair: [null, ...FACIAL_HAIR],
   skin: SKIN_TONES.map((s) => s.id),
   hair: HAIRSTYLES.map((h) => h.id),
   hairColor: HAIR_COLORS.map((s) => s.id),
@@ -46,6 +76,14 @@ export const OPTIONS: { readonly [K in CreatorCategory]: readonly CreatorDraft[K
 };
 
 export const CATEGORY_LABEL: Readonly<Record<CreatorCategory, string>> = {
+  gender: 'Identidad',
+  pronouns: 'Pronombres',
+  trans: 'Trans',
+  build: 'Constitución',
+  height: 'Estatura',
+  brows: 'Cejas',
+  jaw: 'Mandíbula',
+  facialHair: 'Vello facial',
   skin: 'Piel',
   hair: 'Peinado',
   hairColor: 'Color de pelo',
@@ -58,7 +96,16 @@ export const CATEGORY_LABEL: Readonly<Record<CreatorCategory, string>> = {
 const SERIES: Readonly<Record<'top' | 'bottom' | 'shoes', string>> = { top: 'Sudadera naranja (de serie)', bottom: 'Vaquero oscuro (de serie)', shoes: 'Zapatillas negras (de serie)' };
 
 /** El nombre de la opción elegida, para el botón y el lector de pantalla. */
-export function optionLabel(category: CreatorCategory, value: string | null): string {
+export function optionLabel(category: CreatorCategory, value: string | boolean | null): string {
+  if (category === 'gender') return value ? GENDER_LABEL[value as PlayerGender] : 'Sin especificar';
+  if (category === 'pronouns') return value ? PRONOUN_LABEL[value as Pronouns] : 'Sin especificar';
+  if (category === 'trans') return value ? 'Sí' : 'Sin indicar';
+  if (category === 'build') return BUILD_LABEL[value as Build];
+  if (category === 'height') return HEIGHT_LABEL[value as Height];
+  if (category === 'brows') return value ? BROWS_LABEL[value as Brows] : 'Normales';
+  if (category === 'jaw') return value ? JAW_LABEL[value as Jaw] : 'Normal';
+  if (category === 'facialHair') return value ? FACIAL_HAIR_LABEL[value as FacialHair] : 'Sin vello';
+  if (typeof value === 'boolean') return String(value);
   if (category === 'top' || category === 'bottom' || category === 'shoes') return value ? getGarment(value).name : SERIES[category];
   if (category === 'hair') return HAIRSTYLES.find((h) => h.id === value)?.name ?? String(value);
   const list = category === 'skin' ? SKIN_TONES : category === 'hairColor' ? HAIR_COLORS : EYE_COLORS;
@@ -66,7 +113,8 @@ export function optionLabel(category: CreatorCategory, value: string | null): st
 }
 
 /** La muestra de color de la opción (piel, pelo, ojos, prenda), o undefined si no es de color (el peinado). */
-export function optionColor(category: CreatorCategory, value: string | null): string | undefined {
+export function optionColor(category: CreatorCategory, value: string | boolean | null): string | undefined {
+  if (typeof value === 'boolean') return undefined;
   if (category === 'skin') return swatchColor(SKIN_TONES, value ?? undefined);
   if (category === 'hairColor') return swatchColor(HAIR_COLORS, value ?? undefined);
   if (category === 'eyes') return swatchColor(EYE_COLORS, value ?? undefined);
@@ -77,11 +125,21 @@ export function optionColor(category: CreatorCategory, value: string | null): st
 }
 
 /** El personaje de serie: el mismo que llevaba una partida nueva antes del creador. */
-export const BASE_DRAFT: CreatorDraft = { name: DEFAULT_NAME, skin: 'piel-4', hair: 'short', hairColor: 'negro', eyes: 'oscuro', top: null, bottom: null, shoes: null };
+export const BASE_DRAFT: CreatorDraft = {
+  name: DEFAULT_NAME, gender: null, genderLabel: '', trans: false, pronouns: null,
+  build: 'average', height: 'average', brows: null, jaw: null, facialHair: null,
+  skin: 'piel-4', hair: 'short', hairColor: 'negro', eyes: 'oscuro', top: null, bottom: null, shoes: null,
+};
+
+/** Lo que no es aspecto de `from` (nombre e identidad) sobre `d`. */
+export function keepIdentity(d: CreatorDraft, from: CreatorDraft): CreatorDraft {
+  const { name, gender, genderLabel, trans, pronouns } = from;
+  return { ...d, name, gender, genderLabel, trans, pronouns };
+}
 
 /** La opción siguiente (dir 1) o anterior (-1) de una categoría, dando la vuelta. */
 export function cycle(d: CreatorDraft, category: CreatorCategory, dir: 1 | -1): CreatorDraft {
-  const list = OPTIONS[category] as readonly (string | null)[];
+  const list = OPTIONS[category] as readonly (string | boolean | null)[];
   const at = Math.max(0, list.indexOf(d[category]));
   return { ...d, [category]: list[(at + dir + list.length) % list.length] };
 }
@@ -114,14 +172,23 @@ function rng(seed: number): () => number {
   };
 }
 
-/** Un personaje al azar con esa semilla (el nombre se conserva). Nunca uno con el pelo fundido en la cara. */
-export function randomDraft(seed: number, keep: Pick<CreatorDraft, 'name'> = BASE_DRAFT): CreatorDraft {
+/**
+ * Un aspecto al azar con esa semilla: nombre e identidad se conservan (no son aspecto) y el cuerpo y la cara salen
+ * sin mirar el género. Nunca uno con el pelo fundido en la cara.
+ */
+export function randomDraft(seed: number, keep: Partial<CreatorDraft> = BASE_DRAFT): CreatorDraft {
+  const from = { ...BASE_DRAFT, ...keep };
   const next = rng(seed);
   const pick = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)];
   // Pocos intentos bastan (la mayoría de las combinaciones se leen) y siempre acaba: si no, el de serie.
   for (let i = 0; i < 12; i++) {
-    const d: CreatorDraft = {
-      name: keep.name,
+    const d: CreatorDraft = keepIdentity({
+      ...BASE_DRAFT,
+      build: pick(OPTIONS.build),
+      height: pick(OPTIONS.height),
+      brows: pick(OPTIONS.brows),
+      jaw: pick(OPTIONS.jaw),
+      facialHair: pick(OPTIONS.facialHair),
       skin: pick(OPTIONS.skin),
       hair: pick(OPTIONS.hair),
       // Los tintes (los dos últimos), sólo de vez en cuando.
@@ -130,15 +197,20 @@ export function randomDraft(seed: number, keep: Pick<CreatorDraft, 'name'> = BAS
       top: pick(OPTIONS.top),
       bottom: pick(OPTIONS.bottom),
       shoes: pick(OPTIONS.shoes),
-    };
+    }, from);
     if (readable(d)) return d;
   }
-  return { ...BASE_DRAFT, name: keep.name };
+  return keepIdentity(BASE_DRAFT, from);
 }
 
-/** El aspecto que se guarda (appearance.player): ids, nunca colores ni objetos. */
+/** El aspecto que se guarda (appearance.player): ids, nunca colores ni objetos. Lo de serie no se escribe. */
 export function draftAppearance(d: CreatorDraft): Appearance {
   const a: Appearance = { hair: d.hair, skin: d.skin, hairColor: d.hairColor, eyes: d.eyes };
+  if (d.build !== 'average') a.build = d.build;
+  if (d.height !== 'average') a.height = d.height;
+  if (d.brows) a.brows = d.brows;
+  if (d.jaw) a.jaw = d.jaw;
+  if (d.facialHair) a.facialHair = d.facialHair;
   if (d.top) a.top = d.top;
   if (d.bottom) a.bottom = d.bottom;
   if (d.shoes) a.shoes = d.shoes;
@@ -153,5 +225,7 @@ export function newGameState(d: CreatorDraft, lifeMode: LifeMode = DEFAULT_LIFE_
   const base = createInitialState();
   const worn = [d.top, d.bottom, d.shoes].filter((g): g is string => g !== null);
   // VID-14 · 'free' no se escribe (sin la clave se lee 'free').
-  return { ...base, identity: { name: cleanName(d.name) }, appearance: { player: draftAppearance(d) }, wardrobe: worn, ...(lifeMode === 'full' ? { lifeMode } : {}) };
+  // La identidad pasa por el mismo filtro que al cargar: lo no elegido no se escribe.
+  const identity = parseIdentity({ name: d.name, gender: d.gender, genderLabel: d.genderLabel, trans: d.trans, pronouns: d.pronouns });
+  return { ...base, identity, appearance: { player: draftAppearance(d) }, wardrobe: worn, ...(lifeMode === 'full' ? { lifeMode } : {}) };
 }

@@ -69,6 +69,13 @@ export function withAppearance(base: HumanColors, changes: Appearance | undefine
   out.hair = swatchColor(HAIR_COLORS, changes.hairColor) ?? out.hair;
   const eyes = swatchColor(EYE_COLORS, changes.eyes);
   if (eyes && changes.eyes !== 'oscuro') out.eyes = legibleIris(eyes, out.skin);
+  // CHAR-02: cuerpo y cara del creador (world/HumanArt reshape() y face() ya los pintan para la gente de la calle).
+  // La barba sale del color del pelo, así que withAge la vuelve canosa con él.
+  if (changes.build) out.build = changes.build;
+  if (changes.height) out.height = changes.height;
+  if (changes.facialHair) out.facialHair = changes.facialHair;
+  if (changes.brows) out.brows = changes.brows;
+  if (changes.jaw) out.jaw = changes.jaw;
   if (changes.top) {
     const top = getGarment(changes.top);
     out.cloth = top.color;

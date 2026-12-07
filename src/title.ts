@@ -221,6 +221,19 @@ async function mountCreator(): Promise<void> {
 const button = (action: string, label: string, extra = ''): string => `<button type="button" class="title__button" data-action="${action}" ${extra}>${label}</button>`;
 const back = button('main', 'Volver');
 
+/**
+ * El logotipo a escala entera. En la portada (UI-02) manda: hasta 11 veces el dibujo y casi el ancho del móvil; en las
+ * demás vistas, el tamaño del panel (de 3 a 7). En pantallas bajas (un móvil apaisado) lo limita el alto.
+ */
+function paintTitleLogo(): void {
+  const logo = panel.querySelector<HTMLCanvasElement>('.title__logo-art');
+  if (!logo) return;
+  const home = view === 'main';
+  const room = home ? Math.min(window.innerWidth - 32, 640) : Math.min(window.innerWidth - 72, 400);
+  paintLogo(logo, Math.max(3, Math.min(home ? 11 : 7, Math.floor(room / LOGO_W), Math.floor(window.innerHeight / (home ? 80 : 110)))));
+}
+window.addEventListener('resize', paintTitleLogo);
+
 function render(): void {
   root.classList.toggle('is-home', view === 'main');
   // Salir del creador lo cierra entero (temporizador de la vista previa y escuchas).
@@ -235,24 +248,27 @@ function render(): void {
   const head = `<h1 class="title__logo"><canvas class="title__logo-art" aria-hidden="true"></canvas><span class="title__sr">LIFE//SIM</span></h1>${view === 'main' ? '<p class="title__tagline">Una vida en la ciudad</p>' : ''}`;
   let body = '';
   if (view === 'main') {
-    const state =
+    // Avisos (no se puede guardar, partida dañada): antes del menú, como siempre.
+    const alerts =
       (!persistent
         ? '<p class="title__warn" role="alert">Este navegador no deja guardar (modo privado o almacenamiento bloqueado). Puedes jugar, pero al cerrar o recargar la página se pierde la partida.</p>'
         : !writable
           ? '<p class="title__warn" role="alert">El almacenamiento del navegador está lleno o no permite escribir. Puedes continuar o exportar tus partidas, pero no se podrán guardar avances hasta que haya espacio y permiso para guardar.</p>'
           : '')
-      + `<p class="title__save title__muted">Ranura ${slot}</p>`
-      + (info.status === 'ok'
-        ? `<p class="title__save">${summary(info)}</p>`
-        : info.status === 'unreadable'
-          ? `<p class="title__warn" role="alert">La partida guardada no se puede cargar: ${info.reason === 'newer' ? `es de una versión más nueva del juego (esta guarda la ${SAVE_VERSION})` : info.reason === 'foreign' ? 'no es una partida de LIFE//SIM' : 'está dañada o incompleta'}. No se ha borrado: puedes descargarla antes de decidir.</p>`
-          : `<p class="title__save title__muted">No hay ninguna partida en esta ranura.${SLOT_IDS.some((id) => id !== slot && viewSlot(base, id).status !== 'vacia') ? ' Las otras, en «Partidas».' : ''}</p>`);
+      + (info.status === 'unreadable'
+        ? `<p class="title__warn" role="alert">Ranura ${slot}: la partida guardada no se puede cargar: ${info.reason === 'newer' ? `es de una versión más nueva del juego (esta guarda la ${SAVE_VERSION})` : info.reason === 'foreign' ? 'no es una partida de LIFE//SIM' : 'está dañada o incompleta'}. No se ha borrado: puedes descargarla antes de decidir.</p>`
+        : '');
+    // UI-02 · la ranura y su partida en una ficha pequeña bajo el menú: el logo y la acción principal mandan.
+    const state = info.status === 'ok'
+      ? `<p class="title__save title__ticket"><span class="title__muted">Ranura ${slot}</span><br>${summary(info)}</p>`
+      : info.status === 'unreadable'
+        ? ''
+        : `<p class="title__save title__ticket title__muted">Ranura ${slot} · vacía.${SLOT_IDS.some((id) => id !== slot && viewSlot(base, id).status !== 'vacia') ? ' Las otras, en «Partidas».' : ''}</p>`;
     // Sin partida que se pueda jugar y con una copia buena: se ofrece volver a ella, con lo que tiene.
     const backup = info.status !== 'ok' ? save.inspectBackup() : null;
-    body = `${state}
-      ${backup?.status === 'ok' ? `<p class="title__save title__muted">Hay una copia de seguridad: ${summary(backup)}</p>` : ''}
-      <nav class="title__menu" aria-label="Menú principal">
-        ${info.status === 'ok' && info.state.ended ? button('continue', 'Ver la biografía') : button('continue', 'Continuar', info.status === 'ok' ? '' : 'disabled aria-disabled="true"')}
+    // Sin partida, «Continuar» no se enseña (no haría nada): la primera opción de la lista es la principal.
+    body = `${alerts}<nav class="title__menu" aria-label="Menú principal">
+        ${info.status === 'ok' ? button('continue', info.state.ended ? 'Ver la biografía' : 'Continuar') : ''}
         ${backup?.status === 'ok' ? button('recover', 'Recuperar la copia') : ''}
         ${button('new', 'Nueva partida')}
         ${info.status === 'unreadable' ? button('download', 'Descargar la dañada') : ''}
@@ -261,7 +277,9 @@ function render(): void {
         ${button('controls', 'Controles')}
         ${button('settings', 'Ajustes')}
         ${button('about', 'Créditos')}
-      </nav>`;
+      </nav>
+      ${state}
+      ${backup?.status === 'ok' ? `<p class="title__save title__ticket title__muted">Hay una copia de seguridad: ${summary(backup)}</p>` : ''}`;
   } else if (view === 'about') {
     body = `<div class="title__text">
         <p><strong>LifeSim</strong> es un simulador de vida urbana en pixel art: un barrio con horarios, metro, trabajo, estudios,
@@ -377,9 +395,7 @@ function render(): void {
   }
   const said = view === 'loading' ? '' : `${notice ? `<p class="title__ok" role="status">${notice}</p>` : ''}${message ? `<p class="title__warn" role="alert">${message}</p>` : ''}`;
   panel.innerHTML = `<div class="title__panel">${head}${body}${said}</div>`;
-  const logo = panel.querySelector<HTMLCanvasElement>('.title__logo-art');
-  // Escala entera que quepa en el panel (de 3 a 7 veces el dibujo) y, en pantallas bajas (un móvil apaisado), en el alto.
-  if (logo) paintLogo(logo, Math.max(3, Math.min(7, Math.floor(Math.min(window.innerWidth - 72, 400) / LOGO_W), Math.floor(window.innerHeight / 110))));
+  paintTitleLogo();
   // El foco, en el botón pedido (Ajustes: el mismo que se pulsó) o en el primero que se puede usar.
   const wanted = focusNext ? panel.querySelector<HTMLButtonElement>(`button[data-action="${focusNext}"]:not([disabled])`) : null;
   focusNext = '';

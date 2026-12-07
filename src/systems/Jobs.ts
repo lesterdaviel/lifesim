@@ -250,7 +250,7 @@ export function clockInBlocker(p: JobProgress, now: number, energy: number): str
   if (s === 'done' || s === 'late') return `El turno de hoy ya está hecho.${nextText}`;
   if (s === 'missed') return `Ya no llegas: el turno de hoy cuenta como falta.${nextText}`;
   if (s === 'upcoming') return `Entras a las ${hh(levelOf(p).start)}; se ficha desde las ${clockIn(def, levelOf(p))} y se espera ${waitAt(def)}.`;
-  if (energy < def.minEnergy) return 'Estás demasiado cansado para aguantar el turno: come algo o descansa antes.';
+  if (energy < def.minEnergy) return 'Estás demasiado {cansado|cansada|cansade} para aguantar el turno: come algo o descansa antes.';
   return null;
 }
 

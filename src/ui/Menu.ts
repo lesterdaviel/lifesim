@@ -7,6 +7,7 @@
  * marcha, como una conversación.
  */
 import { PICK_LOCK_MS } from '../config/constants.ts';
+import { pron } from '../systems/PlayerIdentity.ts';
 
 export interface MenuOption {
   label: string;
@@ -82,8 +83,8 @@ export class Menu {
     this.selected = Math.min(Math.max(0, selected), options.length - 1);
     this.clearFigure();
     this.titleEl.textContent = title;
-    this.textEl.textContent = text;
-    this.noteEl.textContent = note;
+    this.textEl.textContent = pron(text);
+    this.noteEl.textContent = pron(note);
     this.render();
     this.root.classList.add('is-open');
   }
@@ -132,7 +133,7 @@ export class Menu {
     this.selected = index;
     const option = open.options[index];
     if (option.disabled) {
-      this.noteEl.textContent = option.disabled;
+      this.noteEl.textContent = pron(option.disabled);
       this.render();
       return;
     }
@@ -156,10 +157,10 @@ export class Menu {
         // La marcada se anuncia también al lector de pantalla, no sólo con color.
         if (i === this.selected) li.ariaCurrent = 'true';
         const label = document.createElement('span');
-        label.textContent = `${i + 1}. ${o.label}`;
+        label.textContent = `${i + 1}. ${pron(o.label)}`;
         const detail = document.createElement('span');
         detail.className = 'menu__detail';
-        detail.textContent = o.detail ?? '';
+        detail.textContent = pron(o.detail ?? '');
         if (o.icon) {
           const img = document.createElement('img');
           img.className = 'menu__icon';

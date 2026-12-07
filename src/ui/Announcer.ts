@@ -1,4 +1,5 @@
 import { messageMs } from '../config/comfort.ts';
+import { pron } from '../systems/PlayerIdentity.ts';
 
 const VISIBLE_MS = 5_000;
 
@@ -18,7 +19,7 @@ export class Announcer {
   }
 
   say(message: string): void {
-    this.text.textContent = message;
+    this.text.textContent = pron(message);
     this.root.classList.add('is-visible');
     window.clearTimeout(this.hideTimer);
     this.hideTimer = window.setTimeout(() => this.hide(), messageMs(VISIBLE_MS));

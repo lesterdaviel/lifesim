@@ -37,7 +37,35 @@ export interface Appearance {
   skin?: string;
   hairColor?: string;
   eyes?: string;
+  /**
+   * CHAR-02 · constitución y rasgos de la cara del creador de personaje. Nada los ata al género: cualquier cuerpo y
+   * cualquier cara con cualquier identidad. Sin ellos, los de serie. La constitución es la de partida: lo que se
+   * entrena en el gimnasio (systems/Fitness.buildOf) manda sobre ella mientras dura.
+   */
+  build?: Build;
+  height?: Height;
+  facialHair?: FacialHair;
+  brows?: Brows;
+  jaw?: Jaw;
 }
+
+export type Build = import('./identity.ts').Build;
+export type Height = import('./identity.ts').Height;
+export type FacialHair = 'stubble' | 'moustache' | 'beard';
+export type Brows = 'thick' | 'fine';
+export type Jaw = 'square' | 'narrow';
+
+/** Lo que el creador ofrece (y lo único que vale al cargar una partida). En orden, del de serie hacia fuera. */
+export const BUILDS: readonly Build[] = ['average', 'thin', 'athletic', 'muscular', 'stocky', 'curvy', 'heavy'];
+export const HEIGHTS: readonly Height[] = ['average', 'short', 'tall'];
+export const FACIAL_HAIR: readonly FacialHair[] = ['stubble', 'moustache', 'beard'];
+export const BROWS: readonly Brows[] = ['thick', 'fine'];
+export const JAWS: readonly Jaw[] = ['square', 'narrow'];
+export const BUILD_LABEL: Readonly<Record<Build, string>> = { average: 'Media', thin: 'Delgada', athletic: 'Atlética', muscular: 'Musculosa', stocky: 'Ancha', curvy: 'Con curvas', heavy: 'Corpulenta' };
+export const HEIGHT_LABEL: Readonly<Record<Height, string>> = { average: 'Media', short: 'Baja', tall: 'Alta' };
+export const FACIAL_HAIR_LABEL: Readonly<Record<FacialHair, string>> = { stubble: 'Barba de tres días', moustache: 'Bigote', beard: 'Barba' };
+export const BROWS_LABEL: Readonly<Record<Brows, string>> = { thick: 'Pobladas', fine: 'Finas' };
+export const JAW_LABEL: Readonly<Record<Jaw, string>> = { square: 'Marcada', narrow: 'Estrecha' };
 
 export type AppearanceSlot = keyof Appearance;
 

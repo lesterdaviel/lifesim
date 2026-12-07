@@ -1,4 +1,5 @@
 // Sin Phaser: lo usan scenes, ui/DialogueBox y scripts/check-interaction.ts.
+import { pron } from './PlayerIdentity.ts';
 
 type Listener = (...args: never[]) => void;
 
@@ -82,7 +83,7 @@ export class DialogueSystem extends Emitter {
    */
   ask(speaker: string, lines: readonly string[], options: readonly string[], onPick: (index: number) => void, cancel?: number): void {
     if (this.open || lines.length === 0 || options.length === 0) return;
-    this.options = options;
+    this.options = options.map(pron);
     this.onPick = onPick;
     this.cancelIndex = cancel !== undefined && cancel >= 0 && cancel < options.length ? cancel : null;
     this.start(speaker, lines);
@@ -111,10 +112,11 @@ export class DialogueSystem extends Emitter {
 
   start(speaker: string, lines: readonly string[]): void {
     if (this.open || lines.length === 0) return;
-    this.lines = lines;
+    // CHAR-02: lo que se dice ya va con los pronombres del jugador (lo que se pinta es lo que hay aquí).
+    this.lines = lines.map(pron);
     this.index = 0;
     this.open = true;
-    this.emit('open', speaker, lines[0]);
+    this.emit('open', speaker, this.lines[0]);
   }
 
   advance(): void {

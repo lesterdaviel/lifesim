@@ -132,8 +132,9 @@ for (const [label, raw, reason] of [
   assert.doesNotMatch(html, /src="\/src\/main\.ts"/, 'main.ts ya no arranca solo');
   for (const id of ['title', 'pause', 'pause-button']) assert.match(html, new RegExp(`id="${id}"`), `falta #${id}`);
   const title = readFileSync(new URL('../src/title.ts', import.meta.url), 'utf8');
-  // Continuar sólo se habilita con una partida que arranca.
-  assert.match(title, /button\('continue', 'Continuar', info\.status === 'ok' \? '' : 'disabled/);
+  // Continuar sólo existe con una partida que arranca (UI-02: sin ella no se enseña; antes salía deshabilitado).
+  assert.match(title, /info\.status === 'ok' \? button\('continue', info\.state\.ended \? 'Ver la biografía' : 'Continuar'\) : ''/);
+  assert.doesNotMatch(title, /button\('continue'[^)]*disabled/, 'Continuar deshabilitado: una opción que no hace nada');
 }
 
 console.log('check-title-save: OK (inicio sin partida, continuar, rota/nueva versión, lleno, nueva partida con copia)');

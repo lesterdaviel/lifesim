@@ -97,7 +97,7 @@ export function status(def: TournamentDef, e: Entry | undefined, day: number, mi
 /** Inscribirse: una vez por torneo y con dinero. */
 export function register(def: TournamentDef, e: Entry | undefined, money: number, day: number, minuteOfDay: number, skill: number): { ok: true; money: number; entry: Entry } | { ok: false; message: string } {
   const s = status(def, e, day, minuteOfDay, skill);
-  if (s.can !== 'register') return { ok: false, message: s.can === 'fight' ? 'Ya estás inscrito.' : s.reason };
+  if (s.can !== 'register') return { ok: false, message: s.can === 'fight' ? 'Ya estás {inscrito|inscrita|inscrite}.' : s.reason };
   if (money < def.fee) return { ok: false, message: `La inscripción cuesta €${def.fee}; no te llega.` };
   return { ok: true, money: Math.round((money - def.fee) * 100) / 100, entry: { day, stage: 'semi' } };
 }
@@ -115,7 +115,7 @@ export function afterBout(def: TournamentDef, e: Entry, won: boolean, r: FightRe
       : { entry: { ...e, stage: 'out' }, prize: 0, record, text: 'Fuera en semifinales. La semana que viene, otra.' };
   }
   return won
-    ? { entry: { ...e, stage: 'champion' }, prize: def.prizes.champion, record, text: `¡Campeón del ${def.name}! Premio: €${def.prizes.champion}.` }
+    ? { entry: { ...e, stage: 'champion' }, prize: def.prizes.champion, record, text: `¡{Campeón|Campeona|Campeone} del ${def.name}! Premio: €${def.prizes.champion}.` }
     : { entry: { ...e, stage: 'runner-up' }, prize: def.prizes.runnerUp, record, text: `Subcampeón del ${def.name}. Premio: €${def.prizes.runnerUp}.` };
 }
 

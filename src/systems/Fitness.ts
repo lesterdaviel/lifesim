@@ -161,7 +161,7 @@ export function quote(f: Fitness, station: string, intensity: Intensity, energy:
   if (!kind) blocked = 'Aquí no se entrena.';
   else if (energy < cost) blocked = 'No tienes fuerzas para tanto.';
   else if (context?.hunger !== undefined && context.hunger < MIN_HUNGER_TO_TRAIN) blocked = HUNGRY_TO_TRAIN;
-  else if (intensity === 'hard' && f.fatigue >= 85) blocked = 'Estás muy cansado: algo más suave.';
+  else if (intensity === 'hard' && f.fatigue >= 85) blocked = 'Estás muy {cansado|cansada|cansade}: algo más suave.';
   const academy = getAcademy(getStation(station)?.training?.academy ?? '');
   let wait = 0;
   let fee = academy?.fee ?? 0;
@@ -287,7 +287,7 @@ const word = (v: number): string => (v < 20 ? 'baja' : v < 40 ? 'regular' : v < 
 
 /** Una línea para el menú: cómo está cada cosa. */
 export function summary(f: Fitness): string {
-  const tired = f.fatigue < 15 ? 'descansado' : f.fatigue < 40 ? 'algo cansado' : f.fatigue < 70 ? 'cansado' : 'agotado';
+  const tired = f.fatigue < 15 ? '{descansado|descansada|descansade}' : f.fatigue < 40 ? 'algo {cansado|cansada|cansade}' : f.fatigue < 70 ? '{cansado|cansada|cansade}' : '{agotado|agotada|agotade}';
   const skills = Object.entries(f.skills ?? {}).map(([id, v]) => ` ${getAcademy(id)?.skill ?? id} ${v.toFixed(1)}/100.`).join('');
   return `Forma ${word(f.fitness)} · fuerza ${word(f.strength)} · resistencia ${word(f.stamina)} · ${tired}.${skills}`;
 }

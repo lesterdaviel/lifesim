@@ -863,9 +863,10 @@ const aged = (id: string, colors: HumanColors): HumanColors => {
 export function repaintPerson(scene: Phaser.Scene, id: string, changes: Appearance, build: HumanColors['build'] = playerBuild): void {
   if (id === 'player') {
     playerBuild = build;
+    // CHAR-02: lo entrenado (Fitness.buildOf) manda; sin entrenar, la constitución elegida al crear el personaje.
     const colors = withUniform(withAge({
       ...withAppearance(PLAYER_COLORS, changes),
-      build,
+      build: build ?? changes.build,
     }, playerAge), playerUniform);
     for (const facing of FACINGS) {
       for (const pose of PLAYER_POSES) {

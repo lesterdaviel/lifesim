@@ -277,7 +277,7 @@ export const STORES: readonly RetailStoreDef[] = [
   },
   // Velaria: dos casas de lujo. Lo mismo que cualquier tienda (percheros, probador, caja), con otros precios.
   {
-    id: 'ferrant', name: 'Maison Ferrant', greeting: 'Bienvenido. Tómese su tiempo; si quiere probarse algo, le preparo el probador.', thanks: 'Se lo llevo a la caja. Le queda impecable.',
+    id: 'ferrant', name: 'Maison Ferrant', greeting: '{Bienvenido|Bienvenida|Bienvenide}. Tómese su tiempo; si quiere probarse algo, le preparo el probador.', thanks: 'Se lo llevo a la caja. Le queda impecable.',
     stock: [
       { garment: 'abrigo-camel', price: 690 }, { garment: 'americana-sastre', price: 520 }, { garment: 'camisa-popelin', price: 160 },
       { garment: 'jersey-cachemir', price: 340 }, { garment: 'pantalon-sastre', price: 240 }, { garment: 'blazer-entallado', price: 380 },

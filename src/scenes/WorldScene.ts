@@ -144,6 +144,7 @@ import { acceptFavor, canDeliverTo, declineFavor, deliverPackage, emptyNeighborh
 import { emptySocialEvents } from '../systems/SocialEvents';
 import { MEAL_HUNGER } from '../systems/Needs';
 import { offCamera, settleNamed, type StuckWatch } from '../systems/Recovery';
+import { lodOf, updateDue, type LodStamp, type SimLod } from '../systems/NpcVitality';
 import { pickTarget, tileAhead, wallBetween, type Candidate as PickCandidate } from '../systems/Interaction';
 import { stallVendors } from '../systems/PopUps';
 import { isOpen as isStallOpen } from '../systems/PlayerStall';
@@ -482,7 +483,13 @@ export class WorldScene extends Phaser.Scene {
    * Lo que cuesta el sitio ahora, contra su presupuesto (config/budgets.ts): lifesim.perf(). Sólo cuenta lo que hay;
    * los demás barrios no están en memoria (systems/World.ts los calcula del reloj).
    */
-  perfStats(): { location: string; interior: boolean; fps: number; quality: QualityLevel; counts: Budget; over: string[]; far: number; budgetScale: number } {
+  perfStats(): { location: string; interior: boolean; fps: number; quality: QualityLevel; counts: Budget; over: string[]; far: number; budgetScale: number; named: { lod0: number; lod1: number; lod2: number; recomputes: number } } {
+    // NPC-VITALITY-01 · personajes con nombre por nivel de simulación y recálculos de paradero por segundo desde la última lectura.
+    const lods = [0, 0, 0];
+    for (const c of this.characters) lods[c.lod]++;
+    const secs = Math.max(0.001, (this.time.now - this.namedRecomputes.since) / 1000);
+    const named = { lod0: lods[0], lod1: lods[1], lod2: lods[2], recomputes: Math.round((this.namedRecomputes.n / secs) * 10) / 10 };
+    this.namedRecomputes = { n: 0, since: this.time.now };
     const p = this.playerTile();
     const people = [...(this.street?.agents ?? []), ...(this.crowd?.agents ?? [])];
     const near = people.filter((a) => Math.abs(a.x - p.tx) <= 30 && Math.abs(a.y - p.ty) <= 30).length;
@@ -498,7 +505,7 @@ export class WorldScene extends Phaser.Scene {
     };
     const budget = BUDGETS[QUALITY.level];
     const over = (Object.keys(budget) as (keyof Budget)[]).filter((k) => counts[k] > budget[k]).map((k) => `${k} ${counts[k]}/${budget[k]}`);
-    return { location: def.id, interior: def.kind === 'interior', fps: Math.round(this.game.loop.actualFps), quality: QUALITY.level, counts, over, far: people.length - near, budgetScale: this.street?.budget ?? 1 };
+    return { location: def.id, interior: def.kind === 'interior', fps: Math.round(this.game.loop.actualFps), quality: QUALITY.level, counts, over, far: people.length - near, budgetScale: this.street?.budget ?? 1, named };
   }
   private ambience: Ambience | null = null;
   /** Coches, furgonetas y autobuses de la calle (TrafficDef), y quien los pinta. */
@@ -541,7 +548,13 @@ export class WorldScene extends Phaser.Scene {
     /** BIO-03b · su definición de siempre (CHARACTERS) y la vida (NpcAging) con la que se calculó `def`. */
     base: CharacterDef;
     life: NpcLifeState | undefined;
+    /** NPC-VITALITY-01 · nivel de simulación (systems/NpcVitality), cuándo se recalculó y los ms de juego que lleva sin hacerlo. */
+    lod: SimLod;
+    lodAt: LodStamp | null;
+    skippedMs: number;
   }[] = [];
+  /** NPC-VITALITY-01 · recálculos de paradero desde la última lectura de perfStats (lifesim.perf). */
+  private namedRecomputes = { n: 0, since: 0 };
   /** BIO-03b · la vida de los que envejecen (GameState.npcLife), releída en cada avance. */
   private npcLife: NpcLifeState | undefined;
   /**
@@ -744,7 +757,7 @@ export class WorldScene extends Phaser.Scene {
     const life = (this.npcLife = this.services.state.npcLife);
     this.characters = CHARACTERS.flatMap((c, i) => {
       if (isWithdrawn(life, c.npc)) return [];
-      const entry = { def: effectiveDef(c, life), sprite: new Character(this, getNpc(c.npc), i), now: null as Whereabouts | null, heldAt: null as number | null, lag: 0, base: c, life };
+      const entry = { def: effectiveDef(c, life), sprite: new Character(this, getNpc(c.npc), i), now: null as Whereabouts | null, heldAt: null as number | null, lag: 0, base: c, life, lod: 0 as SimLod, lodAt: null as LodStamp | null, skippedMs: 0 };
       // Lo que dice depende de dónde está o a dónde va.
       const lines = (): readonly string[] => {
         const said = (entry.now?.moving ? entry.now.stop.going : entry.now?.stop.lines) ?? entry.sprite.def.lines;
@@ -776,6 +789,8 @@ export class WorldScene extends Phaser.Scene {
     this.player = new Player(this, position.x, position.y, facing);
 
     for (const placement of def.npcs) {
+      // NPC-VITALITY-01 · quien tiene rutina (CHARACTERS) va donde le toca: no se pinta además como NPC fijo.
+      if (CHARACTERS.some((c) => c.npc === placement.id)) continue;
       const npc = new NPC(
         this,
         placement.tx * TILE + TILE / 2,
@@ -1870,13 +1885,31 @@ export class WorldScene extends Phaser.Scene {
         c.lag = 0;
         c.heldAt = null;
       }
+      // NPC-VITALITY-01 · LOD: lejos o en otro sitio, su paradero (función del reloj) se recalcula cada poco, no cada
+      // fotograma; mientras, se queda con el último. Hablando o a la vista, siempre (LOD 0).
+      const talking = this.talkSprite === c.sprite;
+      const level = lodOf(c.lod, c.now, here, player, talking, c.heldAt !== null);
+      const stamp = { ms: this.time.now, min: now };
+      if (level !== 0 && c.now && !updateDue(level, c.lodAt, stamp)) {
+        c.lod = level;
+        c.skippedMs += deltaMs;
+        const visibleThen = c.now.location === here && !c.now.inside;
+        if (visibleThen && !c.now.moving) claimed.add(c.now.stop.point);
+        if (visibleThen && seatAt(c.now.stop.point)) heading.add(c.now.stop.point);
+        continue;
+      }
       // Quien tiene historia empieza su día (una vez) y sigue la rutina que ese día le ha fijado.
       const pick = this.storyPicker(c.def, now, c.life);
-      const fixed = settleNamed(c, now, this.talkSprite === c.sprite, !seenNow);
+      const fixed = settleNamed(c, now, talking, !seenNow);
       if (fixed) this.namedRecovered[fixed]++;
-      if (c.heldAt === null && c.lag > 0) c.lag = catchUp(c.def, now, c.lag, (GAME_MINUTES_PER_REAL_SECOND * deltaMs) / 1000, here, pick);
+      if (c.heldAt === null && c.lag > 0) c.lag = catchUp(c.def, now, c.lag, (GAME_MINUTES_PER_REAL_SECOND * (deltaMs + c.skippedMs)) / 1000, here, pick);
+      c.skippedMs = 0;
       const w = whereabouts(c.def, c.heldAt ?? now - c.lag, pick);
       c.now = w;
+      // Recalculado en este mismo fotograma: al pasar a LOD 0 ya se coloca con lo de ahora, nunca con lo atrasado.
+      c.lod = lodOf(level, w, here, player, talking, c.heldAt !== null);
+      c.lodAt = stamp;
+      this.namedRecomputes.n++;
       this.watchStoryPlan(c, w, player);
       const visible = w.location === here && !w.inside;
       const seed = hashSeed('weather', c.def.npc);
@@ -5757,7 +5790,8 @@ export class WorldScene extends Phaser.Scene {
     if (uniform && courier) {
       return { look: uniform, bike: { ...courier, frame: b.frame, id: `own-${b.frame}-${hex.slice(1)}-reparto`, colors: [hex] }, color: 0, helmet: true, pack: false };
     }
-    const colors = withAge({ ...withAppearance(PLAYER_COLORS, state.appearanceOf('player')), build: buildOf(state.fitness) }, state.lifeStage.age);
+    const look = state.appearanceOf('player');
+    const colors = withAge({ ...withAppearance(PLAYER_COLORS, look), build: buildOf(state.fitness) ?? look.build }, state.lifeStage.age);
     // Sin la cesta de mimbre de la 'casual' de los NPC (de la que sale `base`): sobre el pecho y delante del manillar se leía como una bolsa.
     return { look: PASSENGER_LOOKS[0], colors, bike: { ...base, basket: false, id: `own-${b.frame}-${hex.slice(1)}`, colors: [hex] }, color: 0, helmet: true, pack: false };
   }

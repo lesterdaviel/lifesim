@@ -2076,7 +2076,8 @@ body.has-touch .dialogue__choices li {
   display: grid;
   /* La columna no crece con lo de dentro: en un móvil de 390 px, el panel cabe en 390 px. */
   grid-template-columns: minmax(0, 1fr);
-  place-items: center;
+  /* safe: un panel más alto que la pantalla (el creador en un móvil) empieza arriba y se recorre entero. */
+  place-items: safe center;
   padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   overflow-y: auto;
   background: var(--ink);
@@ -2126,7 +2127,7 @@ body.has-touch .dialogue__choices li {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  place-items: center;
+  place-items: safe center;
   width: 100%;
   min-height: 100%;
 }
@@ -2150,20 +2151,136 @@ body.has-touch .dialogue__choices li {
   border-color: rgba(240, 180, 106, 0.45);
 }
 
-/* En el móvil, el menú principal no lleva caja: el logo sobre el cielo y los botones (opacos) sobre la calle; el
-   estado de la partida, en su franja oscura para que se lea encima de cualquier fachada. */
-@media (max-width: 899px) {
-  .title.is-home .title__content .title__panel {
-    background: transparent;
-    border-color: transparent;
-    box-shadow: none;
-    padding-top: 12px;
+/*
+ * UI-02 · la portada sin caja, en cualquier pantalla: el logotipo grande sobre el cielo, y el menú como placas de calle
+ * (opacas, borde de píxel y sombra dura, del ancho de su texto) para que la calle se vea alrededor y no detrás de un
+ * panel. La partida, en una ficha pequeña debajo. Nada de desenfoque ni degradados.
+ */
+.title.is-home .title__content .title__panel {
+  max-width: 640px;
+  padding: 12px 0;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.title.is-home .title__logo {
+  margin-bottom: 4px;
+}
+
+/* El lema, en una plaquita como un rótulo: se lee igual sobre el cielo que sobre una fachada. */
+.title.is-home .title__tagline {
+  width: fit-content;
+  margin: 0 auto 22px;
+  padding: 4px 10px 4px 14px;
+  font-size: 12px;
+  letter-spacing: 0.34em;
+  color: #ffd27a;
+  background: #171a24;
+  box-shadow: 3px 3px 0 #0b0a10;
+}
+
+.title.is-home .title__menu {
+  width: min(320px, 100%);
+  margin: 0 auto;
+  gap: 10px;
+}
+
+.title.is-home .title__menu .title__button {
+  position: relative;
+  padding-left: 38px;
+  text-align: left;
+  background: #171a24;
+  border-color: #4a4054;
+  box-shadow: 3px 3px 0 #0b0a10;
+  transition: transform 90ms steps(2, end), border-color 90ms steps(2, end), color 90ms steps(2, end);
+}
+
+/* El marcador de la opción: un triángulo de píxeles que aparece al apuntar, al tener el foco o en la principal. */
+.title.is-home .title__menu .title__button::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  width: 0;
+  height: 0;
+  margin-top: -6px;
+  border-top: 6px solid transparent;
+  border-bottom: 6px solid transparent;
+  border-left: 8px solid transparent;
+}
+
+.title.is-home .title__menu .title__button:hover,
+.title.is-home .title__menu .title__button:focus-visible {
+  color: var(--amber);
+  border-color: var(--amber);
+  transform: translateX(4px);
+}
+
+.title.is-home .title__menu .title__button:hover::before,
+.title.is-home .title__menu .title__button:focus-visible::before {
+  border-left-color: var(--amber);
+}
+
+.title.is-home .title__menu .title__button:active {
+  transform: translate(4px, 2px);
+  box-shadow: 1px 1px 0 #0b0a10;
+}
+
+/* La principal: la primera de la lista (Continuar si hay partida; si no, Nueva partida), en ámbar lleno. */
+.title.is-home .title__menu .title__button:first-child {
+  background: var(--amber);
+  border-color: #ffd27a;
+  color: var(--ink);
+}
+
+.title.is-home .title__menu .title__button:first-child::before {
+  border-left-color: var(--ink);
+}
+
+.title.is-home .title__menu .title__button:first-child:hover,
+.title.is-home .title__menu .title__button:first-child:focus-visible {
+  background: #ffd27a;
+  color: var(--ink);
+}
+
+.title.is-home .title__ticket {
+  width: min(320px, 100%);
+  margin: 18px auto 0;
+  padding: 8px 12px;
+  text-align: left;
+  font-size: 12px;
+  background: #171a24;
+  border: 2px solid #4a4054;
+  box-shadow: 3px 3px 0 #0b0a10;
+}
+
+.title.is-home .title__warn {
+  background: #171a24;
+}
+
+/* En ancho, todo a la izquierda (logo, menú y ficha alineados), y la calle a la derecha, a la vista. */
+@media (min-width: 900px) {
+  .title.is-home .title__logo {
+    justify-content: flex-start;
   }
 
-  .title.is-home .title__save,
-  .title.is-home .title__tagline {
-    padding: 6px 8px;
-    background: rgba(14, 15, 22, 0.86);
+  .title.is-home .title__tagline,
+  .title.is-home .title__menu,
+  .title.is-home .title__ticket {
+    margin-left: 6px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .title.is-home .title__menu .title__button {
+    transition: none;
+  }
+
+  .title.is-home .title__menu .title__button:hover,
+  .title.is-home .title__menu .title__button:focus-visible,
+  .title.is-home .title__menu .title__button:active {
+    transform: none;
   }
 }
 
@@ -2178,6 +2295,12 @@ body.has-touch .dialogue__choices li {
   .title.is-home .title__menu {
     display: grid;
     grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+
+  .title.is-home .title__ticket {
+    width: 100%;
+    margin-top: 10px;
   }
 
   .title.is-home .title__tagline,
@@ -2424,13 +2547,45 @@ body.has-touch .dialogue__choices li {
   border: 2px solid rgba(232, 227, 218, 0.5);
 }
 
-.creator__swatch[hidden] {
+.creator__swatch[hidden],
+.creator__name[hidden] {
   display: none;
+}
+
+/* CHAR-02: con identidad, cuerpo y cara hay más filas que pantalla; la vista previa se queda arriba al bajar. */
+.creator__stage {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+/* Al llegar a una fila con el teclado o el lector, que no quede debajo de la vista previa (alto ≈ ancho / 3). */
+.creator__row,
+.creator__name {
+  scroll-margin-top: min(42vw, 250px);
 }
 
 @media (max-width: 400px) {
   .creator__row {
     grid-template-columns: 5.6em 44px minmax(0, 1fr) 44px;
+  }
+}
+
+/* En pantalla ancha, las filas en dos columnas: quién eres y tu cuerpo a un lado, pelo y ropa al otro. */
+@media (min-width: 960px) {
+  .creator {
+    max-width: 880px;
+  }
+
+  .creator__stage {
+    max-width: 600px;
+    margin-inline: auto;
+  }
+
+  .creator__rows {
+    grid-auto-flow: column;
+    grid-template-rows: repeat(8, auto);
+    column-gap: 24px;
   }
 }
 

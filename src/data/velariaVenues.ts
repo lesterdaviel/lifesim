@@ -434,7 +434,7 @@ export const VL_PROFILES: readonly PopulationProfile[] = [
     bands: [[7, 10, 'HIGH'], [10, 13, 'MEDIUM'], [13, 17, 'MEDIUM'], [17, 21, 'HIGH'], [21, 24, 'MEDIUM'], [0, 2, 'LOW']],
     weekday: [0, 0, 0, 0, 1, 1, 0], maxVisitors: 12,
     staff: [
-      { service: 'receptionist', label: 'Recepción · Gran Hotel Velaria', line: 'Bienvenido al Gran Hotel Velaria. ¿Tiene reserva?', look: 'uniforme-hotel', points: ['HOTEL_STAFF_01'] },
+      { service: 'receptionist', label: 'Recepción · Gran Hotel Velaria', line: '{Bienvenido|Bienvenida|Bienvenide} al Gran Hotel Velaria. ¿Tiene reserva?', look: 'uniforme-hotel', points: ['HOTEL_STAFF_01'] },
       { service: 'receptionist', label: 'Recepción', line: 'Su habitación estará lista en unos minutos. ¿Le apetece un café mientras?', look: 'uniforme-hotel', points: ['HOTEL_STAFF_02'], minLevel: 'MEDIUM' },
       { service: 'shop-worker', label: 'Botones', line: 'Sus maletas suben ahora mismo. Habitación cuatrocientos doce.', look: 'uniforme-hotel', points: ['HOTEL_BELL_'] },
       { service: 'bartender', label: 'Bar del lobby', line: '¿Un café? ¿Un vermú? A esta hora, cualquiera de los dos.', look: 'uniforme-noche', points: ['HOTEL_BAR_STAFF'] },

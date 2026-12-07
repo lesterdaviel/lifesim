@@ -25,7 +25,7 @@ export const MEAL_HUNGER = 40;
 export const SNACK_HUNGER = 15;
 const MAX_DONE = 40;
 
-export const WARNING_TEXT: Record<NeedWarning, string> = { hunger: 'Tienes hambre.', tired: 'Estás cansado.' };
+export const WARNING_TEXT: Record<NeedWarning, string> = { hunger: 'Tienes hambre.', tired: 'Estás {cansado|cansada|cansade}.' };
 
 const clamp = (n: number): number => Math.min(100, Math.max(0, n));
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

@@ -10,6 +10,7 @@ import {
 } from '../src/systems/Study.ts';
 import { hire, promotionReady, situationFor, work } from '../src/systems/Jobs.ts';
 import { absMinute } from '../src/systems/Handoff.ts';
+import { pron } from '../src/systems/PlayerIdentity.ts';
 import { weekIndex } from '../src/systems/Calendar.ts';
 import { createInitialState, SaveSystem } from '../src/systems/SaveSystem.ts';
 import { opportunities, opportunityInput } from '../src/systems/Opportunities.ts';
@@ -48,7 +49,7 @@ s = enroll(c, s, 1);
 assert.deepEqual(s.course!.lessons, [2, 4, 9, 11]);
 assert.deepEqual(schedule(c, 1).map(weekIndex), [1, 3, 1, 3]);
 assert.ok(hasCamera(s), 'la cámara se presta al matricularse');
-assert.equal(enrollBlocker(c, s, 999), 'Ya estás matriculado.');
+assert.equal(pron(enrollBlocker(c, s, 999)!), 'Ya estás matriculado.');
 assert.deepEqual(reload(s), s, 'la matrícula sobrevive a recargar');
 
 // ----------------------------------------------------------------- clases
@@ -199,7 +200,7 @@ assert.equal(parseStudy({ skills: { foto: 400 } }).skills.foto, 100);
   x = enroll(o, x, 13); // lunes 13 → clases los lunes y miércoles siguientes
   assert.ok(x.unlocks.includes('curso:foto-basica') && passedCourse(x, 'foto-basica'), 'al cambiar, Fotografía queda aprobada');
   assert.equal(enrollBlocker(c, x, 100), 'Ya aprobaste este curso.');
-  assert.equal(enrollBlocker(o, x, 100), 'Ya estás matriculado.', 'doble clic: no se matricula dos veces');
+  assert.equal(pron(enrollBlocker(o, x, 100)!), 'Ya estás matriculado.', 'doble clic: no se matricula dos veces');
   assert.equal(hasCamera(x), false, 'Ofimática no presta cámara');
   assert.deepEqual(x.course!.lessons.map(weekIndex), [0, 2, 0, 2]);
   // Asistencia: 4 clases × 15 = 60 de conocimiento; la prueba pide 75.

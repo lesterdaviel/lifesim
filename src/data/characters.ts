@@ -87,6 +87,11 @@ export interface CharacterDef {
   speed: number;
   /** Su portal: ahí empieza y acaba cada día. */
   home: string;
+  /**
+   * NPC-VITALITY-01 · Punto de su trabajo o estudio (o, jubilada, su sitio de cada día), para su perfil
+   * (systems/NpcVitality.profileOf). Lo valida adoptDef. Fuera del barrio es la boca de metro: no hay edificio.
+   */
+  workplace?: string;
   routines: readonly Routine[];
 }
 
@@ -112,6 +117,8 @@ export const CHARACTERS: readonly CharacterDef[] = [
     npc: 'sara',
     speed: 1.9,
     home: SARA_HOME,
+    // La facultad está fuera del barrio: va en metro (rutina 'facultad').
+    workplace: 'METRO_ENTRANCE',
     routines: [
       {
         id: 'clase-online',
@@ -616,6 +623,8 @@ export const CHARACTERS: readonly CharacterDef[] = [
     npc: 'noa',
     speed: 1.7,
     home: NOA_HOME,
+    // El cole está en el centro: va en metro.
+    workplace: 'METRO_ENTRANCE',
     routines: [
       {
         id: 'cole',
@@ -1048,6 +1057,48 @@ export const CHARACTERS: readonly CharacterDef[] = [
           inside('23:30', h.mate!.portal, 'Me voy a dormir. Hasta mañana.'),
         ],
       })),
+    ],
+  },
+  {
+    // NPC-VITALITY-01 · Inés, 70, jubilada (data/namedPeople.ts). Vive fuera y viene en metro, como Ángel: su «casa» es la
+    // boca de metro. Paseo, parque y a descansar; por la tarde, a veces, otro rato de banco. Antes estaba fija en el
+    // andén de Ribera (WorldScene ya no pinta un NPC fijo que tenga rutina: no hay dos Inés).
+    npc: 'ines',
+    speed: 1.6,
+    home: 'METRO_ENTRANCE',
+    workplace: 'PARK_BENCH_02',
+    routines: [
+      {
+        id: 'ines-parque',
+        days: WEEKDAYS,
+        weight: 2,
+        stops: [
+          { at: '10:00', point: 'PLAZA_BENCH_07', lines: ['Un paseíto por la plaza, que el médico dice que ande.'], going: ['Doy mi vuelta de todos los días.'] },
+          { at: '11:30', point: 'PARK_BENCH_02', alt: ['PARK_BENCH_03'], lines: ['A esta hora da el sol en este banco. Lo sé desde hace años.', 'Aquí leo hasta que me da hambre.'], going: ['Me voy al parque, a mi banco.'] },
+          { at: '14:00', point: 'SUPERMARKET_PRODUCE', lines: ['Cuatro cosas para la comida. Más no puedo cargar.'], going: ['Paso por el súper antes de comer.'] },
+          inside('15:50', 'METRO_ENTRANCE', 'Me vuelvo a comer y a la siesta.'),
+        ],
+      },
+      {
+        id: 'ines-tarde',
+        days: ANY_DAY,
+        weight: 1,
+        stops: [
+          { at: '11:00', point: 'PARK_BENCH_02', alt: ['PARK_BENCH_03'], lines: ['Hoy he venido sin el libro. Miro a la gente, que es mejor.'], going: ['Bajo al parque un rato.'] },
+          inside('14:00', 'METRO_ENTRANCE', 'A comer, que luego vuelvo.'),
+          { at: '17:30', point: 'PLAZA_BENCH_08', optional: true, lines: ['Por la tarde la plaza es otra. Me gusta mirarla.'], going: ['Vuelvo a la plaza a que me dé el aire.'] },
+          inside('19:30', 'METRO_ENTRANCE', 'Me voy, que anochece.'),
+        ],
+      },
+      {
+        id: 'ines-finde',
+        days: WEEKEND,
+        weight: 2,
+        stops: [
+          { at: '12:00', point: 'PARK_BENCH_02', alt: ['PARK_BENCH_03'], lines: ['El fin de semana el parque se llena de críos. Me gusta.'], going: ['Al parque, que hoy no madrugo.'] },
+          inside('14:30', 'METRO_ENTRANCE', 'Me vuelvo a casa a descansar.'),
+        ],
+      },
     ],
   },
 ];

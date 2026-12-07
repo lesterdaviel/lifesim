@@ -5,9 +5,10 @@ import type { HumanColors, Pose } from '../world/HumanArt';
 import { drawBench, drawLamp, PLAYER_COLORS } from '../world/TextureFactory';
 import { withAppearance } from '../systems/Appearance';
 import { buildOf, START_FITNESS } from '../systems/Fitness';
-import { NAME_MAX } from '../systems/PlayerIdentity';
+import { LABEL_MAX, NAME_MAX } from '../systems/PlayerIdentity';
 import {
   BASE_DRAFT,
+  keepIdentity,
   CATEGORIES,
   CATEGORY_LABEL,
   cycle,
@@ -70,7 +71,9 @@ export function openCreator(host: HTMLElement, initial: CreatorDraft, hooks: Cre
     <h2 class="title__heading" id="creator-title">Tu personaje</h2>
     <div class="creator__stage"><canvas class="creator__preview" role="img"></canvas></div>
     <label class="creator__name"><span class="title__label">Nombre</span>
-      <input type="text" maxlength="${NAME_MAX}" autocomplete="off" spellcheck="false" enterkeyhint="done" /></label>
+      <input type="text" data-field="name" maxlength="${NAME_MAX}" autocomplete="off" spellcheck="false" enterkeyhint="done" /></label>
+    <label class="creator__name" data-other hidden><span class="title__label">Tu identidad</span>
+      <input type="text" data-field="genderLabel" maxlength="${LABEL_MAX}" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="Cómo la dices" /></label>
     <div class="creator__rows">${CATEGORIES.map((c) => `
       <div class="creator__row" data-cat="${c}">
         <span class="creator__cat" id="cat-${c}">${CATEGORY_LABEL[c]}</span>
@@ -92,9 +95,12 @@ export function openCreator(host: HTMLElement, initial: CreatorDraft, hooks: Cre
   host.appendChild(root);
 
   const preview = root.querySelector<HTMLCanvasElement>('.creator__preview')!;
-  const input = root.querySelector<HTMLInputElement>('input')!;
+  const input = root.querySelector<HTMLInputElement>('[data-field="name"]')!;
+  const other = root.querySelector<HTMLInputElement>('[data-field="genderLabel"]')!;
+  const otherRow = root.querySelector<HTMLElement>('[data-other]')!;
   const hint = root.querySelector<HTMLElement>('.creator__hint')!;
   input.value = draft.name;
+  other.value = draft.genderLabel;
 
   // Lo de referencia no cambia: se pinta una vez.
   const lamp = canvas(TILE, TILE * 2);
@@ -104,7 +110,9 @@ export function openCreator(host: HTMLElement, initial: CreatorDraft, hooks: Cre
 
   /** Las poses del borrador de ahora, una vez por cambio (no por fotograma). */
   function bake(): void {
-    const colors: HumanColors = { ...withAppearance(PLAYER_COLORS, draftAppearance(draft)), build };
+    // Lo entrenado manda sobre la constitución elegida, como en la calle (TextureFactory.repaintPerson); al empezar, nada.
+    const look = draftAppearance(draft);
+    const colors: HumanColors = { ...withAppearance(PLAYER_COLORS, look), build: build ?? look.build };
     const next = new Map<string, HTMLCanvasElement>();
     for (const facing of ORDER) {
       for (const pose of new Set([...WALK, ...IDLE])) {
@@ -170,13 +178,14 @@ export function openCreator(host: HTMLElement, initial: CreatorDraft, hooks: Cre
     }
     preview.setAttribute('aria-label', `Vista previa en cuatro direcciones: ${CATEGORIES.map((c) => `${CATEGORY_LABEL[c]} ${optionLabel(c, draft[c])}`).join(', ')}.`);
     hint.textContent = readable(draft) ? '' : 'Con este pelo y esta piel, la cabeza se lee poco a tamaño de juego.';
+    otherRow.hidden = draft.gender !== 'other';
     bake();
     paint();
   }
 
   const set = (next: CreatorDraft): void => {
     const changed = CATEGORIES.filter((c) => next[c] !== draft[c]);
-    draft = { ...next, name: draft.name };
+    draft = { ...next, name: draft.name, genderLabel: draft.genderLabel };
     update();
     // Lo que acaba de cambiar se marca un momento (animación CSS, sin temporizador): al azar o «de serie», varias filas.
     for (const cat of changed) {
@@ -200,16 +209,16 @@ export function openCreator(host: HTMLElement, initial: CreatorDraft, hooks: Cre
       tick = 0;
       paint();
     } else if (act === 'random') set(randomDraft((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0, draft));
-    else if (act === 'reset') set(BASE_DRAFT);
+    else if (act === 'reset') set(keepIdentity(BASE_DRAFT, draft));
     else if (act === 'cancel') hooks.onCancel();
-    else if (act === 'confirm') hooks.onConfirm({ ...draft, name: input.value });
+    else if (act === 'confirm') hooks.onConfirm({ ...draft, name: input.value, genderLabel: other.value });
   };
 
   // Teclado: ↑/↓ entre filas, ←/→ cambia la opción de la fila con el foco, Esc cancela. En el nombre, las flechas son del texto.
   const onKey = (e: KeyboardEvent): void => {
     e.stopPropagation();
     if (e.key === 'Escape') return hooks.onCancel();
-    if (e.target === input) {
+    if (e.target === input || e.target === other) {
       if (e.key === 'Enter') root.querySelector<HTMLButtonElement>('[data-act="confirm"]')?.focus();
       return;
     }
@@ -232,6 +241,9 @@ export function openCreator(host: HTMLElement, initial: CreatorDraft, hooks: Cre
 
   input.addEventListener('input', () => {
     draft = { ...draft, name: input.value };
+  });
+  other.addEventListener('input', () => {
+    draft = { ...draft, genderLabel: other.value };
   });
   root.addEventListener('click', onClick);
   root.addEventListener('keydown', onKey);

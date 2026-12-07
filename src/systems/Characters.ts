@@ -226,6 +226,8 @@ const PLANS = new WeakMap<Routine, Trip[]>();
  * de systems/NpcAging.effectiveDef). Lanza si una no cuadra.
  */
 export function adoptDef(def: CharacterDef): void {
+  // NPC-VITALITY-01 · su trabajo o estudio, si lo tiene, es un punto que existe (falla al arrancar, como las paradas).
+  if (def.workplace !== undefined && !findPoint(def.workplace)) throw new Error(`[${def.npc}] trabajo desconocido ${def.workplace}`);
   for (const routine of def.routines) {
     const trips = plan(def, routine);
     PLANS.set(routine, trips);

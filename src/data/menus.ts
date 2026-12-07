@@ -419,7 +419,7 @@ const ALMA: ServiceMenu = {
     { id: 'cafe', name: 'Café', price: 3, kind: 'drink', category: 'bebidas', prep: 2, duration: 6, energy: 4, dish: 'coffee' },
   ],
   lines: {
-    greet: ['Buenas noches, bienvenidos a Alma.', 'Bienvenido. ¿Le explico la carta o prefiere el menú degustación?', 'Hoy el pichón está especialmente bien.'],
+    greet: ['Buenas noches, bienvenidos a Alma.', '{Bienvenido|Bienvenida|Bienvenide}. ¿Le explico la carta o prefiere el menú degustación?', 'Hoy el pichón está especialmente bien.'],
     again: ['¿Desea algo más?', '¿Le sirvo otra copa?', '¿Algo dulce para terminar?'],
     confirm: ['Perfecto.', 'Excelente elección.', 'Se lo paso a cocina.'],
     serve: ['Que lo disfrute.', 'Buen provecho.', 'Con su salsa aparte, como lo pidió.'],

@@ -802,6 +802,15 @@ export interface NpcDef extends NpcLook {
 /** Quién es el jugador (systems/PlayerIdentity), aparte de su aspecto (appearance.player) y de su cuerpo para chocar. */
 export interface PlayerIdentity {
   name: string;
+  /**
+   * CHAR-02 · identidad, pronombres y si es trans: tres datos sueltos, ninguno se deduce de otro ni del aspecto.
+   * Sin ellos, sin especificar (lo de una partida anterior o lo que no se eligió): nunca se rellenan solos.
+   */
+  gender?: import('../systems/PlayerIdentity.ts').PlayerGender;
+  /** Sólo con gender 'other': cómo lo dice el jugador. */
+  genderLabel?: string;
+  trans?: true;
+  pronouns?: import('../systems/PlayerIdentity.ts').Pronouns;
 }
 
 export interface GameStateData {

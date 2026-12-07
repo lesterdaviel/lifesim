@@ -804,7 +804,7 @@ export class Menus {
       menu.close();
       const next = nextShift(p, this.now());
       dialogue.start(job.manager, [
-        job.welcome ?? '«Bienvenido. Aquí lo que cuenta es venir y no dejar tirada a la gente.»',
+        job.welcome ?? '«{Bienvenido|Bienvenida|Bienvenide}. Aquí lo que cuenta es venir y no dejar tirada a la gente.»',
         `Firmas como ${levelOf(p).title.toLowerCase()}.${next ? ` Tu primer turno: el ${formatDate(next.day, false)} a las ${String(levelOf(p).start).padStart(2, '0')}:00.` : ''}`,
         'El horario y cómo vas lo tienes en el móvil, en Trabajo.',
       ]);
@@ -2887,7 +2887,7 @@ export class Menus {
   /** Precio, duración, efecto y antes/después en una sola pantalla: nada se cobra hasta aceptar. */
   private confirmLook(title: string, text: string, after: Appearance, accept: string, detail: string, run: () => void, back: () => void): void {
     const { state, menu } = this.services;
-    const colors = (look: Appearance): HumanColors => withAge({ ...withAppearance(PLAYER_COLORS, look), build: buildOf(state.fitness) }, state.lifeStage.age);
+    const colors = (look: Appearance): HumanColors => withAge({ ...withAppearance(PLAYER_COLORS, look), build: buildOf(state.fitness) ?? look.build }, state.lifeStage.age);
     const preview = avatarPreview(colors(state.appearanceOf('player')), colors(after), window.innerWidth, window.innerHeight);
     menu.open(title, text, [{ label: accept, detail }, { label: 'Volver' }], (i) => (i === 0 ? run() : back()), back, preview.note, 0, false, `look:${title}`);
     menu.figure(preview.el);
