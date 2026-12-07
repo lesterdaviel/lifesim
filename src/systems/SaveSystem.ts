@@ -841,6 +841,13 @@ function validateSaveText(raw: string): SaveInfo {
   }
 }
 
+/** ¿Hay en el texto guardado una sección con contenido que la partida cargada ya no tiene (parseState la descartó)? */
+function dropsSection(raw: string, state: GameStateData): boolean {
+  const saved = (JSON.parse(raw) as { state: Record<string, unknown> }).state;
+  const kept = state as unknown as Record<string, unknown>;
+  return Object.entries(saved).some(([k, v]) => (kept[k] === undefined || kept[k] === null) && v !== null && v !== false && !(typeof v === 'object' && Object.keys(v).length === 0));
+}
+
 // ================================================================
 // SAVE SYSTEM
 // ================================================================
@@ -939,6 +946,15 @@ export class SaveSystem {
         this.storage.write(UNREADABLE_KEY, info.raw);
       } catch {
         // Sin sitio para apartarla: la pantalla de inicio ya ofreció descargarla antes de empezar de cero.
+      }
+    }
+    // SAVE-AUDIT-01 · una sección con datos que parseState descarta (un contrato con nivel imposible…) no se pierde en
+    // silencio: el texto original se aparta antes del autoguardado. Nunca encima de otra partida ya apartada.
+    if (info.status === 'ok' && dropsSection(info.raw, info.state) && this.storage.read(UNREADABLE_KEY) === null) {
+      try {
+        this.storage.write(UNREADABLE_KEY, info.raw);
+      } catch {
+        // Sin sitio: la partida carga igual.
       }
     }
     return info.status === 'ok' ? info.state : null;

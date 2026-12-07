@@ -12,7 +12,7 @@ import { GARMENTS } from '../src/data/retail.ts';
 import { getItem } from '../src/data/items.ts';
 import { STREET_EVENTS } from '../src/data/streetEvents.ts';
 import { ALLEY_SPOTS } from '../src/data/alleyDeals.ts';
-import { createInitialState, restore, SaveSystem, UNREADABLE_KEY, type SaveStorage } from '../src/systems/SaveSystem.ts';
+import { createInitialState, inspectRaw, restore, SaveSystem, UNREADABLE_KEY, type SaveStorage } from '../src/systems/SaveSystem.ts';
 import { getLocation, isWalkable } from '../src/systems/LocationSystem.ts';
 import { placeInfo } from '../src/systems/Places.ts';
 import { purchase, payFare } from '../src/systems/Commerce.ts';
@@ -24,6 +24,21 @@ import { seededRng } from '../src/systems/MetroDaily.ts';
 import { StreetEvent } from '../src/systems/StreetEvents.ts';
 import { AlleyDeal } from '../src/systems/AlleyDeals.ts';
 import type { GameStateData } from '../src/types/game.ts';
+import { JOBS } from '../src/data/jobs.ts';
+import { hire, openShift } from '../src/systems/Jobs.ts';
+import { DISTRICT_IDENTITIES } from '../src/data/districtIdentity.ts';
+import { LEAGUES } from '../src/data/campoAltoLeague.ts';
+import { ITEMS } from '../src/data/items.ts';
+import { PLAYER_STALL } from '../src/data/playerStall.ts';
+import { RARE_BY_VENDOR } from '../src/systems/Rastro.ts';
+import { createSocialProfile } from '../src/systems/Social.ts';
+import { coworkerPairs, edgeIdOf } from '../src/systems/SocialGraph.ts';
+import { MATES } from '../src/data/roommate.ts';
+import { HOMES } from '../src/data/housing.ts';
+import { BILLS } from '../src/data/household.ts';
+import { DELIVERIES } from '../src/data/deliveries.ts';
+import { startHousehold, sync } from '../src/systems/Household.ts';
+import { recordIncident, restoreIncidents } from '../src/systems/Police.ts';
 
 const store = new Map<string, string>();
 const storage: SaveStorage = { read: (k) => store.get(k) ?? null, write: (k, v) => void store.set(k, v), remove: (k) => void store.delete(k) };
@@ -260,6 +275,119 @@ assert.deepEqual(restore(save.load()).cards, { transport: 0 }, 'la tarjeta a €
 file({ ...base, money: 12.3456 });
 assert.equal(restore(save.load()).money, 12.35, 'dinero con fracciones de céntimo');
 ok('partidas viejas, mínimas, renombradas, en pared, en vía, con valores raros, rotas y futuras');
+
+// SAVE-AUDIT-01 · A1: cada sección opcional con valores no triviales vuelve igual (la bici montada, aparcada).
+const day13 = 4;
+const abs13 = (day13 - 1) * 1440 + 10 * 60;
+const decathlon = JOBS.find((j) => j.id === 'decathlon')!;
+const worked = { ...hire(decathlon, 2), checked: 3, good: 1, streak: 1, shifts: { 3: { result: 'done' as const, score: 1, pay: 40 } } };
+const zone = Object.keys(DISTRICT_IDENTITIES)[0];
+const team = Object.values(LEAGUES)[0].teams[0];
+const gift = ITEMS.find((i) => (PLAYER_STALL.kinds as readonly string[]).includes(i.kind))!.id;
+const rare = Object.values(RARE_BY_VENDOR).flat()[0];
+const pair = coworkerPairs()[0];
+const bike = { id: 'b1', owner: 'player' as const, location: 'home', x: 40, y: 56, facing: 'left' as const, frame: 'city' as const, color: 3 };
+const rich: GameStateData = {
+  ...base, day: day13, hour: 10, minute: 0, money: 321.5,
+  reputation: { [zone]: { zoneId: zone, value: 7, lastUpdated: 3, reasons: [{ id: 'witness:2', delta: 3, day: 3 }, { id: 'help-1', delta: 4, day: 2 }] } },
+  social: { sara: { ...createSocialProfile(), friendship: 14, trust: 6, encounters: 3, contactExchanged: true, datesAccepted: 1 } },
+  socialGraph: {
+    v: 1, lastTickDay: 3,
+    edges: [{ edgeId: edgeIdOf(pair.a, pair.b), npcA: [pair.a, pair.b].sort()[0], npcB: [pair.a, pair.b].sort()[1], type: 'friend', weight: 40, lastChangedAt: 3, originEventIds: ['g1'] }],
+    events: [{ id: 'g1', day: 3, edgeId: edgeIdOf(pair.a, pair.b), cause: 'cafe', delta: 5 }],
+    memory: { [pair.a]: { cause: 'cafe', day: 3, spokenDay: 3 } },
+  },
+  needs: { v: 1, hunger: 47, mood: 72, lastMinute: abs13 - 30, warned: { hunger: true, tired: false }, done: ['meal:3'] },
+  health: { value: 83, injury: { type: 'vehicle', at: abs13 - 50 }, sleepMinutesToday: 120, hasEatenToday: true, exhaustedAwakeMinutes: 15, lastProcessedHealthDay: 3, lastRecoveryDay: 2 },
+  injury: { id: 7, severity: 'moderado', untilMin: abs13 + 20 },
+  hospital: { ticket: { id: 2, day: day13, issuedAt: abs13 - 15, status: 'waiting' }, lastVisitDay: 2 },
+  roommate: { mate: MATES[0].id, home: HOMES.find((h) => h.mate)!.id, since: 2, from: 2, settled: { [`${BILLS[0].id}:0`]: 20 }, kept: 1, missed: 0 },
+  alley: { v: 1, errand: { id: `alley:${ALLEY_SPOTS[0].id}@4000`, episode: `${ALLEY_SPOTS[0].id}@4000`, from: ALLEY_SPOTS[0].id, to: ALLEY_SPOTS[1].id, acceptedAt: 4000, deadline: 4 * 1440 - 1, status: 'active' }, blocked: { [ALLEY_SPOTS[1].id]: abs13 + 60 }, declined: ['x@1'], reported: [] },
+  delivery: { v: 1, active: { runId: 'r2', defId: DELIVERIES[0].id, status: 'carrying', acceptedAt: abs13 - 20, pickedAt: abs13 - 10, deadline: abs13 - 10 + DELIVERIES[0].deadlineMin }, last: { runId: 'r1', defId: DELIVERIES[1].id, status: 'late', pay: 8, pct: 70, at: abs13 - 200, lateBy: 6, rep: -1 } },
+  streetFight: { day: 3, round: 1, status: 'signed', settled: false },
+  bikes: { v: 1, list: [{ ...bike, status: 'parked' }, { ...bike, id: 'b2', x: 72, status: 'ridden' }] },
+  paidItems: { [gift]: [4, 6.5] },
+  credit: { loans: [{ id: 'c2', since: 2, principal: 100, cost: 10, installments: 2, every: 7, generated: 1, obligations: [{ n: 1, due: 9, amount: 55, fee: 0 }], status: 'active' }], cooldownUntil: 0 },
+  playerStall: { day: 7, fee: 8, listings: [{ itemId: gift, price: 12 }], sales: [{ opId: 'op1', itemId: gift, price: 10, net: 9 }], declined: ['op0'], opened: true },
+  league: { team, played: { 'x:1:1:1': { hg: 2, ag: 1 } } },
+  rastro: { edition: 7, sold: [rare], haggled: { [rare]: 3.5 } },
+  npcLife: { v: 1, npcs: { sara: { age: 31, applied: ['adv:1'] }, ada: { age: 40, applied: [], withdrawn: true } } },
+  lifeStage: { v: 1, age: 27, birthDay: -3000, sinceDay: 2 },
+  diary: { v: 1, seq: 2, entries: [{ id: 'empleo:decathlon:3', type: 'job-hired', at: 3000, seq: 1, title: 'Primer día', npcs: ['sara'], place: 'home', data: { pay: 40 } }] },
+  wellbeing: { v: 1, tension: 33, lastMinute: abs13 - 60, sources: { day: day13, work: 8, walk: 2, sport: 0, social: 3, npcs: ['sara'] } },
+  police: { incidents: [{ id: 3, kind: 'pickpocket', location: 'street', zone: 'Centro', at: abs13 - 300, victim: 'player', amount: 12.5, attended: true, reported: false, witness: 'police' }], nextId: 4 },
+  job: openShift(worked, abs13 - 90, { label: 'Atender', line: 'Bien.', score: 0.5 }),
+  household: sync(startHousehold(1), day13).household,
+};
+assert.ok(rich.job?.open && rich.household!.obligations.length, 'A1: el estado de partida no tiene turno abierto ni recibos');
+const text13 = JSON.stringify({ version: SAVE_VERSION, savedAt: Date.now(), state: rich });
+const viaInspect = inspectRaw(text13);
+assert.equal(viaInspect.status, 'ok', 'A1: la partida completa no se lee');
+store.set(SAVE_KEY, text13);
+const viaLoad = save.load()!;
+const KEYS13 = ['reputation', 'social', 'socialGraph', 'needs', 'health', 'injury', 'hospital', 'roommate', 'alley', 'delivery', 'streetFight', 'bikes', 'paidItems', 'credit', 'playerStall', 'league', 'rastro', 'npcLife', 'lifeStage', 'diary', 'wellbeing', 'police', 'job', 'household'] as const;
+const expected13 = { ...rich, bikes: { v: 1 as const, list: rich.bikes!.list.map((b) => ({ ...b, status: 'parked' as const })) } };
+for (const s of [viaInspect.status === 'ok' ? viaInspect.state : null, viaLoad]) {
+  for (const k of KEYS13) assert.deepEqual(s![k], expected13[k], `A1: ${k} no vuelve igual`);
+}
+ok(`ida y vuelta de ${KEYS13.length} secciones opcionales (bici montada → aparcada)`);
+
+// A2: un turno ya cobrado con un `open` del mismo día carga sin `open`; guardar y cargar dos veces no cobra.
+const paidDay = rich.job!.open!.day;
+store.set(SAVE_KEY, JSON.stringify({ version: SAVE_VERSION, savedAt: 0, state: { ...rich, job: { ...rich.job, shifts: { ...rich.job!.shifts, [paidDay]: { result: 'done', score: 1, pay: 40 } } } } }));
+const reopened = restore(save.load());
+assert.equal(reopened.job!.open, undefined, 'A2: un turno ya cobrado vuelve abierto');
+assert.equal(reopened.job!.shifts[paidDay].pay, 40);
+for (let i = 0; i < 2; i++) save.save(restore(save.load()));
+const twice = restore(save.load());
+assert.equal(twice.money, rich.money, 'A2: guardar y cargar cambia el dinero');
+assert.equal(twice.job!.open, undefined, 'A2: el turno cobrado se reabre');
+ok('turno cobrado: sin reabrir ni cobrar dos veces');
+
+// A3: los recibos ya creados no se vuelven a crear tras guardar y cargar.
+save.save(rich);
+const h3 = restore(save.load()).household!;
+const again = sync(h3, day13);
+assert.deepEqual(again.news, [], 'A3: cargar regenera un recibo ya creado');
+assert.deepEqual(again.household.obligations, rich.household!.obligations, 'A3: los recibos cambian al cargar');
+ok(`recibos: ${h3.obligations.length} sin duplicar`);
+
+// A4: la comisaría no repite número de denuncia y la reputación conserva sus claves witness:*.
+save.save(rich);
+const s4 = restore(save.load());
+restoreIncidents(s4.police);
+const fresh4 = recordIncident({ location: 'street', zone: 'Centro', at: abs13, victim: 'npc', amount: 0 });
+assert.ok(!rich.police!.incidents.some((r) => r.id === fresh4.id) && fresh4.id >= rich.police!.nextId, `A4: denuncia repetida (${fresh4.id})`);
+assert.ok(s4.reputation![zone].reasons.some((r) => r.id === 'witness:2'), 'A4: se pierde la clave witness:* al cargar');
+ok(`comisaría: denuncia nueva ${fresh4.id}, witness:* conservado`);
+
+// A5: una sección imposible no tira la partida ni se pierde en silencio: carga y el texto original queda apartado.
+for (const [label, patch] of [['job.level', { job: { ...rich.job, level: 99 } }], ['needs con texto', { needs: { ...rich.needs, hunger: 'mucha', mood: 'bien' } }]] as const) {
+  store.delete(UNREADABLE_KEY);
+  const raw5 = JSON.stringify({ version: SAVE_VERSION, savedAt: 0, state: { ...rich, ...patch } });
+  store.set(SAVE_KEY, raw5);
+  assert.equal(inspectRaw(raw5).status, 'ok', `A5 ${label}: no carga`);
+  const s5 = save.load()!;
+  assert.equal(s5.money, rich.money, `A5 ${label}: pierde el dinero`);
+  for (const k of KEYS13.filter((k) => !(k in patch) && k !== 'bikes')) assert.deepEqual(s5[k], rich[k], `A5 ${label}: ${k} no se conserva`);
+  if (label === 'job.level') {
+    assert.equal(s5.job, null, 'A5: el contrato imposible no se descarta');
+    assert.equal(store.get(UNREADABLE_KEY), raw5, 'A5: la sección descartada se pierde al autoguardar (no queda copia)');
+    save.save(s5);
+    assert.equal(store.get(UNREADABLE_KEY), raw5, 'A5: el autoguardado pisa la copia');
+  }
+}
+// Una partida que se lee entera no deja copia.
+store.delete(UNREADABLE_KEY);
+save.save(rich);
+save.load();
+assert.equal(store.get(UNREADABLE_KEY), undefined, 'A5: una partida sana deja copia de rescate');
+// Una copia apartada antes (una partida ilegible) no se pisa.
+store.set(UNREADABLE_KEY, '{roto');
+store.set(SAVE_KEY, JSON.stringify({ version: SAVE_VERSION, savedAt: 0, state: { ...rich, job: { ...rich.job, level: 99 } } }));
+save.load();
+assert.equal(store.get(UNREADABLE_KEY), '{roto', 'A5: la copia de rescate pisa una partida ilegible apartada');
+ok('sección imposible: carga, conserva el resto y aparta el original');
 
 console.log(results.map((r, i) => `${String(i + 1).padStart(2)}. ${r}`).join('\n'));
 console.log('\nOK: todo vuelve igual tras cargar, nada a medias, nada en una pared ni en la vía, nada se pisa.');
