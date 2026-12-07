@@ -6,6 +6,7 @@
 // Turno (M–P): si deliver resolviera cada tramo, (M) ve un result en el tramo 1; si el pago no fuera el del turno, (M) ve
 // L3.pay; si parse no validara `leg`, (O) conserva leg 5; si deliveryHint ignorara el turno, (P) no ve «2/3» ni la dirección.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { SAVE_KEY, SAVE_VERSION } from '../src/config/constants.ts';
 import { createInitialState, SaveSystem, type SaveStorage } from '../src/systems/SaveSystem.ts';
 import { DELIVERIES, getDelivery, SHIFTS, type DeliveryDef } from '../src/data/deliveries.ts';
@@ -271,6 +272,16 @@ const shiftAt = (abs: number): DeliveryState => ok(acceptShift(emptyDelivery(), 
   assert.ok(L2.to.address, 'el destino no tiene dirección');
   assert.ok(hint.includes('2/3') && hint.includes(L2.to.label) && hint.includes(L2.to.address!) && hint.includes(clockOf(mid.active!.deadline!)), hint);
   assert.equal(deliveryHint(ok(accept(emptyDelivery(), CAFE.id, H11)).state), `recoge en ${CAFE.from.label}`, 'el suelto cambia');
+}
+
+// WORK-STAB-01 · el vencido se resuelve en la revisión de cada minuto (main.ts reviewAgenda), no sólo al abrir un menú de
+// reparto: si no, el HUD seguía con «antes de las HH:MM» pasada y el turno vivo. Probado en el navegador (e2e --probe);
+// aquí se fija que la llamada siga en su sitio, después de liquidar el trabajo y antes de la pista del HUD.
+{
+  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  const review = main.slice(main.indexOf('const reviewAgenda'), main.indexOf('state.on(\'change\', reviewAgenda)'));
+  const at = review.indexOf('state.expireDelivery()');
+  assert.ok(at > review.indexOf('state.settleJob(now)') && at < review.indexOf('deliveryHint(state.delivery)'), 'main.ts reviewAgenda no resuelve el reparto vencido cada minuto');
 }
 
 console.log('check-reparto: ok');

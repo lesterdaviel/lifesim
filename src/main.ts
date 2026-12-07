@@ -359,6 +359,13 @@ const reviewAgenda = (): void => {
   const settled = !!job?.changed;
   // SIM-01: una falta o un despido recién liquidados se registran ya, sin esperar a medianoche.
   if (settled) syncConsequences();
+  // WORK-STAB-01 · el reparto vencido se resuelve a su minuto, no al abrir el próximo menú de reparto: si no, el turno
+  // seguía vivo (HUD «antes de las HH:MM» pasada, bici de empresa montable) hasta volver a un tablón o un mostrador.
+  const lapsed = fresh ? state.expireDelivery() : undefined;
+  if (lapsed) {
+    phone.notice('Reparto', `Vencido: ${lapsed.lateBy} min fuera de plazo. El paquete vuelve al servicio. Sin pago.`, 'today');
+    services.save.save(state.snapshot);
+  }
   // Lo que dice el jefe de las faltas nuevas o del despido (antes, sólo al abrir el fichaje: Menus.reviewJob).
   const boss = job?.progress ? missedNotice(job.progress, job.missed) : '';
   const missed = boss ? [boss, ...r.missed] : r.missed;
