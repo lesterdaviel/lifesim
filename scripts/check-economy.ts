@@ -1,6 +1,7 @@
 // Compras, tarjeta de transporte, destinos, actividades y el salto de tiempo:
 // `npm run check`. Falla si algo no se cumple.
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { CATALOGS, getCatalog, type Product } from '../src/data/catalogs.ts';
 import { ACTIVITIES, getActivity } from '../src/data/activities.ts';
 import { CHARACTERS } from '../src/data/characters.ts';
@@ -332,4 +333,22 @@ for (const c of CATALOGS) {
   assert.deepEqual([back.money, back.wardrobe, back.appearance.player], [193, ['blazer-entallado', 'vaquero-70', 'zapatilla-retro'], { top: 'blazer-entallado', bottom: 'vaquero-70', shoes: 'zapatilla-retro' }]);
 }
 
-console.log('\nOK: compras, céntimos, tarjeta y recargas, destinos, actividades, salto de tiempo, partidas, barbería, tiendas de ropa, percheros y probador, tatuajes y armario.');
+// ECON-STAB-01 · todo lo que mueve el dinero desde una escena o la interfaz pasa por GameState.as (concepto en el libro
+// de movimientos del móvil): sin él, el apunte sale como «Otros». Cada escritura de `.money` en src/scenes y src/ui ha de
+// estar dentro de un `.as(` abierto en esa línea o en las 3 anteriores. Antes de ECON-STAB-01 fallaba con la moneda a
+// quien vive en la calle y los eventos del trayecto en metro (WorldScene).
+{
+  const loose: string[] = [];
+  for (const dir of ['src/scenes', 'src/ui']) {
+    for (const f of readdirSync(new URL(`../${dir}/`, import.meta.url)).filter((n) => n.endsWith('.ts'))) {
+      const lines = readFileSync(new URL(`../${dir}/${f}`, import.meta.url), 'utf8').split('\n');
+      lines.forEach((l, i) => {
+        if (!/\.money\s*(\+|-)?=[^=]/.test(l) || /\bthis\.money\s*=\s*Array/.test(l)) return;
+        if (!lines.slice(Math.max(0, i - 3), i + 1).some((x) => /\.as[<(]/.test(x))) loose.push(`${dir}/${f}:${i + 1}: ${l.trim()}`);
+      });
+    }
+  }
+  assert.deepEqual(loose, [], `dinero movido sin concepto (GameState.as):\n${loose.join('\n')}`);
+}
+
+console.log('\nOK: compras, céntimos, tarjeta y recargas, destinos, actividades, salto de tiempo, partidas, barbería, tiendas de ropa, percheros y probador, tatuajes y armario, todo con concepto.');

@@ -4968,7 +4968,7 @@ export class WorldScene extends Phaser.Scene {
       }
       this.startTalk(sprite);
       if (pick === 'coin') {
-        state.money = Math.round((state.money - SURVIVOR_COIN) * 100) / 100;
+        state.as(`Moneda · ${s.label}`, () => { state.money = Math.round((state.money - SURVIVOR_COIN) * 100) / 100; });
         dialogue.start(speaker, [thanksLine(s, memory)]);
         remember(true);
       } else {
@@ -6313,7 +6313,7 @@ export class WorldScene extends Phaser.Scene {
     const settle = (choiceId?: string): void => {
       const out = metroEvents.resolve(ev, this.rideContext(), choiceId);
       const { state, clock } = this.services;
-      if (out.money) state.money += out.money;
+      if (out.money) state.as(`Metro · ${ev.name}`, () => { state.money = Math.round((state.money + out.money) * 100) / 100; });
       if (out.energy) state.energy += out.energy;
       if (out.minutes) clock.advanceMinutes(out.minutes);
       this.persist();
