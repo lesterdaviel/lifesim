@@ -934,6 +934,291 @@ function drawFitRopeGondola(ctx: Ctx): void {
   });
 }
 
+// ------------------------------------------------------------- DEC-CYC-01 · ciclismo (design/Decathlon/cic*.jpeg)
+
+const CYC_DECK = '#2a2d33';
+const CYC_SKIRT = '#c8ccd0';
+const PRICE_RED = '#d42a2f';
+const NEON = '#d8ee3a';
+const CYC_BLUE = '#2f5ad8';
+
+/** Etiqueta electrónica roja de precio (cic.jpeg, cic (2).jpeg): marco blanco, banda roja con la cifra en blanco. */
+function redTag(ctx: Ctx, x: number, y: number, price: string, compact = false): void {
+  // Compacta (la peana, un tile de ancho): sin margen, cuatro cifras en 16 px.
+  const pad = compact ? 0 : 1;
+  const w = price.length * 4 + 1 + pad * 2;
+  px(ctx, PALETTE.white, x, y, w, 9);
+  px(ctx, PRICE_RED, x + pad, y + 3, w - pad * 2, 6);
+  digits(ctx, price, x + pad + 1, y + 4, PALETTE.white);
+  textLine(ctx, x + 1, y + 1, w - 3, 5, '#5a5f66');
+}
+
+/**
+ * El podio de la entrada (cic.jpeg), 3 × 3: tarima de techo negro y zócalo gris claro con la placa negra de la marca, un
+ * maniquí agachado sobre una bici de carretera negra (casco blanco, chaleco amarillo, mangas azules, culote negro y
+ * zapatillas blancas), la etiqueta roja de 4499 y, detrás a la derecha, el panel alto retroiluminado del bosque con la
+ * carretera de curvas.
+ */
+function drawCycPodium(ctx: Ctx): void {
+  const w = TILE * 3;
+  const h = TILE * 3;
+  // Panel de luz: marco de aluminio, cielo, abetos oscuros y la carretera que serpentea.
+  px(ctx, '#9aa0a6', 31, 0, 16, 40);
+  px(ctx, '#bfe0f4', 32, 1, 14, 12);
+  px(ctx, '#e8f4fa', 33, 3, 6, 2);
+  for (let i = 0; i < 4; i++) {
+    const tx = 33 + i * 3;
+    for (let y = 6 + (i % 2) * 2; y < 30; y++) {
+      const half = Math.min(2, Math.floor((y - 6) / 5));
+      px(ctx, i % 2 ? '#2f5a3a' : '#24472e', tx - half, y, 1 + half * 2, 1);
+    }
+  }
+  px(ctx, '#4f8a3a', 32, 24, 14, 14);
+  for (let i = 0; i < 30; i++) px(ctx, '#3a6e2e', 32 + ((i * 7) % 14), 24 + ((i * 5 + i * i) % 14));
+  for (let y = 26; y < 38; y++) px(ctx, '#8a9096', 34 + Math.round(Math.sin(y * 0.6) * 3) + 4, y, 2, 1);
+  textLine(ctx, 35, 5, 7, 2, PALETTE.white);
+  // Tarima: sombra, techo negro, zócalo claro y la placa negra con la marca en blanco.
+  px(ctx, 'rgba(0,0,0,0.25)', 1, h - 3, w - 2, 3);
+  px(ctx, CYC_DECK, 1, 34, w - 2, 6);
+  px(ctx, shade(CYC_DECK, 0.12), 1, 34, w - 2, 1);
+  px(ctx, CYC_SKIRT, 1, 40, w - 2, 6);
+  px(ctx, shade(CYC_SKIRT, 0.1), 1, 40, w - 2, 1);
+  px(ctx, '#7a7e84', 16, 40, 1, 6);
+  px(ctx, '#7a7e84', 32, 40, 1, 6);
+  px(ctx, FIT_BLACK, 4, 40, 13, 6);
+  textLine(ctx, 5, 42, 10, 7, PALETTE.white);
+  // La bici, de perfil hacia la izquierda, negra con las llantas altas.
+  drawParkedBike(ctx, 5, 36, FIT_BLACK, 6, 17);
+  // El maniquí: zapatilla en el pedal, pierna, torso agachado sobre el manillar y el casco blanco.
+  px(ctx, PALETTE.white, 15, 31, 3, 2);
+  px(ctx, FIT_BLACK, 16, 24, 3, 8);
+  px(ctx, FIT_BLACK, 17, 21, 5, 4);
+  px(ctx, '#e8d84a', 11, 18, 10, 5);
+  px(ctx, shade('#e8d84a', 0.15), 12, 18, 6, 1);
+  px(ctx, CYC_BLUE, 8, 21, 5, 2);
+  px(ctx, CYC_BLUE, 7, 22, 2, 4);
+  px(ctx, '#d8dadc', 7, 25, 2, 2);
+  px(ctx, '#d8dadc', 8, 15, 4, 4);
+  px(ctx, PALETTE.white, 7, 14, 6, 3);
+  px(ctx, '#9aa0a6', 8, 15, 4, 1);
+  redTag(ctx, 22, 37, '4499');
+}
+
+/**
+ * Peana blanca de tapa perforada con la bici vista de frente (cic (2).jpeg), un tile por tramo: 0, el de delante, con la
+ * rueda y el manillar de cabras; 1, el cuadro plateado y el sillín; 2, la rueda de atrás y la etiqueta roja de 3999.
+ */
+function drawCycPlinth(ctx: Ctx, v: number): void {
+  px(ctx, 'rgba(0,0,0,0.2)', 2, 14, 12, 2);
+  px(ctx, '#b4b8bc', 2, 12, 12, 3);
+  px(ctx, '#eef0f2', 2, v === 0 ? 3 : 0, 12, v === 0 ? 10 : 13);
+  if (v === 0) px(ctx, PALETTE.white, 2, 3, 12, 1);
+  for (let y = v === 0 ? 5 : 2; y < 12; y += 4) for (const x of [4, 11]) px(ctx, '#7a7e84', x, y);
+  // La rueda, de canto: una línea negra a lo largo de la peana.
+  px(ctx, FIT_BLACK, 7, v === 0 ? 4 : 0, 2, v === 0 ? 9 : 12);
+  if (v === 0) {
+    px(ctx, FIT_BLACK, 3, 1, 10, 2);
+    px(ctx, FIT_BLACK, 3, 3, 2, 3);
+    px(ctx, FIT_BLACK, 11, 3, 2, 3);
+    px(ctx, '#4a4e56', 6, 0, 4, 2);
+  } else if (v === 1) {
+    px(ctx, '#c8ccd0', 6, 1, 4, 9);
+    px(ctx, '#e8eaec', 6, 1, 2, 9);
+    px(ctx, FIT_BLACK, 5, 0, 6, 2);
+  } else {
+    px(ctx, '#a8adb2', 6, 0, 4, 3);
+    redTag(ctx, 0, 3, '3999', true);
+  }
+}
+
+/** Un casco de 5 × 4 de frente: cúpula del color, las rejillas oscuras y el canto de abajo. */
+function helmet(ctx: Ctx, x: number, y: number, c: string): void {
+  px(ctx, c, x + 1, y, 3, 1);
+  px(ctx, c, x, y + 1, 5, 3);
+  px(ctx, shade(c, c === FIT_BLACK ? 0.2 : -0.25), x + 1, y + 1, 1, 1);
+  px(ctx, shade(c, c === FIT_BLACK ? 0.2 : -0.25), x + 3, y + 1, 1, 1);
+  px(ctx, shade(c, -0.35), x, y + 3, 5, 1);
+}
+
+/**
+ * Pared de cascos (cic (2).jpeg), 2 × 2: lama gris con tres baldas de cascos blancos y negros (alguno azul, verde oliva
+ * o con visera) y sus etiquetas. 0, con el cartel amarillo de «Primer Precio Técnico 24,99»; 1, con
+ * las cabezas grises de maniquí arriba y las cajas kraft de los cascos abajo.
+ */
+function drawCycHelmetWall(ctx: Ctx, v: number): void {
+  const w = TILE * 2;
+  px(ctx, 'rgba(0,0,0,0.25)', 1, 30, w - 2, 2);
+  px(ctx, '#8a9096', 0, 3, w, 28);
+  px(ctx, '#d8dadc', 1, 4, w - 2, 25);
+  for (let y = 6; y < 28; y += 3) px(ctx, shade('#d8dadc', -0.08), 1, y, w - 2, 1);
+  px(ctx, '#eef0f2', 0, 28, w, 3);
+  const rows = v === 0 ? [13, 20] : [6, 13, 20];
+  const sets = [[PALETTE.white, FIT_BLACK, PALETTE.white, '#5a6a3a', PALETTE.white], [FIT_BLACK, PALETTE.white, CYC_BLUE, FIT_BLACK, PALETTE.white], [PALETTE.white, PALETTE.white, FIT_BLACK, PALETTE.white, FIT_BLACK]];
+  rows.forEach((y, r) => {
+    px(ctx, '#b4b8bc', 1, y + 4, w - 2, 1);
+    sets[(r + v) % 3].forEach((c, i) => {
+      if (v === 1 && r === 0) {
+        // Cabezas de maniquí con el casco puesto.
+        px(ctx, '#9aa0a6', 2 + i * 6, y + 2, 4, 3);
+        helmet(ctx, 2 + i * 6 - 0, y - 1, c);
+      } else helmet(ctx, 2 + i * 6, y, c);
+      px(ctx, PALETTE.white, 3 + i * 6, y + 5, 3, 1);
+    });
+  });
+  if (v === 0) {
+    // El cartel con su cifra ocupa casi todo el ancho del módulo: la pantalla de la foto no cabe sin taparla.
+    pptSign(ctx, 1, 4, '24,99');
+  } else {
+    for (let i = 0; i < 4; i++) {
+      px(ctx, shade(KRAFT, (i % 2) * 0.06 - 0.03), 2 + i * 7, 24, 6, 4);
+      px(ctx, shade(KRAFT, 0.12), 2 + i * 7, 24, 6, 1);
+    }
+  }
+}
+
+/**
+ * Textil de ciclismo (cic.jpeg), 2 × 2. 0: la barra de maillots, culotes y chaquetas (negro, amarillo flúor, azul,
+ * blanco) con un maniquí con casco a la izquierda; 1: el módulo de lama perforada con guantes y culotes negros en sus
+ * ganchos, la banderola azul de «Ciclismo» y el cartel amarillo de «Deporte de calidad a precio accesible».
+ */
+function drawCycApparel(ctx: Ctx, v: number): void {
+  const w = TILE * 2;
+  px(ctx, 'rgba(0,0,0,0.25)', 1, 30, w - 2, 2);
+  if (v === 0) {
+    px(ctx, '#9aa0a6', 9, 5, w - 10, 1);
+    px(ctx, '#7a7e84', 9, 5, 1, 26);
+    px(ctx, '#7a7e84', w - 2, 5, 1, 26);
+    const cloth = [FIT_BLACK, NEON, FIT_BLACK, CYC_BLUE, PALETTE.white, FIT_BLACK, NEON];
+    cloth.forEach((c, i) => {
+      const x = 11 + i * 3;
+      px(ctx, '#5a5f66', x + 1, 6, 1, 1);
+      px(ctx, c, x, 7, 3, i % 3 === 1 ? 12 : 15);
+      px(ctx, shade(c, c === FIT_BLACK ? 0.15 : -0.15), x + 2, 8, 1, 10);
+    });
+    // Maniquí negro con casco blanco.
+    px(ctx, '#b4b8bc', 3, 28, 5, 2);
+    px(ctx, FIT_BLACK, 4, 8, 4, 20);
+    px(ctx, FIT_BLACK, 3, 9, 6, 8);
+    px(ctx, '#3a3e46', 4, 9, 1, 7);
+    px(ctx, '#d8dadc', 4, 4, 4, 4);
+    px(ctx, PALETTE.white, 3, 3, 6, 3);
+  } else {
+    px(ctx, '#7a7e84', 0, 6, w, 25);
+    px(ctx, '#e6e8ea', 1, 7, w - 2, 22);
+    for (let y = 9; y < 28; y += 3) for (let x = 3; x < w - 2; x += 3) px(ctx, '#b4b8bc', x, y);
+    px(ctx, SIGN_BLUE, 0, 0, 14, 6);
+    textLine(ctx, 2, 2, 9, 3, PALETTE.white);
+    px(ctx, PPT_YELLOW, 18, 8, 12, 11);
+    textLine(ctx, 19, 10, 9, 2, PALETTE.ink);
+    textLine(ctx, 19, 12, 8, 6, PALETTE.ink);
+    textLine(ctx, 19, 14, 9, 1, PALETTE.ink);
+    for (let r = 0; r < 2; r++) for (let i = 0; i < 3; i++) {
+      const x = 3 + i * 5;
+      const y = 9 + r * 9;
+      px(ctx, '#5a5f66', x + 1, y, 1, 1);
+      px(ctx, FIT_BLACK, x, y + 1, 3, r === 0 ? 4 : 6);
+      px(ctx, PALETTE.white, x, y + (r === 0 ? 5 : 7), 3, 1);
+    }
+    for (let i = 0; i < 4; i++) {
+      px(ctx, FIT_BLACK, 18 + i * 3, 21, 2, 5);
+      px(ctx, NEON, 18 + i * 3, 21, 2, 1);
+    }
+    px(ctx, '#3a3e46', 0, 28, w, 3);
+  }
+}
+
+/**
+ * Tarima baja blanca con dos bicis de perfil (cic (2).jpeg, al fondo), 3 × 2: 0, la de carretera azul y una gravel
+ * negra, con las etiquetas amarilla y blanca de 269 y 399; 1, una eléctrica verde oliva y otra plateada.
+ */
+function drawCycBikeDeck(ctx: Ctx, v: number): void {
+  const w = TILE * 3;
+  px(ctx, 'rgba(0,0,0,0.25)', 1, 30, w - 2, 2);
+  px(ctx, '#b4b8bc', 1, 27, w - 2, 4);
+  px(ctx, '#eef0f2', 1, 25, w - 2, 3);
+  px(ctx, PALETTE.white, 1, 25, w - 2, 1);
+  const [a, b] = v === 0 ? [CYC_BLUE, FIT_BLACK] : ['#6a7a4a', '#b4b8bc'];
+  drawParkedBike(ctx, 2, 25, a, 6, 13);
+  drawParkedBike(ctx, 24, 25, b, 6, 13);
+  if (v === 1) {
+    px(ctx, FIT_BLACK, 8, 18, 5, 2);
+    px(ctx, '#3a3e46', 30, 18, 5, 2);
+  }
+  px(ctx, PPT_YELLOW, 4, 27, 9, 4);
+  digits(ctx, v === 0 ? '269' : '899', 5, 27, PALETTE.ink);
+  px(ctx, PALETTE.white, 26, 27, 13, 4);
+  digits(ctx, v === 0 ? '399' : '1299', 27, 27, PALETTE.ink);
+}
+
+/**
+ * Zona de rodillo (cic (2).jpeg), 2 × 2: estera negra, bici de carretera azul con la rueda de atrás quitada sobre el
+ * rodillo inteligente negro y, detrás a la derecha, el cartel vertical rojo de «Listo para rodar» con su foto oscura.
+ */
+function drawCycTrainer(ctx: Ctx): void {
+  const w = TILE * 2;
+  px(ctx, CYC_DECK, 0, 24, w, 8);
+  px(ctx, shade(CYC_DECK, 0.1), 0, 24, w, 1);
+  // Cartel rojo vertical.
+  px(ctx, '#7a7e84', 23, 0, 1, 24);
+  px(ctx, PRICE_RED, 24, 0, 8, 22);
+  textLine(ctx, 25, 2, 6, 3, PALETTE.white);
+  textLine(ctx, 25, 4, 5, 7, PALETTE.white);
+  px(ctx, '#23262e', 25, 8, 6, 8);
+  px(ctx, CYC_BLUE, 26, 11, 2, 3);
+  px(ctx, '#4ab87a', 28, 12, 2, 2);
+  textLine(ctx, 25, 18, 6, 4, PALETTE.white);
+  // Rodillo: la caja negra con el volante, donde iría la rueda de atrás.
+  px(ctx, FIT_BLACK, 2, 20, 8, 7);
+  px(ctx, '#3a3e46', 3, 21, 6, 1);
+  px(ctx, '#5a5f66', 5, 23, 2, 2);
+  px(ctx, FIT_BLACK, 1, 27, 10, 2);
+  drawParkedBike(ctx, 2, 27, CYC_BLUE, 6, 13);
+}
+
+/** Atril alto con tableta (cic (2).jpeg), 1 × 2: tres patas negras finas y la tableta inclinada con la pantalla encendida. */
+function drawCycTabletStand(ctx: Ctx): void {
+  px(ctx, 'rgba(0,0,0,0.2)', 3, 30, 10, 2);
+  px(ctx, FIT_BLACK, 4, 14, 1, 17);
+  px(ctx, FIT_BLACK, 11, 14, 1, 17);
+  px(ctx, FIT_BLACK, 7, 14, 2, 15);
+  px(ctx, FIT_BLACK, 3, 12, 10, 3);
+  px(ctx, FIT_BLACK, 2, 6, 11, 7);
+  px(ctx, '#3a6ad8', 3, 7, 9, 5);
+  px(ctx, '#9fc4f4', 4, 8, 4, 1);
+  textLine(ctx, 4, 10, 6, 3, '#d8e4f4');
+}
+
+/** Torre negra de gafas de ciclismo (cic (2).jpeg), 1 × 2: cinco filas de gafas con lentes de colores y su cabecera. */
+function drawCycGlassesTower(ctx: Ctx): void {
+  px(ctx, 'rgba(0,0,0,0.25)', 2, 30, 12, 2);
+  px(ctx, FIT_BLACK, 3, 2, 10, 29);
+  px(ctx, '#3a3e46', 3, 2, 10, 1);
+  px(ctx, PALETTE.white, 4, 3, 8, 2);
+  const lenses = ['#e8883a', '#3fd8b8', FIT_BLACK, '#e05aa8', '#5aa8e0'];
+  lenses.forEach((c, i) => {
+    const y = 7 + i * 4;
+    px(ctx, '#5a5f66', 4, y + 2, 8, 1);
+    px(ctx, c, 5, y, 2, 2);
+    px(ctx, c, 9, y, 2, 2);
+    px(ctx, PALETTE.white, 7, y, 2, 1);
+  });
+}
+
+/** Cajas kraft de bici apiladas (cic (2).jpeg), 1 × 1: dos cajas con la bici dibujada en negro y la cinta. */
+function drawCycBoxStack(ctx: Ctx): void {
+  px(ctx, 'rgba(0,0,0,0.25)', 1, 14, 15, 2);
+  px(ctx, shade(KRAFT, -0.06), 1, 7, 14, 8);
+  px(ctx, KRAFT, 2, 1, 12, 7);
+  px(ctx, shade(KRAFT, 0.12), 2, 1, 12, 1);
+  px(ctx, shade(KRAFT, -0.25), 1, 7, 14, 1);
+  for (const [x, y] of [[4, 9], [5, 3]] as const) {
+    px(ctx, FIT_BLACK, x, y + 2, 2, 2);
+    px(ctx, FIT_BLACK, x + 5, y + 2, 2, 2);
+    px(ctx, FIT_BLACK, x + 1, y + 1, 5, 1);
+  }
+  px(ctx, '#e8dcc0', 7, 1, 2, 14);
+}
+
 // ------------------------------------------------------------- la nave por fuera (Alpha-09)
 
 /** Letras de 5 × 7 del rótulo de la fachada: sólo las de la palabra. */
@@ -1090,4 +1375,14 @@ export function buildStoreTextures(scene: Phaser.Scene): void {
   make(scene, 'prop-shop-basket', TILE, TILE, drawShopBasket);
   for (let v = 0; v < 2; v++) make(scene, `prop-fit-kit-shelf-${v}`, TILE * 2, TILE * 2, (ctx) => drawFitKitShelf(ctx, v));
   make(scene, 'prop-fit-rope-gondola', TILE * 2, TILE * 2, drawFitRopeGondola);
+  // DEC-CYC-01 · ciclismo.
+  make(scene, 'prop-cyc-podium', TILE * 3, TILE * 3, drawCycPodium);
+  for (let v = 0; v < 3; v++) make(scene, `prop-cyc-plinth-${v}`, TILE, TILE, (ctx) => drawCycPlinth(ctx, v));
+  for (let v = 0; v < 2; v++) make(scene, `prop-cyc-helmet-wall-${v}`, TILE * 2, TILE * 2, (ctx) => drawCycHelmetWall(ctx, v));
+  for (let v = 0; v < 2; v++) make(scene, `prop-cyc-apparel-${v}`, TILE * 2, TILE * 2, (ctx) => drawCycApparel(ctx, v));
+  for (let v = 0; v < 2; v++) make(scene, `prop-cyc-bike-deck-${v}`, TILE * 3, TILE * 2, (ctx) => drawCycBikeDeck(ctx, v));
+  make(scene, 'prop-cyc-trainer', TILE * 2, TILE * 2, drawCycTrainer);
+  make(scene, 'prop-cyc-tablet-stand', TILE, TILE * 2, drawCycTabletStand);
+  make(scene, 'prop-cyc-glasses-tower', TILE, TILE * 2, drawCycGlassesTower);
+  make(scene, 'prop-cyc-box-stack', TILE, TILE, drawCycBoxStack);
 }

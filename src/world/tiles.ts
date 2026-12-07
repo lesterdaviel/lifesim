@@ -438,6 +438,17 @@ export const PROPS: Readonly<Record<PropKind, PropDef>> = {
   'shop-basket': { key: 'prop-shop-basket', tilesHigh: 1 },
   'fit-kit-shelf': { key: 'prop-fit-kit-shelf', tilesHigh: 2, tilesWide: 2, variants: 2 },
   'fit-rope-gondola': { key: 'prop-fit-rope-gondola', tilesHigh: 2, tilesWide: 2 },
+  // DEC-CYC-01 · ciclismo (design/Decathlon/cic*.jpeg): decorado de exposición, sólo choca la fila base. La peana de la
+  // bici de frente va en tres tiles seguidos (0 delante, 1 cuadro, 2 detrás con el precio), cada uno su fila base.
+  'cyc-podium': { key: 'prop-cyc-podium', tilesHigh: 3, tilesWide: 3, shadow: [44, 4] },
+  'cyc-plinth': { key: 'prop-cyc-plinth', tilesHigh: 1, variants: 3, defaultVariant: 1 },
+  'cyc-helmet-wall': { key: 'prop-cyc-helmet-wall', tilesHigh: 2, tilesWide: 2, variants: 2 },
+  'cyc-apparel': { key: 'prop-cyc-apparel', tilesHigh: 2, tilesWide: 2, variants: 2 },
+  'cyc-bike-deck': { key: 'prop-cyc-bike-deck', tilesHigh: 2, tilesWide: 3, variants: 2 },
+  'cyc-trainer': { key: 'prop-cyc-trainer', tilesHigh: 2, tilesWide: 2 },
+  'cyc-tablet-stand': { key: 'prop-cyc-tablet-stand', tilesHigh: 2 },
+  'cyc-glasses-tower': { key: 'prop-cyc-glasses-tower', tilesHigh: 2 },
+  'cyc-box-stack': { key: 'prop-cyc-box-stack', tilesHigh: 1 },
   // HOSP-01 · Hospital General (data/hospitalVenues.ts, world/HospitalArt): sólo la fila base de cada mueble choca.
   'hosp-bed': { key: 'prop-hosp-bed', tilesHigh: 2, shadow: [12, 3] },
   'er-bed': { key: 'prop-er-bed', tilesHigh: 2, shadow: [12, 3] },

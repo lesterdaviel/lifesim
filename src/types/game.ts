@@ -259,6 +259,16 @@ export type PropKind =
   | 'shop-basket'
   | 'fit-kit-shelf'
   | 'fit-rope-gondola'
+  // DEC-CYC-01 · sección de ciclismo de Decathlon (design/Decathlon/cic*.jpeg, world/StoreArt).
+  | 'cyc-podium'
+  | 'cyc-plinth'
+  | 'cyc-helmet-wall'
+  | 'cyc-apparel'
+  | 'cyc-bike-deck'
+  | 'cyc-trainer'
+  | 'cyc-tablet-stand'
+  | 'cyc-glasses-tower'
+  | 'cyc-box-stack'
   // Hospital General de Vallesco (data/hospitalVenues.ts, world/HospitalArt.ts). 'dept-sign' ya es de Decathlon: el
   // rótulo de servicio del hospital es 'hosp-sign'. La ambulancia es decorado: sólo choca su fila base.
   | 'hosp-bed'

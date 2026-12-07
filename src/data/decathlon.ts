@@ -157,13 +157,29 @@ export const SECTORS: readonly Sector[] = [
     sign: [67, 14],
   },
   {
+    // DEC-CYC-01 · como en las fotos (design/Decathlon/cic.jpeg, cic (2).jpeg): al fondo, el textil (lama con guantes y
+    // culotes, barra de maillots con su maniquí) y la pared de cascos con el «Primer Precio Técnico» y la pantalla; al
+    // entrar desde el lateral derecho, el podio del maniquí en bici con el panel del bosque; en el eje, la peana blanca
+    // larga con la bici de frente y su precio rojo (ahí se compra: terminal); contra el muro, tarimas bajas con bicis de
+    // perfil; abajo, la zona de rodillo con el cartel rojo y el atril con tableta, cajas de bici, la torre de gafas y otra
+    // barra de textil. Todo decorado de exposición: sólo choca su fila base, y entre muebles quedan pasos de un tile o más.
     id: 'ciclismo', name: 'Ciclismo', plan: 'Ciclismo', family: 'ciclismo', rect: R(63, 15, 74, 33),
     props: [
-      ...all('bike-stand', [[63, 17], [67, 17], [63, 21], [67, 21], [63, 25], [67, 25], [63, 29], [67, 29]]),
-      ...col('shelf-run', 72, 17, 21), ...col('shelf-run', 72, 24, 29), at('exercise-bike', 73, 32),
+      { ...at('cyc-apparel', 63, 16), variant: 1 }, { ...at('cyc-apparel', 65, 16), variant: 0 },
+      // Tres módulos de cascos: x 73–74 queda de paso (la vuelta de Segunda Vida por el muro, check-decathlon §6).
+      ...[0, 1, 0].map((v, i) => ({ ...at('cyc-helmet-wall', 67 + i * 2, 16), variant: v })),
+      at('cyc-podium', 64, 20),
+      ...[0, 1, 2].map((v) => ({ ...at('cyc-plinth', 68, 19 + v), variant: v })),
+      at('cyc-glasses-tower', 70, 22),
+      { ...at('cyc-bike-deck', 72, 20), variant: 0 }, { ...at('cyc-bike-deck', 72, 24), variant: 1 },
+      at('cyc-box-stack', 63, 24), at('cyc-box-stack', 74, 28),
+      at('cyc-trainer', 64, 27), at('cyc-tablet-stand', 66, 27),
+      { ...at('cyc-apparel', 68, 30), variant: 0 }, at('mannequin', 71, 30),
+      { ...at('cyc-bike-deck', 64, 32), variant: 1 },
     ],
-    browse: [[66, 19, 'up'], [70, 23, 'left'], [66, 27, 'up'], [71, 32, 'right']],
-    look: { tx: 72, ty: 19, lines: ['Cascos, cámaras de repuesto y luces. La talla de la cámara la pone en el neumático, en números pequeñísimos.'] },
+    browse: [[70, 17, 'up'], [67, 20, 'right'], [71, 22, 'left'], [71, 24, 'right'], [65, 28, 'up'], [69, 31, 'up']],
+    look: { tx: 65, ty: 20, lines: ['Un maniquí agachado sobre una bici de carretera negra, con casco blanco y chaleco amarillo, delante de un panel con un bosque y una carretera de curvas. La etiqueta roja dice 4499.', 'Al fondo, una pared entera de cascos blancos y negros: «Primer Precio Técnico, 24,99». La talla de la cámara la pone en el neumático, en números pequeñísimos.'] },
+    sign: [64, 23],
   },
   // ------------------------------------------------------------------ banda central de arriba (entre norte y transversal)
   {
@@ -455,8 +471,9 @@ export const DECATHLON_STORE: LocationDef = {
   spawns: { entry: { ...EXIT, facing: 'up' } },
   npcs: [],
   racks: RACKS,
-  // BICI-02 · en la sección de ciclismo, junto a la fila de bicis expuestas: la venta de la bici propia.
-  terminals: [{ tx: 67, ty: 21, name: 'Bicis · Ciclismo', catalog: 'decathlon-bicis' }],
+  // BICI-02 · en la sección de ciclismo: la venta de la bici propia. DEC-CYC-01: en la etiqueta roja de la peana de la
+  // bici de frente (cic (2).jpeg), que se lee y se paga desde el paso de delante (68, 22).
+  terminals: [{ tx: 68, ty: 21, name: 'Bicis · Ciclismo', catalog: 'decathlon-bicis' }],
   // DEC-06 · los probadores del jugador: los mismos puntos de los clientes, delante de cada cabina.
   fittings: FITTING_ROOMS.map((f, i) => ({ point: `${P}_FITTING_${TWO(i)}`, store: 'decathlon', name: fittingName(f) })),
   inspects: SECTORS.map((s): InspectDef => ({ tx: s.look.tx, ty: s.look.ty, name: s.name, lines: s.look.lines })),
