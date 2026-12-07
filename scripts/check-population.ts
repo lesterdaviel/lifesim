@@ -17,6 +17,10 @@ import { seededRng } from '../src/systems/MetroDaily.ts';
 import { NAMED_PEOPLE, NAMED_RELATIONSHIPS } from '../src/data/namedPeople.ts';
 import { namedRelation, tiesOf } from '../src/systems/People.ts';
 import { Conversation, ChatLog } from '../src/systems/Chat.ts';
+import { Crowd, profileFor, type Agent, type Clock } from '../src/systems/Crowd.ts';
+import { placeInfo } from '../src/systems/Places.ts';
+import { offCamera } from '../src/systems/Recovery.ts';
+const FAR_AWAY = { tx: -999, ty: -999 };
 // world/HumanArt no se carga en node (imports sin extensión): lo que no fija un aspecto sale del id igual que en colorsOf().
 const FALLBACK_SKINS = ['#e3b692', '#d3a17c', '#b98462', '#96654a', '#f0caa8'];
 function fnv(text: string): number {
@@ -149,6 +153,40 @@ for (const b of ['couple', 'friends']) assert.ok(bonds.has(b as never), `ningún
 const gap = gapSum / gaps;
 assert.ok(gap < 3, `los grupos se separan al andar: ${gap.toFixed(2)} tiles de media`);
 assert.equal(pathFailures, 0);
+
+// ------------------------------------------------ NPC-LIFE-01: en un local, nadie se borra a la vista lejos de la puerta
+// Quien se va y se queda sin camino (ruta imposible: Crowd.route devuelve []) no desaparece donde está: sigue hasta la
+// puerta o hasta que no se le vea. Y quien está quieto sin camino y no se va, no se toca.
+{
+  const cafe = placeInfo('cafe')!;
+  const room = getLocation(cafe.interior!);
+  const crowd = new Crowd(room, cafe, profileFor('cafe')!, seededRng(17));
+  const doorDist = (t: { x: number; y: number }): number => Math.min(...room.portals.map((p) => Math.hypot(p.tx - t.x, p.ty - t.y)));
+  let clock: Clock = { day: 3, hour: 10, minute: 0 };
+  crowd.populate(clock, FAR_AWAY);
+  let a: Agent | undefined;
+  for (let ms = 0; !a && ms < 60 * 500; ms += 100) {
+    crowd.update(100, clock, FAR_AWAY);
+    a = crowd.agents.find((x) => x.kind === 'visitor' && !x.leaving && !x.talking && !x.leader && doorDist(x) > 4);
+  }
+  assert.ok(a, 'café: nadie lejos de la puerta');
+  const still = crowd.agents.find((x) => x !== a && !x.leaving && x.path.length === 0 && !x.talking);
+  const eye = { tx: Math.round(a.x), ty: Math.round(a.y) };
+  (crowd as unknown as { leave(x: Agent): void }).leave(a);
+  a.path = [];
+  crowd.update(100, clock, eye);
+  assert.ok(crowd.agents.includes(a), `café: #${a.id} se va sin camino y se borra a la vista a ${doorDist(a).toFixed(1)} tiles de la puerta`);
+  if (still) assert.ok(crowd.agents.includes(still), `café: #${still.id} quieto y sin irse desaparece`);
+  let lastAt = { x: a.x, y: a.y };
+  for (let ms = 0; crowd.agents.includes(a) && ms < 30 * 500; ms += 100) {
+    lastAt = { x: a.x, y: a.y };
+    crowd.update(100, clock, eye);
+    if (ms % 500 === 400) clock = { ...clock, minute: clock.minute + 1 };
+  }
+  assert.ok(!crowd.agents.includes(a), `café: #${a.id} se queda varado para siempre`);
+  assert.ok(doorDist(lastAt) <= 1.5 || offCamera({ tx: lastAt.x, ty: lastAt.y }, eye), `café: #${a.id} se borra a la vista en ${lastAt.x.toFixed(1)},${lastAt.y.toFixed(1)}`);
+  console.log(`café: quien se va sin camino no se borra a la vista; sale a ${doorDist(lastAt).toFixed(1)} tiles de la puerta`);
+}
 
 // ------------------------------------------------ personajes con nombre, intactos
 for (const c of CHARACTERS) {

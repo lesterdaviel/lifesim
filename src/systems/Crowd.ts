@@ -141,6 +141,20 @@ export function targetAt(place: PlaceInfo, profile: PopulationProfile, clock: Cl
 
 // ---------------------------------------------------------------- agentes
 
+/** NPC-LIFE-01 · cuánto puede esperar a la vista quien se va sin camino antes del último intento de buscar salida. */
+export const STRANDED_MS = 30_000;
+
+/**
+ * NPC-LIFE-01 · quien se va y se quedó sin camino a la vista: ¿toca buscar salida ahora? Una vez por segundo; pasado
+ * STRANDED_MS, un último intento y ya no más (se queda donde está hasta que no se le vea: nunca se borra a la vista).
+ */
+export function retryEscape(a: Agent, elapsed: number): boolean {
+  a.stranded ??= elapsed;
+  if (elapsed < (a.reroute ?? 0)) return false;
+  a.reroute = elapsed - a.stranded >= STRANDED_MS ? Infinity : elapsed + 1_000;
+  return true;
+}
+
 export interface Agent {
   id: number;
   /** `street`: quien vive en la calle (systems/StreetSurvival): no hace viajes ni cuenta para la gente que pasa. */
@@ -160,6 +174,10 @@ export interface Agent {
    * dirección (dx, dy), por la calle que sigue fuera del mapa. Sólo el dibujo: la posición (x, y) se queda en el borde.
    */
   outside?: { dx: number; dy: number; k: number };
+  /** NPC-LIFE-01 · se va pero se quedó sin camino a la vista: `elapsed` del próximo intento de buscar salida (uno por segundo). */
+  reroute?: number;
+  /** NPC-LIFE-01 · `elapsed` desde el que lleva así; pasado STRANDED_MS se hace un último intento y ya sólo se espera a no ser visto. */
+  stranded?: number;
   dir: Facing;
   moving: boolean;
   state: string;
@@ -499,8 +517,17 @@ export class Crowd {
     }
     for (let i = this.agents.length - 1; i >= 0; i--) {
       const a = this.agents[i];
-      // Sale por la puerta. Si no encontró camino (cuenta en pathFailures), se va igual: nadie se queda atascado.
-      if (a.leaving && a.path.length === 0 && !a.talking) this.remove(i);
+      // Sale por la puerta. NPC-LIFE-01: sin camino y a la vista lejos de ella no se borra ahí: vuelve a buscarla (sin
+      // contar otro pathFailures) y, si no hay ruta, espera a que no se le vea.
+      if (!a.leaving || a.path.length > 0 || a.talking) continue;
+      if (!this.atDoor(a) && !offCamera({ tx: a.x, ty: a.y }, this.player)) {
+        if (!retryEscape(a, this.elapsed)) continue;
+        const here = { tx: Math.round(a.x), ty: Math.round(a.y) };
+        const out = tilePath(this.loc, here, this.door, this.blocked) ?? tilePath(this.loc, here, this.door);
+        if (out && out.length > 1) a.path = out.slice(1);
+        continue;
+      }
+      this.remove(i);
     }
   }
 

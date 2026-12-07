@@ -606,6 +606,11 @@ export interface PointDef {
   facing?: Facing;
   /** Puesto de uso (data/stations.ts): qué se hace aquí, cuánto rato y con qué movimiento. */
   use?: string;
+  /**
+   * NPC-LIFE-01 · aquí se entra o se sale de algo sin puerta dibujada (el coche aparcado de al lado): alguien puede
+   * aparecer o irse en este tile a la vista, como en un `entrance`/`exit` (StreetLife.accessTiles, check-edge-continuity).
+   */
+  access?: boolean;
 }
 
 /** Monumento procedural en una huella de tiles; el relieve puede tener varias capas de dibujo. */

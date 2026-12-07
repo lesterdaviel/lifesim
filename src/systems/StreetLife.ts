@@ -14,7 +14,7 @@ import { workingAt, isOpen, placeInfo, placeOfPoint, type PlaceInfo } from './Pl
 import { route, tilePath } from './Navigation.ts';
 import { besideTile, identity, nextCustomer } from './Service.ts';
 import { ROADWAY, isWalkable } from './LocationSystem.ts';
-import { levelAt, profileFor, stride, type Agent, type Clock } from './Crowd.ts';
+import { levelAt, profileFor, retryEscape, stride, type Agent, type Clock } from './Crowd.ts';
 import { DOG_LOOKS } from '../data/wildlife.ts';
 import { lookWeights, profileAt } from './Districts.ts';
 import { zoneAt, zonePull } from './Zones.ts';
@@ -362,6 +362,8 @@ export class StreetLife {
   private readonly edges: string[];
   /** CITY-FIX-01 · tiles de los puntos `edge`: por ahí se entra y se sale andando del barrio (offMapSteps). */
   private readonly edgeTiles: ReadonlySet<string>;
+  /** NPC-LIFE-01 · tiles (y sus vecinos) donde se entra o se sale de algo: puertas, salidas, spawns y portales. */
+  private readonly accessTiles: ReadonlySet<string>;
   private rng: Rng;
   private readonly baseRng: Rng;
   /** Quién tiene cada asiento o sitio para estar (reservado de camino u ocupado): uno, nunca dos. */
@@ -512,6 +514,8 @@ export class StreetLife {
     this.waves = (profile.bursts ?? []).map(() => ({ pending: 0, release: 0, train: -1 }));
     this.edges = [...this.graph].filter((id) => loc.points?.[id]?.kind === 'edge');
     this.edgeTiles = new Set(this.edges.map((id) => `${loc.points![id].tx},${loc.points![id].ty}`));
+    const doors = [...Object.values(loc.points ?? {}).filter((p) => p.kind === 'entrance' || p.kind === 'exit' || p.access), ...Object.values(loc.spawns), ...loc.portals];
+    this.accessTiles = new Set(doors.flatMap((t) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => `${t.tx + dx},${t.ty + dy}`)));
     this.places = PLACES.map((p) => placeInfo(p.id)!).filter((p) => p.locationId === loc.id);
     this.services = (profile.tableService ?? []).map((terrace) => {
       const post = profile.staff?.find((p) => p.place === terrace.place && p.service === 'waiter');
@@ -771,6 +775,17 @@ export class StreetLife {
           }
         }
         if (a.outside && a.outside.k < OFF_MAP) continue;
+        // NPC-LIFE-01 · sin camino a mitad de la acera y a la vista (ruta imposible): no se borra ahí. Vuelve a buscar un
+        // borde cada segundo (Crowd.retryEscape, con tope); si no lo hay, espera a que no se le vea (o a que recover lo saque).
+        const here = { tx: Math.round(a.x), ty: Math.round(a.y) };
+        const key = `${here.tx},${here.ty}`;
+        if (!a.outside && !a.riding && !this.edgeTiles.has(key) && !this.accessTiles.has(key) && !offCamera(here, this.player)) {
+          if (retryEscape(a, this.elapsed)) {
+            const edge = this.nearestEdge(here);
+            a.path = (edge && this.detour(here, this.pointAt(edge))) || [];
+          }
+          continue;
+        }
         this.handOff(a);
         this.release(a);
         this.watch.forget(a.id);
@@ -2218,8 +2233,9 @@ export class StreetLife {
     const look = chosen ?? this.pickLook(rule, path[path.length - 1] ?? at, this.usedLooks());
     if (look < 0) return undefined;
     // CITY-FIX-01 · quien llega por un borde del barrio viene de la calle de fuera del mapa: se dibuja fuera de cámara y
-    // entra andando hasta el borde (Agent.outside); hasta entonces no empieza su camino.
-    const out = this.edgeTiles.has(`${at.tx},${at.ty}`) && path.length > 0 ? outwardOf(this.loc, at) : null;
+    // entra andando hasta el borde (Agent.outside); hasta entonces no empieza su camino. NPC-LIFE-01: también quien recibe
+    // el camino después (quien vive en la calle, venta y artistas, la patrulla): nacer en el borde es nacer fuera del mapa.
+    const out = this.edgeTiles.has(`${at.tx},${at.ty}`) ? outwardOf(this.loc, at) : null;
     const walker: Walker = {
       ...(out ? { outside: { ...out, k: OFF_MAP } } : {}),
       id: this.nextId++, kind: 'visitor', role: rule?.role ?? '', label: rule?.label ?? '', line: rule?.line ?? '', look,

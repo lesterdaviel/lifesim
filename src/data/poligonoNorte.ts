@@ -102,7 +102,7 @@ const POINTS: Record<string, PointDef> = {
   // La acera de la fachada, hasta el granito; y la bajada por el paso de cebra, la isleta y el pasillo del aparcamiento.
   'pn-16-33': p(33, 16, 'path'),
   'pn-17-38': p(38, 17, 'path'), 'pn-25-38': p(38, 25, 'path'), 'pn-26-38': p(38, 26, 'path'), 'pn-30-38': p(38, 30, 'path'),
-  ...Object.fromEntries(PARK.map((x, i): [string, PointDef] => [`PN_PARK_0${i + 1}`, p(x, 26, 'wait', 'up')])),
+  ...Object.fromEntries(PARK.map((x, i): [string, PointDef] => [`PN_PARK_0${i + 1}`, { ...p(x, 26, 'wait', 'up'), access: true }])),
   // Quien espera a alguien a la puerta, con la bolsa.
   PN_DECATHLON_WAIT_01: p(36, 15, 'wait', 'up'),
   PN_DECATHLON_WAIT_02: p(41, 16, 'wait', 'left'),
