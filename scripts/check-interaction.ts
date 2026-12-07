@@ -259,6 +259,17 @@ for (const loc of allLocations()) {
   input.releaseAll();
   assert.ok(!input.isHeld('up') && input.stick.x === 0 && input.stick.y === 0, 'releaseAll deja algo pulsado');
 
+  // H-013 · teclado: una E entera (bajar y subir) dentro de un parón del juego llega en un solo fotograma y Phaser ya ha
+  // borrado su JustDown. Cuenta una vez, sólo si empezó desde el fotograma anterior; mantener o una vieja no cuentan.
+  const fresh = PlayerInput.freshKeyPress;
+  const stalled = { isDown: false, timeDown: 1_000, timeUp: 1_400 };
+  assert.ok(fresh(false, stalled, 900, 0), 'una E entera dentro de un parón se pierde');
+  assert.ok(!fresh(false, stalled, 900, 1_000), 'la misma E se lee dos veces');
+  assert.ok(!fresh(false, stalled, 1_500, 0), 'una E de antes del fotograma anterior se guarda para después');
+  assert.ok(!fresh(false, { isDown: true, timeDown: 1_000, timeUp: 0 }, 900, 1_000), 'mantener la E repite la acción');
+  assert.ok(fresh(true, { isDown: true, timeDown: 1_000, timeUp: 0 }, 900, 0), 'JustDown deja de contar');
+  assert.match(src('scenes/WorldScene.ts'), /PlayerInput\.freshKeyPress\(Phaser\.Input\.Keyboard\.JustDown\(key\)/, 'pressedAny vuelve a leer sólo JustDown');
+
   // Lo que el bucle de WorldScene ofrece en cada modo (el texto de arriba lo lee ui/MobileControls): «Volver» donde Esc hace algo.
   const scene = src('scenes/WorldScene.ts');
   assert.ok(/back: !!this\.chatEnd \|\| dialogue\.canCancel/.test(scene), 'sin «Volver» en el móvil durante una charla');

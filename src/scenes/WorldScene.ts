@@ -146,6 +146,7 @@ import { MEAL_HUNGER } from '../systems/Needs';
 import { offCamera, settleNamed, type StuckWatch } from '../systems/Recovery';
 import { lodOf, updateDue, type LodStamp, type SimLod } from '../systems/NpcVitality';
 import { pickTarget, tileAhead, wallBetween, type Candidate as PickCandidate } from '../systems/Interaction';
+import { PlayerInput } from '../systems/PlayerInput';
 import { stallVendors } from '../systems/PopUps';
 import { isOpen as isStallOpen } from '../systems/PlayerStall';
 import { PLAYER_STALL } from '../data/playerStall';
@@ -639,6 +640,9 @@ export class WorldScene extends Phaser.Scene {
    */
   private frameMs = 1000 / 60;
   private frameStart = 0;
+  /** INTERACT-01 · inicio del update anterior y la última pulsación (timeDown) ya leída de cada tecla: ver pressedAny. */
+  private prevFrameStart = 0;
+  private readonly keyRead: Record<string, number> = {};
   private readonly measureFrame = (): void => {
     if (this.frameStart) this.frameMs += (Math.min(performance.now() - this.frameStart, 100) - this.frameMs) * 0.02;
   };
@@ -1304,6 +1308,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   update(time: number, delta: number): void {
+    this.prevFrameStart = this.frameStart;
     this.frameStart = performance.now();
     const { clock, dialogue, menu, map, input, phone } = this.services;
     input.beginFrame();
@@ -1825,8 +1830,15 @@ export class WorldScene extends Phaser.Scene {
   private pressedAny(names: string[]): boolean {
     return names.some((name) => {
       const key = this.keys[name];
-      return (key ? Phaser.Input.Keyboard.JustDown(key) : false) || this.services.input.consume(name);
+      return (key ? this.keyPressed(name, key) : false) || this.services.input.consume(name);
     });
+  }
+
+  /** JustDown, más la pulsación entera que cayó en un parón del juego (H-013): systems/PlayerInput.freshKeyPress. */
+  private keyPressed(name: string, key: Phaser.Input.Keyboard.Key): boolean {
+    const fresh = PlayerInput.freshKeyPress(Phaser.Input.Keyboard.JustDown(key), key, this.prevFrameStart, this.keyRead[name] ?? 0);
+    if (fresh) this.keyRead[name] = key.timeDown;
+    return fresh;
   }
 
   /**

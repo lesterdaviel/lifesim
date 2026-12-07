@@ -97,6 +97,15 @@ export class PlayerInput {
     listener(this.context);
   }
 
+  /**
+   * INTERACT-01 (H-013) · ¿Es una pulsación de teclado nueva? JustDown, o la pulsación entera (bajó y subió) que cayó en
+   * un parón del juego: Phaser procesa las dos en el mismo fotograma y Key.onUp borra _justDown. Sólo si empezó desde el
+   * fotograma anterior (una vieja no se guarda para después) y si no se había leído ya (`lastRead`, su timeDown).
+   */
+  static freshKeyPress(justDown: boolean, key: { isDown: boolean; timeDown: number; timeUp: number }, prevFrameStart: number, lastRead: number): boolean {
+    return justDown || (!key.isDown && key.timeUp >= key.timeDown && key.timeDown >= prevFrameStart && key.timeDown > lastRead);
+  }
+
   private toggle(name: string, on: boolean): void {
     if (on) this.press(name);
     else this.release(name);

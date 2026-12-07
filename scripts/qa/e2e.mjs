@@ -920,7 +920,7 @@ async function streetFight(h, ev, touch) {
     ev.push('E ofrece el patio: «Hablar con alguien»');
     if (touch) await pickText('Hablar con alguien'); else await key('2');
   }
-  const menu = await h.waitFor((m) => lifesim.services.dialogue.choices.join('|') === m, 'el menú del organizador', 4_000, MENU).catch(async () => JSON.stringify({ ...(await fightRead(h)), fps: await h.page(() => lifesim.game.loop.actualFps), why: await h.page(() => { const W = lifesim.game.scene.getScene('World'), t = W.nearestInteractable(); return { tile: W.playerTile(), facing: W.player.facing, target: t && (t.kind + ':' + (t.def?.name ?? t.view?.def?.name ?? '')), lock: W.readyAt - W.time.now, busy: W.player.isBusyTraining, approach: !!W.approach, story: W.storyQueue?.length }; }) }));
+  const menu = await h.waitFor((m) => lifesim.services.dialogue.choices.join('|') === m, 'el menú del organizador', 4_000, MENU).catch(async () => JSON.stringify({ ...(await fightRead(h)), fps: await h.page(() => lifesim.game.loop.actualFps), why: await h.page(() => { const W = lifesim.game.scene.getScene('World'), t = W.nearestInteractable(); return { tile: W.playerTile(), facing: W.player.facing, target: t && (t.kind + ':' + (t.def?.name ?? t.view?.def?.name ?? '')), lock: W.readyAt - W.time.now, busy: W.player.isBusyTraining, approach: !!W.approach, story: W.storyQueue?.length, book: !!(t?.sprite && W.bookOf(t.sprite)), phase: W.streetEvents[0]?.phaseNow, keyE: { down: Math.round(W.keys.interact?.timeDown ?? 0), up: Math.round(W.keys.interact?.timeUp ?? 0), read: Math.round(W.keyRead?.interact ?? 0) } }; }) }));
   ok(menu === true, `sin el menú del organizador: ${menu}`);
   ev.push(`menú: ${MENU}`);
   if (touch) {
