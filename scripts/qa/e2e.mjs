@@ -1841,9 +1841,12 @@ const RUN = {
   },
   async metro(h, ev) {
     await newGame(h);
-    // Calle → estación: el portal de la boca del metro se lee de los datos de la calle; delante, E.
-    const door = await h.page(async (from) => { const { getLocation } = await import('/src/systems/LocationSystem.ts'); const p = getLocation(from).portals.find((q) => q.to?.location === 'vallesco-station'); return p ? { tx: p.tx, ty: p.ty, from } : null; }, await h.page(() => lifesim.services.state.locationId));
-    ok(door, 'la calle de inicio no tiene portal a vallesco-station');
+    // H-005: la niebla o la tormenta suman minutos por parada (Transit.weatherDelay); se fija cielo despejado y se suelta al final.
+    await h.page(() => { lifesim.weather.force({ rain: 0, cloud: 0, fog: 0, gust: 0 }); return true; });
+    try {
+    // Calle → estación: desde ONBOARD-01 la partida no empieza en Vallesco; el portal de la boca se lee de los datos del barrio.
+    const door = await h.page(async () => { const { getLocation } = await import('/src/systems/LocationSystem.ts'); const p = getLocation('district').portals.find((q) => q.to?.location === 'vallesco-station'); return p ? { tx: p.tx, ty: p.ty, from: 'district' } : null; });
+    ok(door, 'el barrio no tiene portal a vallesco-station');
     await place(h, door.from, door.tx, door.ty + 1, 'up', 9, 0);
     await h.holdKeys(['W'], 300);
     let inside = false;
@@ -1889,6 +1892,8 @@ const RUN = {
       return true;
     });
     const c = await read(h);
+    const delay = await h.page(async () => { const { getStop, weatherDelay } = await import('/src/systems/Transit.ts'); const st = lifesim.services.state; return { sky: lifesim.weather.now().sky, min: weatherDelay(getStop('vallesco'), getStop('ribera'), st.hour + st.minute / 60, st.day) }; });
+    ev.push(`tiempo forzado: cielo ${delay.sky}, retraso de prepareRide Vallesco→Ribera ${delay.min} min`);
     // Como el jugador: espera al tren con puertas abiertas (MetroSystem.train.state, condición y no espera fija), camina
     // hasta el borde del andén (W) y pulsa E. Si el tren se va antes, lo intenta con el siguiente (máx. 2, anotado).
     let boarded = false;
@@ -1922,6 +1927,9 @@ const RUN = {
     const e = await read(h);
     ev.push(`salida: ${e.loc}`);
     ok(e.loc !== 'ribera-station', 'no se sale de la estación');
+    } finally {
+      await h.page(() => { lifesim.weather.force(null); return true; });
+    }
   },
   doors: (h, ev) => doorRun(h, ev, { cycles: 20, mobile: false }),
   'doors-mobile': (h, ev) => doorRun(h, ev, { cycles: 5, mobile: true }), // ponytail: 5 ciclos por local por tiempo; los 40 completos van en doors
