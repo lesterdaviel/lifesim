@@ -276,6 +276,7 @@ Formato: hallazgo · dónde (`ruta:símbolo`) · prueba (comando→resultado) ·
 - Prueba: `teleport('district',{tx:29,ty:18},'up')`, jugador en (29.5,18.16), E (keyCode 69) → menú «Máquina expendedora», no la puerta (`src/data/vallesco.ts:152`). Servidor QA 5197, GPU.
 - Invalida si: cambian los props o interactables junto a `restaurant-door`.
 - Estado: **observado** (un intento). No se sabe si es un solape de colocación o el tile de prueba equivocado.
+- **Corregido (2026-12-07, INTERACT-01).** Causa: `Interaction.pickTarget` filtraba por `range` (26 px desde 8 px sobre los pies) antes de la regla «puerta o caja delante gana». Pegado al borde de atrás de la casilla, la puerta del tile de delante quedaba fuera y la E elegía lo de la espalda (aquí la máquina) o nada (puerta del súper). Ahora una puerta, una caja o quien atiende en el tile de delante siempre se considera. Lo prueba `check-interaction` § H-009 en todas las puertas y cajas de todos los mapas (sin el arreglo: exit 1, «district: en (6,18) mirando down a portal:super-door, la E elige nada»).
 
 **H-010 · `npm run check` se cuelga tras el primer comando; la cadena directa pasa** (2026-11-29, confirma la memoria del proyecto)
 - Prueba: `npm run check` en segundo plano: 31 líneas en ~25 min, parado en `check-regression`; `node scripts/check-regression.ts` suelto → exit 0. Cadena de `scripts.check` ejecutada comando a comando en un proceso node → «CADENA OK 169/169», 2824 líneas.
@@ -297,6 +298,7 @@ Formato: hallazgo · dónde (`ruta:símbolo`) · prueba (comando→resultado) ·
 **H-013 · e2e `street-fight` falla en la base: la E delante de la persona de la libreta no abre nada** (2026-12-05)
 - Prueba: `node scripts/qa/e2e.mjs --only=street-fight` → FAIL «sin el menú del organizador» en `ba88d61` (worktree limpio) y en el árbol de trabajo; objetivo `npc:La persona de la libreta`, consola sin errores, ~14 fps.
 - Estado: **reproducido, preexistente**, sin investigar.
+- Actualización 2026-12-07 (INTERACT-01): había además un fallo del escenario, no del juego. `setClock` salta días, el hambre baja y desde HEALTH-01 no se pelea con hambre («Tienes demasiada hambre para esto»). El fixture ahora deja al jugador comido (`st.eat`). `street-fight-mobile` → PASS completo (inscripción, combate, guardia y retirada). `street-fight` con teclado → FAIL 2 de 3 con la firma original: objetivo `npc:La persona de la libreta`, sin bloqueo (`readyAt` pasado, `busy` false, `story` 0) y sin diálogo, a unos 11 fps. Phaser borra `_justDown` al soltar la tecla (e2e.mjs:910). Causa sin atribuir: falta trazar en qué fotograma se lee la E.
 
 **H-014 · e2e `work-tasks` falla con 3 s de rojo total en `Signals.ts`** (2026-12-05)
 - Prueba: base `ba88d61` + `Traffic.ts`/`VehicleHit.ts` → PASS; además `Signals.ts` (verde 9 s, rojo total 3 s) → FAIL «en 8 intentos no se encuentra un cliente al que atender», 4 de 4. Con trazas: turno abierto y en la tienda, pero sin objetivo delante al pulsar E. Descartado: salud, carga de CPU, cliente andando y pulsación de 400 ms.

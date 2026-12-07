@@ -366,6 +366,35 @@ assert.ok(tills >= 19, `sólo ${tills} mostradores atendidos: ¿ha cambiado cóm
   }
 }
 
+// H-009 · en cualquier punto de la casilla delante de una puerta o una caja, mirándola, la E elige eso y no lo que queda a
+// la espalda. Pegado al borde de atrás de la casilla, la puerta quedaba fuera de `range` (origen 8 px sobre los pies) y en
+// Vallesco la E abría la máquina expendedora de detrás en vez de Casa Tomás. Todas las puertas y cajas de todos los mapas.
+{
+  let faced = 0;
+  for (const loc of allLocations()) {
+    const solid = solidMask(loc);
+    const all = candidatesOf(loc);
+    for (const c of all.filter((x) => x.kind === 'portal' || x.kind === 'terminal')) {
+      const t = { tx: Math.floor(c.x / TILE), ty: Math.floor(c.y / TILE) };
+      for (const facing of FACINGS) {
+        const back = FACINGS.find((f) => tileAhead({ tx: 0, ty: 0 }, f).tx === -tileAhead({ tx: 0, ty: 0 }, facing).tx && tileAhead({ tx: 0, ty: 0 }, f).ty === -tileAhead({ tx: 0, ty: 0 }, facing).ty)!;
+        const step = tileAhead(t, back);
+        if (!isWalkable(loc, step.tx, step.ty) || solid[step.ty]?.[step.tx]) continue;
+        // De una punta a otra de la casilla, a lo largo de la mirada: los pies (y = parte baja del tile) y el origen de la E.
+        for (const k of [0.05, 0.5, 0.95]) {
+          const feet = { x: (step.tx + (facing === 'left' ? 1 - k : facing === 'right' ? k : 0.5)) * TILE, y: (step.ty + (facing === 'up' ? 1 - k : facing === 'down' ? k : 0.95)) * TILE };
+          const me = { x: feet.x, y: feet.y - 8 };
+          const got = pickTarget(me, all, { facing, ahead: tileAhead(step, facing), blocked: (x) => wallBetween(loc, me, x) });
+          if (wallBetween(loc, me, c)) continue;
+          faced++;
+          assert.equal(got?.id, c.id, `${loc.id}: en (${step.tx},${step.ty}) mirando ${facing} a ${c.id}, la E elige ${got?.id ?? 'nada'}`);
+        }
+      }
+    }
+  }
+  assert.ok(faced > 200, `muy pocas puertas o cajas de frente (${faced})`);
+}
+
 // Quien atiende se vuelve hacia el jugador por el perfil, como cualquier media vuelta (entities/Character necesita Phaser
 // y no se carga aquí: se mira el código). Antes, la dirección de la charla se ponía después del giro y pasaba de espaldas
 // a de cara en un fotograma; y con un menú abierto el mundo no se pinta, así que la vuelta se quedaba a medias.

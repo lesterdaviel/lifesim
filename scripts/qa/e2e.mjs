@@ -892,6 +892,8 @@ async function fightPlace(h) {
     const at = n.start + 10;
     st.setClock(Math.floor(at / 1440), Math.floor((at % 1440) / 60), Math.floor(at % 60));
     st.energy = 90;
+    // Saltar días baja el hambre y con hambre no se pelea (HEALTH-01): el escenario empieza comido, como con la energía.
+    st.eat(100 - st.hunger);
     for (let i = 0; i < 40 && !W.streetEvents[0].crowd.people.some((c) => c.visible && W.streetEvents[0].isBookmaker(c)); i++) await new Promise((r) => setTimeout(r, 100));
     return { start: n.start, fightAt: n.fightAt, rounds: n.rounds.length, book: W.streetEvents[0].crowd.people.some((c) => c.visible && W.streetEvents[0].isBookmaker(c)) };
   });

@@ -170,7 +170,9 @@ const compare = (a: { c: Candidate; s: number; band: number }, b: { c: Candidate
  */
 export function pickTarget<T extends Candidate>(origin: Vec2, items: readonly T[], opts: PickOptions<T> = {}): T | null {
   const ranked = items
-    .filter((c) => (Math.hypot(c.x - origin.x, c.y - origin.y) < INTERACTION.range || (!!c.serves && onTile(c, opts.across))) && (opts.allow?.(c) ?? true) && !(opts.blocked?.(c) ?? false))
+    // Una caja, una puerta o quien atiende en el tile de delante siempre está a mano (es el contiguo): pegado al borde de
+    // la propia casilla quedaba a más de `range` y la E elegía lo de la espalda (H-009: la máquina, no Casa Tomás).
+    .filter((c) => (Math.hypot(c.x - origin.x, c.y - origin.y) < INTERACTION.range || (!!c.serves && onTile(c, opts.across)) || ((c.kind === 'terminal' || c.kind === 'portal' || !!c.serves) && onTile(c, opts.ahead))) && (opts.allow?.(c) ?? true) && !(opts.blocked?.(c) ?? false))
     .map((c) => {
       const s = score(origin, c, opts.facing);
       return { c, s, band: Math.floor(s / INTERACTION.tie) };
