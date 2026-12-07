@@ -7,7 +7,7 @@ import { SAVE_KEY } from '../src/config/constants.ts';
 import { EYE_COLORS, EYE_IDS, HAIR_COLOR_IDS, HAIR_COLORS, HAIRSTYLES, SKIN_IDS, SKIN_TONES } from '../src/data/appearance.ts';
 import { getGarment } from '../src/data/retail.ts';
 import { withAge, withAppearance } from '../src/systems/Appearance.ts';
-import { BASE_DRAFT, CATEGORIES, cycle, draftAppearance, newGameState, OPTIONS, randomDraft, readable, type CreatorDraft } from '../src/systems/CharacterCreator.ts';
+import { BASE_DRAFT, CATEGORIES, cycle, draftAppearance, newGameState, OPTIONS, randomDraft, readable, withGender, type CreatorDraft } from '../src/systems/CharacterCreator.ts';
 import { cleanName, DEFAULT_NAME, LABEL_MAX, NAME_MAX, parseIdentity, pron, usePronouns } from '../src/systems/PlayerIdentity.ts';
 import { createInitialState, SaveSystem, type SaveStorage } from '../src/systems/SaveSystem.ts';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -158,8 +158,34 @@ assert.equal(combos, 5 * 4 * 2);
 const full: CreatorDraft = { ...BASE_DRAFT, gender: 'woman', trans: true, pronouns: 'ella', build: 'muscular', height: 'tall', brows: 'thick', jaw: 'square', facialHair: 'beard' };
 assert.deepEqual(draftAppearance(full), { hair: 'short', skin: 'piel-4', hairColor: 'negro', eyes: 'oscuro', build: 'muscular', height: 'tall', brows: 'thick', jaw: 'square', facialHair: 'beard' });
 assert.deepEqual(draftAppearance({ ...full, gender: 'man', trans: false, pronouns: 'el' }), draftAppearance(full), 'el género cambia el aspecto');
-// Recorrer una opción de identidad no toca el aspecto, y «Al azar» y «De serie» no tocan la identidad.
-for (const cat of ['gender', 'pronouns', 'trans'] as const) assert.deepEqual(draftAppearance(cycle(full, cat, 1)), draftAppearance(full), `${cat} cambia el aspecto`);
+// Pronombres y trans no tocan el aspecto, y «Al azar» y «De serie» no tocan la identidad.
+for (const cat of ['pronouns', 'trans'] as const) assert.deepEqual(draftAppearance(cycle(full, cat, 1)), draftAppearance(full), `${cat} cambia el aspecto`);
+// La identidad trae su aspecto de partida (GENDER_LOOK) en lo no tocado: Hombre → Mujer → Hombre → Mujer cambia cada vez y vuelve igual.
+{
+  const toWoman = (d: CreatorDraft): CreatorDraft => { let x = d; do x = cycle(x, 'gender', 1); while (x.gender !== 'woman'); return x; };
+  const toMan = (d: CreatorDraft): CreatorDraft => { let x = d; do x = cycle(x, 'gender', 1); while (x.gender !== 'man'); return x; };
+  const man = toMan(BASE_DRAFT);
+  const woman = toWoman(man);
+  assert.notDeepEqual(draftAppearance(woman), draftAppearance(man), 'Mujer deja el mismo aspecto que Hombre');
+  assert.deepEqual([woman.hair, woman.build, woman.facialHair], ['long', 'curvy', null], 'Mujer sin su aspecto de partida');
+  let x = man;
+  for (let i = 0; i < 4; i++) {
+    const next = i % 2 ? toMan(x) : toWoman(x);
+    assert.notDeepEqual(draftAppearance(next), draftAppearance(x), `vuelta ${i}: el aspecto no cambia`);
+    assert.deepEqual(draftAppearance(next), draftAppearance(i % 2 ? man : woman), `vuelta ${i}: no vuelve al mismo aspecto`);
+    x = next;
+  }
+  // Lo elegido a mano se queda; lo demás, a su valor de partida. Piel, ojos, color de pelo y ropa nunca cambian.
+  const dressed: CreatorDraft = { ...man, hair: 'afro', facialHair: 'beard', skin: 'piel-7', top: 'camiseta-raya' };
+  const kept = withGender(dressed, 'woman', new Set(['hair'] as const));
+  assert.deepEqual([kept.hair, kept.facialHair, kept.build, kept.skin, kept.top], ['afro', null, 'curvy', 'piel-7', 'camiseta-raya']);
+  // No binario, otra o sin especificar: no se deduce ningún aspecto.
+  for (const g of ['nonbinary', 'other', null] as const) assert.deepEqual(draftAppearance(withGender(woman, g)), draftAppearance(woman), `${g} cambia el aspecto`);
+  // La partida nueva lleva el aspecto que se ve, y vuelve igual tras guardar y cargar.
+  const { save } = memory();
+  assert.ok(save.save(newGameState(woman)));
+  assert.deepEqual(save.load()!.appearance.player, draftAppearance(woman), 'la partida no lleva el aspecto de Mujer');
+}
 for (let seed = 0; seed < 200; seed++) {
   const r = randomDraft(seed, full);
   assert.deepEqual([r.gender, r.trans, r.pronouns, r.name], [full.gender, full.trans, full.pronouns, full.name], 'al azar cambia la identidad');

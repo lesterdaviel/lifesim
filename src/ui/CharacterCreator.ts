@@ -9,6 +9,7 @@ import { LABEL_MAX, NAME_MAX } from '../systems/PlayerIdentity';
 import {
   BASE_DRAFT,
   keepIdentity,
+  withGender,
   CATEGORIES,
   CATEGORY_LABEL,
   cycle,
@@ -183,6 +184,16 @@ export function openCreator(host: HTMLElement, initial: CreatorDraft, hooks: Cre
     paint();
   }
 
+  /**
+   * Lo que el jugador ha elegido a mano (fila de aspecto recorrida): al cambiar de identidad no se le pisa. «Al azar» y
+   * «De serie» lo olvidan (son un aspecto entero de golpe). La única verdad sigue siendo `draft`.
+   */
+  const touched = new Set<CreatorCategory>();
+  const step = (cat: CreatorCategory, dir: 1 | -1): void => {
+    if (cat !== 'gender' && cat !== 'pronouns' && cat !== 'trans') touched.add(cat);
+    set(cycle(draft, cat, dir, touched));
+  };
+
   const set = (next: CreatorDraft): void => {
     const changed = CATEGORIES.filter((c) => next[c] !== draft[c]);
     draft = { ...next, name: draft.name, genderLabel: draft.genderLabel };
@@ -200,7 +211,7 @@ export function openCreator(host: HTMLElement, initial: CreatorDraft, hooks: Cre
     const el = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!el) return;
     const cat = el.closest<HTMLElement>('[data-cat]')?.dataset.cat as CreatorCategory | undefined;
-    if (cat && el.dataset.step) return set(cycle(draft, cat, Number(el.dataset.step) as 1 | -1));
+    if (cat && el.dataset.step) return step(cat, Number(el.dataset.step) as 1 | -1);
     const act = el.dataset.act;
     if (act === 'walk') {
       walking = !walking;
@@ -208,8 +219,14 @@ export function openCreator(host: HTMLElement, initial: CreatorDraft, hooks: Cre
       el.textContent = walking ? 'Andando' : 'Quieto';
       tick = 0;
       paint();
-    } else if (act === 'random') set(randomDraft((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0, draft));
-    else if (act === 'reset') set(keepIdentity(BASE_DRAFT, draft));
+    } else if (act === 'random') {
+      touched.clear();
+      set(randomDraft((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0, draft));
+    } else if (act === 'reset') {
+      // De serie: el aspecto de partida de la identidad elegida (el de siempre si no hay).
+      touched.clear();
+      set(withGender(keepIdentity(BASE_DRAFT, draft), draft.gender));
+    }
     else if (act === 'cancel') hooks.onCancel();
     else if (act === 'confirm') hooks.onConfirm({ ...draft, name: input.value, genderLabel: other.value });
   };
@@ -227,7 +244,7 @@ export function openCreator(host: HTMLElement, initial: CreatorDraft, hooks: Cre
     const row = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-cat]');
     if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && row) {
       e.preventDefault();
-      set(cycle(draft, row.dataset.cat as CreatorCategory, e.key === 'ArrowLeft' ? -1 : 1));
+      step(row.dataset.cat as CreatorCategory, e.key === 'ArrowLeft' ? -1 : 1);
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const step = e.key === 'ArrowDown' ? 1 : -1;

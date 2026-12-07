@@ -21,8 +21,9 @@ import { DEFAULT_NAME, GENDER_LABEL, GENDERS, parseIdentity, PRONOUN_LABEL, PRON
 export interface CreatorDraft {
   name: string;
   /**
-   * CHAR-02 · quién es: identidad, pronombres y si es trans, por separado (null/false: sin especificar). Ninguno
-   * cambia una opción de aspecto ni de cuerpo, y «Al azar» y «De serie» no los tocan: no son aspecto.
+   * CHAR-02 · quién es: identidad, pronombres y si es trans, por separado (null/false: sin especificar). Elegir
+   * Mujer u Hombre trae su aspecto de partida (GENDER_LOOK) en lo que no se haya tocado; pronombres y trans no cambian
+   * el aspecto. «Al azar» y «De serie» no los tocan: no son aspecto.
    */
   gender: PlayerGender | null;
   /** Sólo cuenta con gender 'other'. */
@@ -137,11 +138,33 @@ export function keepIdentity(d: CreatorDraft, from: CreatorDraft): CreatorDraft 
   return { ...d, name, gender, genderLabel, trans, pronouns };
 }
 
-/** La opción siguiente (dir 1) o anterior (-1) de una categoría, dando la vuelta. */
-export function cycle(d: CreatorDraft, category: CreatorCategory, dir: 1 | -1): CreatorDraft {
+/**
+ * El aspecto de partida de cada identidad: la misma presentación con que se viste a la gente de la calle
+ * (systems/Population: melena, curvas, cejas finas y sin vello; corte clásico y complexión media). Es un punto de
+ * partida, no una regla: todo se puede cambiar después. No binario, otra o sin especificar no traen ninguno (no se
+ * deduce un aspecto de ellas).
+ */
+export const GENDER_LOOK: Readonly<Partial<Record<PlayerGender, Partial<Pick<CreatorDraft, 'hair' | 'build' | 'brows' | 'jaw' | 'facialHair'>>>>> = {
+  woman: { hair: 'long', build: 'curvy', brows: 'fine', jaw: 'narrow', facialHair: null },
+  man: { hair: BASE_DRAFT.hair, build: BASE_DRAFT.build, brows: BASE_DRAFT.brows, jaw: BASE_DRAFT.jaw, facialHair: BASE_DRAFT.facialHair },
+};
+
+/** Con esa identidad: su aspecto de partida en lo que el jugador no ha elegido a mano (`touched`); lo elegido se queda. */
+export function withGender(d: CreatorDraft, gender: PlayerGender | null, touched: ReadonlySet<CreatorCategory> = new Set()): CreatorDraft {
+  const look = gender ? GENDER_LOOK[gender] : undefined;
+  const next: CreatorDraft = { ...d, gender };
+  if (!look) return next;
+  for (const [k, v] of Object.entries(look) as [keyof typeof look, never][]) if (!touched.has(k)) next[k] = v;
+  return next;
+}
+
+/** La opción siguiente (dir 1) o anterior (-1) de una categoría, dando la vuelta. La identidad trae su aspecto de partida. */
+export function cycle(d: CreatorDraft, category: CreatorCategory, dir: 1 | -1, touched?: ReadonlySet<CreatorCategory>): CreatorDraft {
   const list = OPTIONS[category] as readonly (string | boolean | null)[];
   const at = Math.max(0, list.indexOf(d[category]));
-  return { ...d, [category]: list[(at + dir + list.length) % list.length] };
+  const value = list[(at + dir + list.length) % list.length];
+  if (category === 'gender') return withGender(d, value as PlayerGender | null, touched);
+  return { ...d, [category]: value };
 }
 
 const rgb = (hex: string): [number, number, number] => {
