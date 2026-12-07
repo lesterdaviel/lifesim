@@ -4,7 +4,7 @@ import { bandAt, type MoverType } from '../data/vehicles.ts';
 import type { LaneFlow, SignalDef, Vec2 } from '../types/game.ts';
 import { between, dayFactor, type Rng } from './MetroDaily.ts';
 import { weekIndex } from './Calendar.ts';
-import { signalAt } from './Signals.ts';
+import { PHASES, signalAt } from './Signals.ts';
 import { weatherAt } from './Weather.ts';
 import { HitLog, hitSweep, severity, type Accident, type Feet } from './VehicleHit.ts';
 
@@ -15,6 +15,8 @@ const BRAKE_PX = TILE * 3;
 /** La línea de detención, a unos píxeles de las bandas; con ámbar, a menos de esto ya no frena. */
 const STOP_GAP = 3;
 const AMBER_COMMIT = TILE;
+/** El rojo total entre el ámbar y el verde peatonal (Signals.PHASES), en ms: también cuenta para despejar el paso. */
+const ALL_RED_MS = PHASES[PHASES.findIndex(([car]) => car === 'amber') + 1][2];
 /** Cuánto acelera la llegada a la línea o al de delante: px/s por px que queda. */
 const APPROACH = 2.5;
 /** En cola, a un palmo del de delante; lo largo deja más (un autobús, el doble y pico: QUEUE_GAP por cada 40 px). */
@@ -263,9 +265,9 @@ export class Traffic<T extends MoverType = MoverType> {
     let stopLine: number | undefined;
     for (const sig of this.signals) {
       if (v.row < sig.ty || v.row >= sig.ty + sig.h) continue;
-      const light = signalAt(sig, minuteOfDay).car;
-      if (light === 'green') continue;
-      const line = this.stopLineAt(v, front, sig, light === 'amber');
+      const s = signalAt(sig, minuteOfDay);
+      if (s.car === 'green') continue;
+      const line = this.stopLineAt(v, front, sig, s.car === 'amber' ? s.left + ALL_RED_MS : undefined);
       if (line === undefined) continue;
       // Se arrima despacio: velocidad según lo que le queda, no un frenazo lejos.
       target = Math.min(target, Math.max(0, ((line - front) * v.dir - 1) * APPROACH));
@@ -273,7 +275,7 @@ export class Traffic<T extends MoverType = MoverType> {
     }
     // Un tramo cortado (close): un rojo fijo, con la misma línea. El que ya la ha pasado sigue (stopLineAt: dist < -1).
     for (const sig of this.shut) {
-      const line = this.stopLineAt(v, front, sig, false);
+      const line = this.stopLineAt(v, front, sig);
       if (line === undefined) continue;
       target = Math.min(target, Math.max(0, ((line - front) * v.dir - 1) * APPROACH));
       stopLine = line;
@@ -314,12 +316,17 @@ export class Traffic<T extends MoverType = MoverType> {
     }
   }
 
-  /** La línea de detención de `sig` para `v` si debe frenar ante ella (en su carril, sin pasarla y a distancia de frenar). */
-  private stopLineAt(v: Vehicle<T>, front: number, sig: SignalDef, amber: boolean): number | undefined {
+  /**
+   * La línea de detención de `sig` para `v` si debe frenar ante ella (en su carril, sin pasarla y a distancia de frenar).
+   * `amberMs`: en ámbar, los ms hasta el verde peatonal (ámbar + rojo total). Pegado a la línea sigue sólo si a su
+   * velocidad deja el paso libre antes, con todo lo que mide (H-012: un autobús que entraba al final seguía en el paso).
+   */
+  private stopLineAt(v: Vehicle<T>, front: number, sig: SignalDef, amberMs?: number): number | undefined {
     if (v.row < sig.ty || v.row >= sig.ty + sig.h) return undefined;
     const line = v.dir > 0 ? sig.tx * TILE - STOP_GAP : (sig.tx + sig.w) * TILE + STOP_GAP;
     const dist = (line - front) * v.dir;
-    if (dist < -1 || (amber && dist < AMBER_COMMIT) || dist >= BRAKE_PX * 1.4) return undefined;
+    if (dist < -1 || dist >= BRAKE_PX * 1.4) return undefined;
+    if (amberMs !== undefined && dist < AMBER_COMMIT && ((dist + STOP_GAP + sig.w * TILE + v.type.length) / Math.max(v.speed, 1)) * 1000 < amberMs) return undefined;
     return line;
   }
 
@@ -461,7 +468,19 @@ export class Traffic<T extends MoverType = MoverType> {
     this.recent.push(type.id);
     if (this.recent.length > RECENT_MODELS) this.recent.shift();
     const half = type.length / 2;
-    const at = atEdge ? (lane.dir > 0 ? -half : this.widthPx + half) : x;
+    let at = atEdge ? (lane.dir > 0 ? -half : this.widthPx + half) : x;
+    // Al repartir, nadie sobre un paso (H-015): si le cae encima, se queda antes de su línea de detención.
+    if (!atEdge) {
+      const from = at;
+      for (const sig of [...this.signals, ...this.shut]) {
+        if (lane.row < sig.ty || lane.row >= sig.ty + sig.h) continue;
+        const x0 = sig.tx * TILE;
+        const x1 = (sig.tx + sig.w) * TILE;
+        if (at + half > x0 && at - half < x1) at = lane.dir > 0 ? x0 - STOP_GAP - half : x1 + STOP_GAP + half;
+      }
+      // Movido fuera del mapa: no sale (como si no cupiera).
+      if (at !== from && (at - half < 0 || at + half > this.widthPx)) return;
+    }
     // Al repartir, nadie encima de otro ni de quien pisa el carril: si no cabe, no sale.
     if (this.inLane(lane).some((o) => Math.abs(o.x - at) < (o.type.length + type.length) / 2 + queueGap(Math.max(o.type.length, type.length)))) return;
     const top = lane.row * TILE;

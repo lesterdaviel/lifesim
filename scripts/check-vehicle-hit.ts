@@ -7,7 +7,7 @@ import { VEHICLES } from '../src/data/vehicles.ts';
 import { getLocation } from '../src/systems/LocationSystem.ts';
 import { seededRng } from '../src/systems/MetroDaily.ts';
 import { createInitialState, inspectRaw } from '../src/systems/SaveSystem.ts';
-import { signalAt } from '../src/systems/Signals.ts';
+import { CYCLE_MS, signalAt } from '../src/systems/Signals.ts';
 import { Traffic, type Vehicle } from '../src/systems/Traffic.ts';
 import { HitLog, INVULNERABLE_MS, hitSweep, injure, injuryPace, severity, type Feet } from '../src/systems/VehicleHit.ts';
 import type { LaneFlow } from '../src/types/game.ts';
@@ -183,4 +183,61 @@ function street<T extends (typeof VEHICLES)[number] | (typeof BIKES)[number]>(ty
   assert.equal(accidents, 0, `A9: ${accidents} atropellos con todo el mundo en su sitio\n${trace.join('\n')}`);
 }
 
-console.log('check-vehicle-hit: OK (A1–A9)');
+// A10 · TRAFFIC-STAB-01 (H-012): el mismo tramo, pero el peatón sale en cuanto se pone 'walk', sin mirar. Un vehículo
+// que entró en ámbar ha de haber despejado el paso antes: ningún atropello, ningún cuerpo en el paso con 'walk', nadie
+// parado más de un ciclo y el tráfico sigue saliendo por los bordes. A varias horas del día.
+for (const start of [180, 480, 780, 1380]) {
+  const loc = getLocation('district');
+  const def = loc.traffic!;
+  const signals = loc.signals ?? [];
+  const widthPx = loc.ground[0].length * TILE;
+  const t = new Traffic(def, VEHICLES, signals, widthPx, seededRng(42));
+  const DT = 16;
+  t.populate({ day: 3, minuteOfDay: start });
+  const walkers = signals.map((sig) => ({ sig, y: -1 }));
+  let accidents = 0;
+  let crossings = 0;
+  let exits = 0;
+  const inside: string[] = [];
+  const stuck: string[] = [];
+  const trace: string[] = [];
+  for (let ms = 0; ms < 10 * 60_000; ms += DT) {
+    const minuteOfDay = start + ms / 500;
+    const feet: Feet[] = [];
+    // Desde el primer instante (H-015): populate() no deja a nadie encima de un paso.
+    walkers.forEach((w, i) => {
+      if (w.y < 0 && signalAt(w.sig, minuteOfDay).walk === 'walk') {
+        w.y = (w.sig.ty - 1) * TILE + 12;
+        crossings++;
+      }
+      if (w.y >= 0) {
+        w.y += (40 * DT) / 1000;
+        if (w.y > (w.sig.ty + w.sig.h) * TILE + 12) w.y = -1;
+        else feet.push({ x: (w.sig.tx + w.sig.w / 2) * TILE, y: w.y, key: `paso${i}` });
+      }
+    });
+    const ids = new Set(t.vehicles.map((c) => c.id));
+    t.update(DT, { day: 3, minuteOfDay }, feet);
+    for (const c of t.vehicles) ids.delete(c.id);
+    exits += ids.size;
+    accidents += t.accidents.length;
+    for (const a of t.accidents) trace.push(`ms=${ms} victim=${a.victim} vehicle=${a.vehicle}`);
+    for (const sig of signals) {
+      if (signalAt(sig, minuteOfDay).walk !== 'walk') continue;
+      const x0 = sig.tx * TILE;
+      const x1 = (sig.tx + sig.w) * TILE;
+      for (const c of t.vehicles) {
+        if (c.row < sig.ty || c.row >= sig.ty + sig.h) continue;
+        if (c.x + c.type.length / 2 > x0 && c.x - c.type.length / 2 < x1 && inside.length < 20) inside.push(`ms=${ms} ${c.type.id} x=${c.x.toFixed(1)} speed=${c.speed.toFixed(1)} paso=${x0}-${x1}`);
+      }
+    }
+    for (const c of t.vehicles) if (c.stuckMs > CYCLE_MS && stuck.length < 5) stuck.push(`ms=${ms} ${c.type.id} parado ${c.stuckMs} ms en x=${c.x.toFixed(1)}`);
+  }
+  assert.ok(crossings > 10, `A10 (${start}): casi nadie cruza (${crossings})`);
+  assert.equal(accidents, 0, `A10 (${start}): ${accidents} atropellos al peatón que no mira\n${trace.join('\n')}\n${inside.join('\n')}`);
+  assert.deepEqual(inside, [], `A2 (${start}): cuerpo en el paso con 'walk'`);
+  assert.deepEqual(stuck, [], `A3 (${start}): atasco de más de un ciclo`);
+  assert.ok(exits > 0, `A3 (${start}): no sale nadie por los bordes`);
+}
+
+console.log('check-vehicle-hit: OK (A1–A10)');

@@ -295,6 +295,13 @@ Formato: hallazgo · dónde (`ruta:símbolo`) · prueba (comando→resultado) ·
 - Alcance: `Signals.ts:PHASES`, que leen `Characters`, `StreetLife`, `Traffic` y `SignalView`. Mientras tanto, A9 usa un peatón que espera a que el paso quede libre.
 - Invalida si: cambian `PHASES` o la cesión de `Traffic.drive`, o los peatones del juego miran el paso antes de cruzar.
 - Estado: **abierto**. Necesita ticket propio: rojo total ≥ 3 s sin romper `work-tasks`, o peatones que esperan a que el paso quede libre.
+- **Corregido (2026-12-07, TRAFFIC-STAB-01)** sin tocar `PHASES`. En ámbar, el vehículo pegado a la línea solo sigue si a su velocidad despeja el paso, con toda su longitud, antes de que acaben el ámbar y el rojo total (`Traffic.stopLineAt`, `ALL_RED_MS` leído de `PHASES`). Si no, frena. Prueba nueva: A10 en `check-vehicle-hit.ts`, con un peatón que sale sin mirar a las 3:00, 8:00, 13:00 y 23:00. Antes del arreglo daba exit 1 («cuerpo en el paso con 'walk'», `compacto-deportivo`); después, exit 0. `work-tasks` PASS. A9 conserva su peatón prudente. Queda NO VERIFICADA en el navegador la frenada en ámbar.
+
+**H-015 · TRAFFIC-POP-01 (abierto): al cargar, `Traffic.populate` puede dejar un vehículo encima de un paso de peatones con el verde peatonal** (2026-12-07, TRAFFIC-STAB-01)
+- Hallazgo: `populate` reparte los vehículos por todo el ancho (`x = (k + 0.5) / n · ancho`) sin mirar los `SignalDef`. A las 13:00, un peatón que sale sin mirar fue atropellado en ms=496 (taxi, SUV, camión o bus entre x 879 y 928, con el paso entre 832 y 880).
+- Prueba: A10 de `check-vehicle-hit.ts` excluye el primer `CYCLE_MS` (variable `warm`) por este motivo.
+- Invalida si: `populate` evita el hueco de cada paso (`tx` a `tx+w`) o se quita `warm` de A10 y la prueba sigue pasando. Al corregirlo, quitar `warm`.
+- **Corregido (2026-12-07, TRAFFIC-STAB-01, corrección 1/1).** `Traffic.spawn`, al repartir (`!atEdge`), coloca justo antes de su línea de detención al vehículo que cae encima de un paso (de `signals` o de `shut`) en su carril. Si moverlo lo saca del mapa o no cabe en la cola, no sale. Se ha quitado `warm` de A10: antes del arreglo daba exit 1 «A10 (780): 1 atropellos… ms=0 taxi x=879.3 paso=832-880»; después, exit 0. Límite: con dos pasos a menos de un vehículo de distancia, el que se mueve podría quedar encima del otro. No ocurre con los datos actuales.
 
 **H-013 · e2e `street-fight` falla en la base: la E delante de la persona de la libreta no abre nada** (2026-12-05)
 - Prueba: `node scripts/qa/e2e.mjs --only=street-fight` → FAIL «sin el menú del organizador» en `ba88d61` (worktree limpio) y en el árbol de trabajo; objetivo `npc:La persona de la libreta`, consola sin errores, ~14 fps.
