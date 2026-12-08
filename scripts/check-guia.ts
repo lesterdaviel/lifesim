@@ -59,6 +59,19 @@ test('vecino: con todas en casa lo dice, con cuándo salen o «vuelve más tarde
   assert.equal(hintOf({}, 0), hintOf({ people: [] }, 0), 'sin paradero: la pista genérica');
 });
 
+// GPI-01 · la pista no salta de una vecina a otra: gana quien seguirá ahí dentro de una hora (si su local cierra antes,
+// se va y pierde) y, a igualdad, la de tu barrio; si está en otro, la pista lo dice.
+test('vecino: quien se queda y en tu barrio gana; otro barrio se nombra', () => {
+  const leaving = { ...SARA, at: 'en Cafetería Pausa', stays: false };
+  const staying = { name: 'Amaia', at: 'en Plaza de la Fuente', home: false, reachable: true, moving: false, stays: true };
+  const away = { ...staying, name: 'Ada', at: 'en Decathlon', area: 'Polígono Norte' };
+  assert.ok(hintOf({ people: [leaving, staying] }, 0).startsWith('Amaia está en Plaza de la Fuente'), 'quien se va pierde ante quien se queda');
+  assert.ok(hintOf({ people: [away, staying] }, 0).startsWith('Amaia'), 'a igualdad, la de tu barrio');
+  const far = hintOf({ people: [away] }, 0);
+  assert.ok(far.includes('en Decathlon (Polígono Norte)'), far);
+  assert.ok(hintOf({ people: [leaving] }, 0).startsWith('Sara'), 'si sólo hay quien se va, se la nombra igual');
+});
+
 // Corrección 2: dentro de un sitio que no es su casa tampoco se alcanza; quien anda por la calle, sí.
 test('vecino: dentro fuera de casa no se nombra; andando da la pista walking; parada gana a andando', () => {
   const inMetro = { name: 'Ada', at: 'en Metro', home: false, reachable: false, moving: false };

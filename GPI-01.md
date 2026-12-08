@@ -59,8 +59,8 @@ Rama `vid-12-guia` sobre `b15d1da`. Repo `C:\Users\glest\Documents\lifesim`.
 | # | Fricción | Tipo | Evidencia | Decisión |
 |---|---|---|---|---|
 | 1 | **La pista del trabajo manda a un sitio sin oferta.** Lo que dice cada texto: <br>· guía: «pregunta junto a las cajas»; <br>· Kevin: «cartel de la entrada»; <br>· Oportunidades y móvil: «el cartel está junto a las cajas»; <br>· el propio fichaje: «Junto a las cajas hay un cartel». <br>En realidad la oferta y el turno suelto solo se abren en «Fichaje · sala de personal» (72,41), 9 tiles al norte de la entrada. La Caja 1 solo vende | Bug de texto, que impide el recorrido | Caja 1 a las 11:35: menú de compra (camiseta…). Fichaje a las 11:55: «Leer el cartel…» y «Turno suelto». Texto anterior a la reconstrucción de Decathlon (`git log -S`: 4232cda) | **Corregido** (ver abajo) |
-| 2 | **Moverse hasta los portales es costoso.** <br>· Las puertas piden ±0,4 tile y la pista solo sale entonces. <br>· Faroles, papeleras, bicis, tablón, bolardos, macetas y grupos de NPC cierran las bocas de metro y la calle del Súper. <br>· El camarero (`uniforme-sala#4`) ocupa la casilla de acceso (29,18) de Casa Tomás de 23:07 a ~23:30. <br>· La pista de la puerta dice «Máquina expendedora», pero E entra en Casa Tomás | Diseño/colisiones y 2 bugs | ~24 bloqueos (tabla de métricas). Camarero en (28,5;18,7) durante 15 min de juego. Pista y E distintas en (29,48;18,55) mirando abajo, 23:46 | No es pequeño ni local: se documenta. **Reabrir:** VID-12 riesgo 7 / PLAN-DOOR (NPC en la casilla de acceso) y H-009 / INTERACT-01 (la pista elige otra cosa que E) |
-| 3 | **«Conocer a alguien» persigue a un blanco que cambia y se cierra de noche.** El blanco de la pista, en orden: <br>· 18:58 «Amaia está por la calle», dicho en Polígono Norte cuando Amaia está en Vallesco; <br>· 20:15 «Sara va por la calle»; <br>· 20:23 «Plaza de la Fuente»; <br>· 20:58 «Cafetería Pausa», que cierra a las 22; <br>· 22:11 «Casa Tomás»; <br>· 23:48 «en casa». <br>Tras trabajo y compra no queda franja social el día 1 | Diseño/ritmo | Línea «Guía:» del HUD en cada paso. Objetivo `conocer` sin marcar al final | No se toca (lo prohíben los sistemas y horarios). Va al siguiente ticket de diseño. VID-12 riesgo 9 (pista sin barrio) sigue abierto |
+| 2 | **Moverse hasta los portales es costoso.** <br>· Las puertas piden ±0,4 tile y la pista solo sale entonces. <br>· Faroles, papeleras, bicis, tablón, bolardos, macetas y grupos de NPC cierran las bocas de metro y la calle del Súper. <br>· Parecía que el camarero (`uniforme-sala#4`) tapaba la puerta de Casa Tomás de 23:07 a ~23:30: espera en (28,18), al lado de la casilla de acceso (29,18). <br>· Parecía que la pista de la puerta decía «Máquina expendedora» mientras E entraba en Casa Tomás | Diseño/colisiones; los 2 «bugs» no se reproducen | ~24 bloqueos (tabla de métricas). Camarero en (28,5;18,7) durante 15 min de juego. Pista y E distintas en (29,48;18,55) mirando abajo, 23:46 | Reabiertos y revisados: **ninguno es un error del juego**. Ver «Seguimiento: PLAN-DOOR y H-009» |
+| 3 | **«Conocer a alguien» persigue a un blanco que cambia y se cierra de noche.** El blanco de la pista, en orden: <br>· 18:58 «Amaia está por la calle», dicho en Polígono Norte cuando Amaia está en Vallesco; <br>· 20:15 «Sara va por la calle»; <br>· 20:23 «Plaza de la Fuente»; <br>· 20:58 «Cafetería Pausa», que cierra a las 22; <br>· 22:11 «Casa Tomás»; <br>· 23:48 «en casa». <br>Tras trabajo y compra no queda franja social el día 1 | Diseño/ritmo | Línea «Guía:» del HUD en cada paso. Objetivo `conocer` sin marcar al final | **Corregido** sin tocar horarios ni rutinas. Ver «Seguimiento: ritmo del primer día». Cierra también VID-12 riesgo 9 (pista sin barrio) |
 
 Menores, sin arreglar:
 - **«Continuar» del creador fuera de pantalla** a 1440×900: borde inferior en 853 de 805 px. Hace falta desplazar. UI.
@@ -92,5 +92,63 @@ No hay sistemas, misiones ni tutorial nuevos, y no cambia el guardado.
 | `node scripts/run-checks.mjs` (cadena completa) | PASS: OK 178/178 en 543 s, `fail 0` |
 | Navegador: partida nueva con guía | PASS. HUD: «…y pregunta en el fichaje de la sala de personal, a la derecha según entras.» |
 | Navegador: aviso de Kevin | Se dispara (`onboard:nudge` = 576). Su texto lo cubre check-jobs; el toast no se capturó en pantalla |
-| Guardar/recargar | NO REPETIDO: en el piloto headless, F5 no recarga. Cubierto por INTEG-01 (H-017) |
+| Guardar/recargar | PASS (repetido). Partida nueva con guía, 08:42 en casa; recarga de la página (`location.reload()`, porque en el piloto F5 no recarga); Continuar. Día, hora, sitio, posición, dinero, energía, hambre, bolsa, modo de guía y marcas, idénticos |
+| `git push` de `b5e691a` | PASS: `b15d1da..b5e691a vid-12-guia -> vid-12-guia` (sin force) |
 | Partida con GPU real o en móvil real | NO VERIFICADO |
+
+## Seguimiento: PLAN-DOOR y H-009
+
+Reabiertos para corregirlos. La conclusión es que no hay nada que corregir en el juego.
+
+- **El camarero no tapa la puerta.**
+  - Solo chocan con el jugador los sólidos del mapa, la autobomba, el corro de una pelea, los puestos emergentes y las vallas de obra (`grep collider(` en `src`). Ninguna persona choca.
+  - El camarero espera en `RESTAURANT_TERRACE_WAITER` (28,18), al lado de la casilla de acceso (29,18) y no en ella. El sprite se ancla al pie del tile, así que sus «18,7» medidos son el tile 18.
+  - Lo que pasó en la sesión: llegué a x 28,85 y bajé, y la `walk w` anterior aún se estaba aplicando a 8 fps (el mismo retraso que en la calle del Súper). Acabé en x 28,30, fuera del alcance de la puerta (26 px). Ahí la E elige al camarero, que es lo más cercano, y eso es lo correcto.
+- **La pista y la E no discrepan.**
+  - Reproducción con el piloto: escena reiniciada en (28,30;18,0), `walk e 280` y `walk s 200`. Justo después, el HUD dice «Máquina expendedora».
+  - `nearestInteractable()` ya devolvía la puerta. Lo que se ve es el `activeTarget` del último fotograma antes de que el piloto pausara, que aún miraba a la derecha.
+  - Tras 600 ms de juego, la pista pasa a «Casa Tomás · cerrado».
+  - La E y la pista salen del mismo `nearestInteractable()` en el mismo fotograma (`WorldScene.ts:1686` y `:2778`). Es un artefacto del piloto, no del juego.
+- **Inventario para quien retome el tema.** Hay 7 camareros de terraza a un tile de la casilla de acceso de su puerta: CAFE, RESTAURANT y MOLINILLO en Vallesco, tres en Ribera y uno en Velaria. Es el diseño de PLAN-DOOR («al lado de la puerta, no en ella»). Como no hay colisión, no bloquean. No se mueven.
+
+## Seguimiento: ritmo del primer día
+
+**Problema.** La pista de «Conocer a alguien» nombraba a la primera vecina parada de una lista fija y se recalculaba cada minuto. Saltaba de una a otra y mandaba a la Pausa sin avisar de que cierra a las 22:00. Además, desde otro barrio decía «por la calle» sin decir cuál.
+
+**Arreglo, solo en `systems/Agenda.ts`** (sin tocar horarios, rutinas ni guardado):
+
+- **`guideInputOf`** consulta la rutina real de cada una (`whereNow`) a +15, +30, +45 y +60 min y añade tres datos:
+  - `stays`: sigue en el mismo sitio dentro de una hora;
+  - `until`: la hora a la que se va, si es antes;
+  - `area`: el barrio (`World.districtAt` + `DISTRICT_IDENTITIES`), solo si no es el del jugador.
+- **`guideProgress`** elige, por este orden:
+  1. quien se queda y está en tu barrio;
+  2. quien se queda;
+  3. quien está en tu barrio;
+  4. la primera parada;
+  5. la primera que anda.
+  
+  La pista dice `{sitio} ({barrio}) hasta las HH:MM`.
+
+**Resultado con las rutinas reales** (partida nueva, día 1; misma sesión):
+
+| Hora | Antes | Ahora |
+|---|---|---|
+| 18:58 (Polígono Norte) | «Amaia está por la calle» | «Amaia está por la calle (Barrio Vallesco)» |
+| 20:23 | «Sara está en Plaza de la Fuente» | «… en Plaza de la Fuente hasta las 20:53» |
+| 20:58 | «Sara está en Cafetería Pausa» | «… en Cafetería Pausa hasta las 21:58» |
+| 21:30 | «Sara está en Cafetería Pausa» | «… en Cafetería Pausa hasta las 22:00» |
+| 22:11 | «Sara está en Casa Tomás» | «Sara está en Casa Tomás» (se queda) |
+| 23:07 | «Sara está en Casa Tomás» | «… en Casa Tomás hasta las 23:37» |
+| 23:48 | «Mañana hacia las 15:00, Sara suele estar en Casa Tomás» | «… en Casa Tomás hasta las 15:45» |
+
+**Rectificación.** A las 23:07, cuando estuve ante Casa Tomás, Sara estaba en su terraza según su rutina. El día 1 sí se podía completar; en la sesión no se hizo porque hablé con el camarero.
+
+**Navegador.** En el móvil → Hoy, a las 13:55, la pista dice «Sara está en Casa Tomás hasta las 14:55: háblale (E) hasta que se presente.».
+
+**Coste.** Peor caso (nadie a la vista, 24 h de búsqueda) 1,4 ms por llamada; de día, 0,03 ms. Se llama como mucho una vez por minuto de juego (`ponytail` en el código).
+
+**Pruebas.**
+- `check-guia` 18/18. El caso nuevo es «quien se queda y en tu barrio gana; otro barrio se nombra».
+- Mutación «siempre la primera parada»: 1 fallo, como se esperaba; restaurado.
+- `check-agenda` y `check-onboard`: OK.

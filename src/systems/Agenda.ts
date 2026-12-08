@@ -17,7 +17,8 @@ import { allLocations, getLocation, hasLocation } from './LocationSystem.ts';
 import { findPoint, tilePath } from './Navigation.ts';
 import { isOpen, nextOpening, placeForInterior, placeInfo } from './Places.ts';
 import { nowAt, opportunityInput, whereNow } from './Opportunities.ts';
-import { travel } from './World.ts';
+import { districtAt, travel } from './World.ts';
+import { DISTRICT_IDENTITIES } from '../data/districtIdentity.ts';
 import { destinationsFrom, journeyFare, routeBetween, serviceOpen, stopAtStation, type MetroJourney } from './Transit.ts';
 import { formatDateShort, WEEKDAY_LABEL, weekdayOf, weekIndex } from './Calendar.ts';
 import { euros } from './Commerce.ts';
@@ -135,8 +136,12 @@ export interface GuideInput {
   household?: HouseholdState;
 }
 
-/** `reachable`: visible en el mapa (no dentro de ningún sitio), ande o esté parada; `moving`: va de camino. */
-export interface GuidePerson { name: string; at: string; home: boolean; reachable: boolean; moving: boolean }
+/**
+ * `reachable`: visible en el mapa (no dentro de ningún sitio), ande o esté parada; `moving`: va de camino.
+ * GPI-01 · `stays`: sigue en el mismo sitio dentro de una hora (su rutina; si el local cierra, se va y no cuenta);
+ * `area`: el barrio, sólo si no es el del jugador; `until`: la hora («21:45») a la que se va, si es dentro de esa hora.
+ */
+export interface GuidePerson { name: string; at: string; home: boolean; reachable: boolean; moving: boolean; stays?: boolean; area?: string; until?: string }
 
 export interface GuideMilestone {
   id: GuideId;
@@ -183,10 +188,15 @@ export function guideProgress(input: GuideInput): GuideProgress {
   const v = def('vecino').hints;
   const people = input.people ?? [];
   // Primero quien está parada en el mapa; si no, quien anda por la calle. Dentro de un sitio (su casa o no) no se alcanza.
-  const outside = people.find((p) => p.reachable && !p.moving) ?? people.find((p) => p.reachable);
-  const later = input.later ? v.later.replace('{cuando}', input.later.when).replace('{nombre}', input.later.name).replace('{donde}', input.later.at) : v.back;
+  // GPI-01 · entre las paradas, quien seguirá ahí dentro de una hora y en tu barrio: antes la pista saltaba de una a otra
+  // cada pocos minutos y mandaba a la Pausa cuando faltaba nada para cerrar.
+  const still = people.filter((p) => p.reachable && !p.moving);
+  const outside = still.find((p) => p.stays && !p.area) ?? still.find((p) => p.stays) ?? still.find((p) => !p.area) ?? still[0]
+    ?? people.find((p) => p.reachable && !p.area) ?? people.find((p) => p.reachable);
+  const where = (p: GuidePerson): string => `${p.at}${p.area ? ` (${p.area})` : ''}${p.until ? ` hasta las ${p.until}` : ''}`;
+  const later = input.later ? v.later.replace('{cuando}', input.later.when).replace('{nombre}', input.later.name).replace('{donde}', where(input.later)) : v.back;
   const vecinoHint = !people.length ? v.talk
-    : outside ? (outside.moving ? v.walking : v.here).replace('{nombre}', outside.name).replace('{donde}', outside.at)
+    : outside ? (outside.moving ? v.walking : v.here).replace('{nombre}', outside.name).replace('{donde}', where(outside))
       : v.home.replace('{quienes}', people.map((p) => p.name).join(', ').replace(/, ([^,]*)$/, ' y $1'))
         .replace('{dentro}', people.every((p) => p.home) ? 'en casa' : 'dentro').replace('{luego}', later);
   const vecino = make('vecino', [met], vecinoHint);
@@ -243,16 +253,29 @@ export function guideInputOf(s: GameStateData): GuideInput {
   let later: GuideInput['later'];
   if (!metSomeone(social, stories)) {
     const oi = opportunityInput(s, now);
+    const mine = districtAt(s.locationId);
     const look = (t: number): GuidePerson[] => INTRO_NPCS.map((npc) => {
       const input = { ...oi, now: t };
       const r = whereNow(npc, input);
+      const there = (dt: number): boolean => {
+        const n = whereNow(npc, { ...oi, now: t + dt });
+        return !!n && !n.w.moving && !n.w.inside && n.w.stop.point === r?.w.stop.point;
+      };
+      const district = r && districtAt(r.w.location);
+      const area = district && district !== mine ? DISTRICT_IDENTITIES[district]?.name : undefined;
+      // Parada a la vista: hasta cuándo sigue ahí (cada cuarto de hora, una hora); sin salida en esa hora, se queda.
+      const leaves = r && !r.w.moving && !r.w.inside ? [15, 30, 45, 60].find((dt) => !there(dt)) : undefined;
       return {
         name: getNpc(npc).name, at: nowAt(npc, input), home: !!r && r.w.inside && r.w.stop.point === r.def.home,
         reachable: !!r && !r.w.inside, moving: !!r?.w.moving,
+        ...(r && !r.w.moving && !r.w.inside ? { stays: leaves === undefined } : {}),
+        ...(leaves !== undefined ? { until: hhmm(t + leaves) } : {}),
+        ...(area ? { area } : {}),
       };
     });
     people = look(now);
-    // ponytail: hasta 48 medias horas × INTRO_NPCS rutinas, sólo con nadie a la vista y el hito sin hacer; cachear por media hora si pesa en el HUD.
+    // ponytail: hasta 48 medias horas × INTRO_NPCS × 5 rutinas (GPI-01: «hasta las…»), sólo con nadie a la vista y el hito
+    // sin hacer; medido 1,4 ms en el peor caso (0,03 ms de día). Cachear por media hora si pesa en el HUD.
     for (let t = Math.floor(now / 30) * 30 + 30; !people.some((p) => p.reachable) && !later && t <= now + DAY; t += 30) {
       const p = look(t).find((x) => x.reachable && !x.moving);
       if (p) later = { ...p, when: `${dayOfAbs(t) === s.day ? 'Hacia' : 'Mañana hacia'} las ${hhmm(t)}` };
