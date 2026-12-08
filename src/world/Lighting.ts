@@ -351,6 +351,8 @@ export class Lighting {
   private reflections: Phaser.GameObjects.Graphics | null = null;
   /** Lo último pintado: si no cambia, no se repinta. */
   private lastKey = '';
+  /** Lo último horneado de ventanas (PERF-01): sólo depende de casas, locales abiertos, noche y lluvia. */
+  private lastWindowsKey = '';
   private readonly roofs: { x: number; y: number; w: number; h: number }[] = [];
   private roofBrush!: Phaser.GameObjects.Rectangle;
   /** Margen del mapa de luz sobre el mapa (px del mapa de luz): las afueras de bakeOutskirts (QA-06). */
@@ -884,9 +886,14 @@ export class Lighting {
     // Qué locales están abiertos, en una cadena: si nada cambia, no se repinta nada.
     const open = [...PLACE_OF_BUILDING.values()].filter((p) => p.hours && this.opened(p)).map((p) => p.id).join(',');
     const key = `${sky}|${sun.dx.toFixed(3)}|${sun.length.toFixed(3)}|${sun.strength.toFixed(2)}|${homes}|${open}|${night > 0.05}|${wet}|${this.zones.map((z) => gradeAt(z.profile, hour)).join()}`;
+    // PERF-01: al atardecer el cielo y las zonas cambian casi cada minuto, pero las ventanas no; no se rehornean.
+    const windowsKey = `${homes}|${open}|${night > 0.05}|${wet}`;
     if (key !== this.lastKey) {
       this.lastKey = key;
-      this.ownCapture(this.windowsBaked, () => this.relight(night, homes, wet));
+      if (windowsKey !== this.lastWindowsKey) {
+        this.lastWindowsKey = windowsKey;
+        this.ownCapture(this.windowsBaked, () => this.relight(night, homes, wet));
+      }
       this.ownCapture(this.lightmap, () => this.paintLightmap(sky, night, sun, wet));
     }
     this.windowLayer.setAlpha(night).setVisible(night > 0.05);
