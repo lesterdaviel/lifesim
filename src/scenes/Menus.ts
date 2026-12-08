@@ -23,6 +23,7 @@ import { getOffer, type OfferId, type ServiceOffer } from '../data/services';
 import { deskBrief, fileReport, POLICE, reportable } from '../systems/Police';
 import { attend as attendHospital, cancelTurn, requestTurn, statusLine, tick as tickHospital } from '../systems/Hospital';
 import { DOCTOR_LINES } from '../data/hospital';
+import { HEALTH_STATUS_TEXT, HEALTH_TEXT, healthStatus } from '../systems/Health';
 import { boardAt, type Board } from '../systems/Boards';
 import { attend as attendGathering, getGathering, hhmm, joinBlocker, lastAttendance, occurrenceOn } from '../systems/Parish';
 import { getNpc } from '../data/npcs';
@@ -510,12 +511,14 @@ export class Menus {
     // LIFE-02 · hambre y bienestar, sólo de lectura (systems/Needs).
     options.push({ label: `Hambre ${state.hunger}`, disabled: 'Baja con las horas; comer la sube.' });
     options.push({ label: `Bienestar ${state.mood}`, disabled: 'Cómo te va el día.' });
+    // HEALTH-02 · la salud, sólo de lectura: hasta ahora sólo se sabía por los avisos (systems/Health).
+    options.push({ label: `Salud ${Math.round(state.healthValue)} · ${HEALTH_STATUS_TEXT[healthStatus(state.healthValue)]}`, disabled: 'Dormir bien y comer la cuidan; con lesión o débil, el hospital.' });
     options.push({ label: 'Cerrar' });
     const shop = buyer && allLocations().find((l) => l.racks?.some((r) => r.store === buyer.storeId));
     const street = shop?.portals.find((p) => !p.train)?.to.location;
     const resold = buyer ? ` Lo de segunda mano lo recompra ${buyer.store}${street ? ` (${getLocation(street).name})` : ''}, con tique.` : '';
-    // Siempre van las líneas de tensión, hambre y bienestar y «Cerrar»: con sólo esas cuatro, no llevas nada.
-    const text = options.length === 4 ? 'No llevas nada encima.' : `Lo que llevas encima.${resold}`;
+    // Siempre van las líneas de tensión, hambre, bienestar y salud y «Cerrar»: con sólo esas cinco, no llevas nada.
+    const text = options.length === 5 ? 'No llevas nada encima.' : `Lo que llevas encima.${resold}`;
     menu.open('Bolsa', text, options, (i) => {
       if (alley?.status === 'expired' && i === alleyAt) {
         const o = discardErrand(state.alley);
@@ -1906,8 +1909,10 @@ export class Menus {
     }
     state.setHospital(r.state);
     clock.advanceMinutes(r.minutes);
+    // HEALTH-02: con lesión o salud por debajo de saludable, la consulta trata (una al día, como la consulta misma).
+    const treated = state.hospitalTreatment();
     this.host.persist();
-    dialogue.start(who, [...DOCTOR_LINES, r.message]);
+    dialogue.start(who, [...DOCTOR_LINES, treated ? HEALTH_TEXT.treated : r.message]);
   }
 
   // ------------------------------------------------------------- tablón del barrio

@@ -5,9 +5,9 @@ import { isOpen, placeInfo } from './Places.ts';
 
 /**
  * HOSP-01 · El turno de consulta del Hospital General de Vallesco. Se pide en Admisión; a los HOSPITAL_CALL_MINUTES te
- * llaman (un aviso, una vez); en la Consulta 1 se atiende sólo un turno llamado, una consulta por día. Es una revisión:
- * no cobra, no gasta energía y no cura nada (el juego no tiene salud todavía), sólo queda registrada. Si el hospital
- * cierra con el turno pendiente, se cancela.
+ * llaman (un aviso, una vez); en la Consulta 1 se atiende sólo un turno llamado, una consulta por día. No cobra ni gasta
+ * energía; desde HEALTH-02, si llegas con lesión o con la salud por debajo de saludable, te tratan (systems/Health
+ * treatAtHospital, que aplica quien llama tras `attend`). Si el hospital cierra con el turno pendiente, se cancela.
  *
  * Todo con el minuto absoluto del reloj ((día - 1) · 1440 + minuto del día). Funciones puras: devuelven el estado nuevo.
  */
@@ -101,7 +101,7 @@ export function cancelTurn(s: HospitalState): HospitalResult {
 
 /**
  * La consulta: sólo con el turno llamado. Dura HOSPITAL_VISIT_MINUTES (el reloj lo adelanta quien llama, como las
- * actividades), marca el turno atendido y el día. No cobra, no cansa y no cura: es una revisión.
+ * actividades), marca el turno atendido y el día. No cobra ni cansa; el tratamiento lo aplica quien llama (HEALTH-02).
  */
 export function attend(s: HospitalState, now: number): HospitalResult & { minutes: number } {
   const t = s.ticket;

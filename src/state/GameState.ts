@@ -14,7 +14,7 @@ import { addMood, addMoodEvent, eat, needWarnings, parseNeeds, settleNeeds, WARN
 import { ERRAND, deliver as deliverErrand, emptyAlley, expire as expireErrand, isEmptyAlley, type AlleyState } from '../systems/AlleyErrand';
 import {
   canExercise, healthModifiers, healthStatus, onExerciseStarted, onFoodConsumed, onSleepCompleted, parseHealth, payWithHealth,
-  settleHealth, thresholdWarnings, type HealthChange, type HealthState,
+  settleHealth, thresholdWarnings, treatAtHospital, type HealthChange, type HealthState,
 } from '../systems/Health';
 import { finishShift, shiftEnd, type JobProgress, type ShiftOutcome } from '../systems/Jobs';
 import { allLocations } from '../systems/LocationSystem';
@@ -878,6 +878,13 @@ export class GameState extends Phaser.Events.EventEmitter {
   /** Terminar de dormir en la cama: un sueño de 8 h o más recupera +2 una vez por día. La siesta no llama aquí. */
   sleepCompleted(minutes: number): void {
     this.applyHealth(onSleepCompleted(this._health, minutes, this._day), 'sleep');
+  }
+
+  /** HEALTH-02 · la consulta del hospital (una al día, systems/Hospital.attend): cura la lesión y sube a saludable. */
+  hospitalTreatment(): boolean {
+    const r = treatAtHospital(this._health);
+    this.applyHealth(r, 'hospital');
+    return r.treated;
   }
 
   /** Antes de entrenar: null si se puede, o el texto de por qué no. */

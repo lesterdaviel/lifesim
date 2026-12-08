@@ -24,6 +24,8 @@ export const HEALTH = {
 } as const;
 
 export type HealthStatus = 'healthy' | 'weak' | 'critical' | 'unconscious';
+/** HEALTH-02 · cómo se lee cada estado en la Bolsa. */
+export const HEALTH_STATUS_TEXT: Record<HealthStatus, string> = { healthy: 'bien', weak: 'débil', critical: 'crítica', unconscious: 'sin fuerzas' };
 
 export interface HealthState {
   value: number;
@@ -53,6 +55,8 @@ export const HEALTH_TEXT = {
   critical: { title: 'Estado de salud crítico', body: 'Tu estado físico es preocupante. Evita esfuerzos y acude al hospital.' },
   injury: { title: 'Lesión por sobreesfuerzo', body: 'Te has lesionado al entrenar sin suficiente energía. Necesitas atención médica.' },
   tooWeak: 'Estoy demasiado débil. Necesito recuperarme',
+  /** HEALTH-02 · lo que dice la médica tras tratarte (treatAtHospital). */
+  treated: 'Le he tratado y le dejo en observación un rato. Ya está mejor; descanse y coma bien estos días.',
 } as const;
 
 const clampValue = (n: number): number => Math.min(HEALTH.max, Math.max(0, n));
@@ -159,6 +163,18 @@ export function onFoodConsumed(state: HealthState, points: number): HealthState 
 export function onSleepCompleted(state: HealthState, minutes: number, day: number): HealthChange {
   if (minutes < HEALTH.sleepRestorative || state.lastRecoveryDay === day) return { state, prev: state.value, next: state.value };
   return heal({ ...state, lastRecoveryDay: day }, HEALTH.sleepGain);
+}
+
+/**
+ * HEALTH-02 · La consulta del hospital (systems/Hospital.attend, una al día): cura la lesión y deja la salud al menos en
+ * el umbral de saludable. Los avisos de crítico y de lesión mandan al hospital; sin esto, la consulta no hacía nada.
+ * Con buena salud y sin lesión, no cambia nada (no es un +N que se repita).
+ */
+export function treatAtHospital(state: HealthState): HealthChange & { treated: boolean } {
+  const treated = state.injury !== undefined || state.value < HEALTH.healthy;
+  if (!treated) return { state, prev: state.value, next: state.value, treated };
+  const { injury: _cured, ...rest } = state;
+  return { ...setHealth(rest, Math.max(state.value, HEALTH.healthy)), treated };
 }
 
 export function canExercise(value: number): { ok: true } | { ok: false; reason: string } {

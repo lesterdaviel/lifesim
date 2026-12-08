@@ -4,9 +4,10 @@ import { readFileSync } from 'node:fs';
 import { SAVE_VERSION } from '../src/config/constants.ts';
 import { createInitialState, inspectRaw } from '../src/systems/SaveSystem.ts';
 import {
-  HEALTH_TEXT, canExercise, healthModifiers, healthStatus, onExerciseStarted, onFoodConsumed, onSleepCompleted, parseHealth,
-  payWithHealth, processDay, processElapsed, settleHealth, setHealth, startHealth, thresholdWarnings, type HealthState,
+  HEALTH, HEALTH_TEXT, canExercise, healthModifiers, healthStatus, onExerciseStarted, onFoodConsumed, onSleepCompleted, parseHealth,
+  payWithHealth, processDay, processElapsed, settleHealth, setHealth, startHealth, thresholdWarnings, treatAtHospital, type HealthState,
 } from '../src/systems/Health.ts';
+import { eat, parseNeeds, settleNeeds, startNeeds, type NeedsState } from '../src/systems/Needs.ts';
 
 // Cuerpo de un método por su firma (hasta la siguiente declaración con la misma sangría), para las comprobaciones de cableado.
 const read = (p: string): string => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
@@ -176,6 +177,116 @@ const save = (state: object) => inspectRaw(JSON.stringify({ version: SAVE_VERSIO
   const base = createInitialState();
   const both = save({ ...base, health: at(65), injury: { id: 'h1', severity: 'leve', at: 10, until: 100 } });
   assert.ok(both.status === 'ok' && both.state.health?.value === 65);
+}
+
+// HEALTH-02 · A11 · la consulta del hospital trata: cura la lesión y sube a saludable; sana y sin lesión, nada.
+{
+  const hurt = treatAtHospital(at(35, { injury: { type: 'exercise', at: 5 } }));
+  assert.ok(hurt.treated && hurt.next === HEALTH.healthy && hurt.state.injury === undefined, 'A11: la consulta no trata');
+  const injuredButFine = treatAtHospital(at(85, { injury: { type: 'exercise', at: 5 } }));
+  assert.ok(injuredButFine.treated && injuredButFine.next === 85 && injuredButFine.state.injury === undefined, 'A11: baja la salud o deja la lesión');
+  const fine = treatAtHospital(at(90));
+  assert.ok(!fine.treated && fine.next === 90, 'A11: trata a quien está bien');
+  // Tratado, ya no hay nada que tratar: dos consultas no suman (y Hospital.attend sólo deja una al día).
+  assert.ok(!treatAtHospital(hurt.state).treated, 'A11: el tratamiento se repite');
+  // Tras la lesión curada, entrenar agotado vuelve a poder lesionar (antes la lesión no caducaba nunca).
+  assert.ok(onExerciseStarted(hurt.state, 5, () => 0, 99).injured, 'A11: la lesión curada sigue protegiendo');
+  const doctor = method(MENUS, 'private openHospitalDoctor(');
+  assert.match(doctor, /attendHospital\([\s\S]*advanceMinutes[\s\S]*hospitalTreatment\(\)/, 'A11: la consulta no aplica el tratamiento tras la revisión');
+  assert.match(method(GS, 'hospitalTreatment('), /treatAtHospital\(this\._health\)[\s\S]*applyHealth/, 'A11: el tratamiento no pasa por applyHealth');
+  // La Bolsa enseña la salud del estado (antes sólo se sabía por los avisos).
+  assert.match(MENUS, /label: `Salud \$\{Math\.round\(state\.healthValue\)\}/, 'A11: la Bolsa no enseña la salud');
+}
+
+// HEALTH-02 · A12 · siete días de tres rutinas con el mismo orden que GameState.setClock (hambre, luego salud) y lo que
+// hacen las actividades (Menus.run: energía, reloj dormido, sueño completado, comida).
+{
+  interface Sim { abs: number; h: HealthState; n: NeedsState; energy: number; warned: string[]; min: number; max: number }
+  const DAY = 1440;
+  const fresh = (): Sim => ({ abs: 7 * 60, h: startHealth(1), n: startNeeds(7 * 60), energy: 80, warned: [], min: 100, max: 0 });
+  const clampE = (s: Sim, e: number): number => Math.max(0, Math.min(healthModifiers(s.h.value).energyMax, e));
+  const track = (s: Sim, prev: number): void => {
+    const w = thresholdWarnings(prev, s.h.value);
+    if (w) s.warned.push(w.title);
+    s.min = Math.min(s.min, s.h.value, s.n.hunger, s.energy);
+    s.max = Math.max(s.max, s.h.value, s.n.hunger, s.energy);
+    s.energy = clampE(s, s.energy);
+  };
+  /** El reloj avanza `minutes` en saltos de `step` (1 = frame a frame; un número grande = un salto). */
+  const pass = (s: Sim, minutes: number, step = minutes, asleep = false): void => {
+    for (let done = 0; done < minutes; ) {
+      const d = Math.min(step, minutes - done);
+      const prev = s.h.value;
+      s.n = settleNeeds(s.n, s.abs + d);
+      s.h = settleHealth(s.h, s.abs, s.abs + d, { energyZero: s.energy <= 0, asleep }).state;
+      s.abs += d;
+      done += d;
+      track(s, prev);
+    }
+  };
+  const sleep = (s: Sim, minutes: number): void => {
+    s.energy = clampE(s, s.energy + 70);
+    pass(s, minutes, minutes, true);
+    const prev = s.h.value;
+    s.h = onSleepCompleted(s.h, minutes, Math.floor(s.abs / DAY) + 1).state;
+    track(s, prev);
+  };
+  const meal = (s: Sim): void => {
+    s.n = eat(s.n, 40);
+    s.h = onFoodConsumed(s.h, 40);
+    s.energy = clampE(s, s.energy + 10);
+  };
+  const work = (s: Sim, minutes: number, cost: number, step?: number): void => {
+    s.energy = clampE(s, s.energy - cost);
+    pass(s, minutes, step);
+  };
+  /** Hasta la hora `hh` del día en curso (o del siguiente si ya ha pasado). */
+  const until = (s: Sim, hh: number, step?: number): void => {
+    const target = Math.floor(s.abs / DAY) * DAY + hh * 60;
+    pass(s, (target > s.abs ? target : target + DAY) - s.abs, step);
+  };
+
+  // Saludable: tres comidas, ocho horas de trabajo, a la cama a las 23 y ocho horas de sueño.
+  const healthy = fresh();
+  for (let d = 0; d < 7; d++) {
+    meal(healthy); work(healthy, 240, 20); meal(healthy); work(healthy, 240, 20); until(healthy, 21); meal(healthy); until(healthy, 23); sleep(healthy, 480);
+  }
+  assert.equal(healthy.h.value, 100, 'A12: la rutina sana pierde salud');
+  assert.deepEqual(healthy.warned, [], 'A12: la rutina sana da avisos');
+  assert.ok(healthy.min >= 0 && healthy.max <= 100, 'A12: valores fuera de rango');
+
+  // Sedentaria: se levanta a las 10, una comida, sofá y seis horas de sueño (no repara, pero llega a las cinco).
+  const sedentary = fresh();
+  until(sedentary, 10);
+  for (let d = 0; d < 7; d++) { meal(sedentary); until(sedentary, 2); sleep(sedentary, 360); until(sedentary, 10); }
+  assert.equal(sedentary.h.value, 100, 'A12: seis horas y una comida al día quitan salud');
+
+  // Exigente: cuatro horas de sueño, sin comer y despierto con la energía a cero buena parte del día.
+  const run = (step: number, roundTrip = false): Sim => {
+    let s = fresh();
+    for (let d = 0; d < 7; d++) {
+      work(s, 600, 100, step); until(s, 3, step); sleep(s, 240);
+      if (roundTrip && d === 3) {
+        // Guardar y cargar a mitad de semana: lo cargado sigue igual que si no se hubiera guardado.
+        const raw = JSON.parse(JSON.stringify({ h: s.h, n: s.n }));
+        s = { ...s, h: parseHealth(raw.h, Math.floor(s.abs / DAY) + 1), n: parseNeeds(raw.n, s.abs, s.energy) };
+      }
+    }
+    return s;
+  };
+  const hard = run(60);
+  assert.ok(hard.h.value < HEALTH.weak, `A12: la rutina exigente no castiga (${hard.h.value})`);
+  assert.deepEqual(hard.warned, [HEALTH_TEXT.weak.title, HEALTH_TEXT.critical.title], `A12: avisos repetidos o de menos: ${hard.warned.join(' · ')}`);
+  assert.ok(hard.min >= 0 && hard.max <= 100, 'A12: valores fuera de rango');
+  assert.ok(hard.energy <= healthModifiers(hard.h.value).energyMax, 'A12: energía por encima del tope de la salud');
+  // Lo mismo frame a frame (pasos de un minuto) que a saltos de una hora o de golpe, y tras guardar y cargar.
+  for (const other of [run(1), run(100_000), run(60, true)]) {
+    assert.deepEqual([other.h.value, other.n.hunger, other.h.exhaustedAwakeMinutes], [hard.h.value, hard.n.hunger, hard.h.exhaustedAwakeMinutes], 'A12: el resultado depende del tamaño del paso o del guardado');
+  }
+  // Y de ahí, al hospital: vuelve a saludable una vez.
+  const cured = treatAtHospital(hard.h);
+  assert.ok(cured.treated && cured.next === HEALTH.healthy && !treatAtHospital(cured.state).treated, 'A12: el hospital no saca de crítico o trata dos veces');
+  console.log(`check-health: 7 días · sana ${healthy.h.value} · sedentaria ${sedentary.h.value} · exigente ${hard.h.value} (${hard.warned.join(', ')}) → hospital ${cured.next}`);
 }
 
 console.log('check-health: OK');
