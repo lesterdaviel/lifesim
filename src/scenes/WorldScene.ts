@@ -264,6 +264,7 @@ import * as RideSys from '../systems/Cycling';
 import { CYCLING as RIDE_CFG } from '../config/cycling';
 import { parkedBikeTexture, type RiderLook as BikeRiderLook } from '../world/CyclistArt';
 import { collectCompanyBikes, companyBikeBlocker, returnsCompanyBike } from '../systems/Delivery';
+import { workshopBikeBlocker } from '../systems/BikeWorkshop';
 import { bikeParking } from '../systems/Housing';
 import { ROADWAY as BIKE_ROADWAY } from '../systems/LocationSystem';
 import { BIKE_SHARE_FARE, BIKE_SHARE_STATIONS, type BikeShareStation } from '../data/bikeShare';
@@ -280,7 +281,7 @@ type Interactable =
   // `vendor`: el ancla de un puesto del rastro que vende (systems/PopUps.stallVendors, CAS-03); sólo mientras está en marcha.
   | { kind: 'terminal'; x: number; y: number; name: string; catalog: string; place?: string; serves?: TerminalDef['serves']; staff?: string; vendor?: string }
   | { kind: 'rack'; x: number; y: number; rack: RackDef; vendor?: string }
-  | { kind: 'spot'; x: number; y: number; name: string; activities: readonly string[]; wardrobe?: true; study?: string; gathering?: string; housing?: true | string; lifeStage?: true; job?: string; lines?: readonly string[]; selfCheckout?: string; fitting?: { point: string; store: string; all: readonly string[] } }
+  | { kind: 'spot'; x: number; y: number; name: string; activities: readonly string[]; wardrobe?: true; study?: string; gathering?: string; housing?: true | string; lifeStage?: true; job?: string; lines?: readonly string[]; selfCheckout?: string; workshop?: true; fitting?: { point: string; store: string; all: readonly string[] } }
   | { kind: 'event'; x: number; y: number; view: StreetEventView }
   | { kind: 'emergency'; x: number; y: number; view: EmergencyView }
   // CRIME-01 · un robo a otra persona que el jugador tiene delante (StreetLife.witnessOffer), en la víctima.
@@ -870,7 +871,7 @@ export class WorldScene extends Phaser.Scene {
     }
     // Donde se hace algo que lleva un rato: la cama, la cocina, una mesa.
     for (const s of def.spots ?? []) {
-      this.interactables.push({ kind: 'spot', x: s.tx * TILE + TILE / 2, y: s.ty * TILE + TILE / 2, name: s.name, activities: s.activities, wardrobe: s.wardrobe, study: s.study, gathering: s.gathering, housing: s.housing, lifeStage: s.lifeStage, job: s.job, selfCheckout: s.selfCheckout });
+      this.interactables.push({ kind: 'spot', x: s.tx * TILE + TILE / 2, y: s.ty * TILE + TILE / 2, name: s.name, activities: s.activities, wardrobe: s.wardrobe, study: s.study, gathering: s.gathering, housing: s.housing, lifeStage: s.lifeStage, job: s.job, selfCheckout: s.selfCheckout, workshop: s.workshop });
     }
     // DEC-06 · cada probador, en el punto de delante de su cabina (data: LocationDef.fittings).
     const fittingPoints = (def.fittings ?? []).map((f) => f.point);
@@ -4318,6 +4319,7 @@ export class WorldScene extends Phaser.Scene {
       if (target.fitting) this.enterFitting(target.fitting);
       else if (target.wardrobe) this.menus.openWardrobe();
       else if (target.selfCheckout) this.menus.openSelfCheckout(target.selfCheckout, target.name);
+      else if (target.workshop) this.menus.openWorkshop(target.name);
       else if (target.study) this.menus.openStudy(target.study, target.name, target.lines ?? []);
       else if (target.gathering) this.menus.openGathering(target.gathering, target.name);
       else if (target.job) this.menus.openJob(target.job, target.name);
@@ -5853,7 +5855,7 @@ export class WorldScene extends Phaser.Scene {
 
   private mountBike(b: RideSys.BikeState): void {
     const { state } = this.services;
-    const blocked = companyBikeBlocker(b, state.delivery);
+    const blocked = companyBikeBlocker(b, state.delivery) ?? workshopBikeBlocker(b, state.workshop);
     if (blocked) { this.noteRide(blocked); return; }
     const r = RideSys.mount(state.ride, b, this.time.now);
     if (!r.ok) { this.noteRide(r.reason); return; }

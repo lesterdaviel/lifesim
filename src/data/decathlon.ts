@@ -3,6 +3,7 @@ import type { PlanStep, PopulationProfile, StaffRole, VisitorRole } from './popu
 import { at, p, TWO } from './interiors.ts';
 import { cashier, customer } from './cuatroRiosVenues.ts';
 import { DECATHLON_LAYOUT, type FittingRoom, type Rect } from './decathlonLayout.ts';
+import { WORKSHOP } from '../systems/BikeWorkshop.ts';
 
 /**
  * Decathlon · Polígono Norte por dentro (Alpha-07, nave reconstruida en Alpha-08). Desde Alpha-09 tiene calle: se baja
@@ -409,6 +410,34 @@ export const sectorAt = (tx: number, ty: number): Sector | undefined => SECTORS.
 
 const QUEUE_TILES = new Set(CHECKOUTS.flatMap((c) => c.queue.map((q) => `${q.tx},${q.ty}`)));
 
+/**
+ * DEC-WKS-01 · El taller de bicis, en el lateral derecho bajo ciclismo (frente a I2 del plano, por encima de las cajas
+ * y la cafetería, junto al punto de información de I1). Lo de fuera, como en design/Decathlon/taller.jpeg: el suelo de
+ * vinilo azul, los mostradores azules de tapa gris clara (portátil, carteles de temporada, QR de cita), el atril de
+ * «Clientes con cita previa», las mamparas blancas perforadas con la pantalla de precios (34,99 y 59,99) y el contador
+ * de «El mes pasado cuidamos», la isla azul, las bicis en sus soportes azules esperando a su dueño, los contenedores de
+ * reciclaje con la cesta y el cartel colgado «Taller». Lo de dentro (la foto no lo enseña: distribución propia, no la
+ * real): detrás de las mamparas, el banco de trabajo con sus herramientas, dos soportes de reparación con una bici
+ * montada y la estantería de repuestos, y el banco de espera donde queda la bici del jugador (systems/BikeWorkshop).
+ * Recepción delante (filas 37–39, de cara al pasillo) y zona técnica detrás (34–36), con un paso de personal en x 71–72.
+ */
+const WORKSHOP_RECT = R(63, 34, 74, 39);
+const WORKSHOP_FLOOR = R(63, 37, 74, 39);
+const WORKSHOP_PROPS: readonly PropPlacement[] = [
+  // Zona técnica.
+  { ...at('wks-bike-rack', 63, 35), variant: 0 }, at('wks-bench', 66, 35),
+  at('wks-stand', 69, 35), at('wks-stand', 71, 35), at('wks-parts', 73, 35),
+  // Las mamparas entre las dos zonas (la pantalla de precios y el contador miran a la tienda); paso en x 71–72.
+  ...[[63, 1], [64, 0], [68, 2], [69, 0], [70, 0], [73, 0], [74, 0]].map(([x, v]) => ({ ...at('wks-partition', x, 37), variant: v })),
+  // Recepción: el atril, el mostrador de tres módulos, la isla, el reciclaje y las bicis listas para recoger.
+  at('wks-lectern', 63, 38),
+  ...[0, 1, 2].map((v) => ({ ...at('wks-counter', 65 + v, 38), variant: v })),
+  { ...at('wks-counter', 69, 38), variant: 1 }, { ...at('wks-counter', 70, 38), variant: 2 },
+  at('wks-recycle', 73, 38), { ...at('wks-bike-rack', 72, 39), variant: 1 },
+  // El cartel colgado, en la esquina que se ve al bajar por el lateral derecho: no tapa el banco ni el mostrador.
+  at('wks-sign', 63, 34),
+];
+
 /** DEC-FIT-01 · Caminos de tarima clara del material de fitness: la fila de delante de las bicis, el paso junto a las cintas y lo de abajo. */
 const FIT_LAMINATE: readonly Rect[] = [R(1, 36, 8, 36), R(5, 37, 8, 38), R(1, 39, 8, 40)];
 
@@ -428,6 +457,7 @@ function ground(): string[] {
       else if (QUEUE_TILES.has(`${x},${y}`)) r += 'e';
       else if (inAisle(x, y)) r += 'h';
       else if (FIT_LAMINATE.some((f) => inRect(f, x, y))) r += 'j';
+      else if (inRect(WORKSHOP_FLOOR, x, y)) r += 'i';
       else if (inRect(fitness, x, y)) r += 'm';
       else r += 't';
     }
@@ -463,7 +493,7 @@ export const DECATHLON_STORE: LocationDef = {
   ground: ground(),
   props: [
     ...SECTORS.flatMap((s) => [...s.props.map((pr) => (pr.kind.startsWith('shelf-') ? { ...pr, variant: SHELF_SET[s.family] } : pr)), ...(s.sign ? [{ ...at('dept-sign', s.sign[0], s.sign[1]), variant: FAMILY[s.family] }] : [])]),
-    ...FRONT, ...PROMOS, ...PILLARS, ...LIGHTS,
+    ...FRONT, ...PROMOS, ...PILLARS, ...LIGHTS, ...WORKSHOP_PROPS,
   ],
   ambient: '#eef6ff',
   // A la explanada de la fachada (data/poligonoNorte.ts), delante de la puerta automática.
@@ -482,6 +512,8 @@ export const DECATHLON_STORE: LocationDef = {
   spots: [
     { tx: 72, ty: 41, name: 'Fichaje · sala de personal', activities: [], job: 'decathlon' },
     { tx: 66, ty: 40, name: 'Punto de información', activities: ['browse-decathlon'] },
+    // DEC-WKS-01 · el mostrador del taller: se usa desde la recepción (66, 39); quien atiende está al lado (DECAT_WKS_DESK).
+    { tx: 66, ty: 38, name: 'Taller · mostrador', activities: [], workshop: true },
     // DEC-04 · el autopago: de pie a la izquierda de su máquina (que está bajo quien paga). No en su `till`, cola ni
     // salida: ésos son de los clientes (check-decathlon j); la máquina se alcanza desde aquí y desde el `till`.
     ...CHECKOUTS.filter((c) => c.kind === 'self').map((c, i) => ({ tx: c.till.tx - 1, ty: c.till.ty + 1, name: `Autopago ${i + 1}`, activities: [], selfCheckout: 'decathlon' })),
@@ -498,8 +530,17 @@ export const DECATHLON_STORE: LocationDef = {
     ])),
     ...Object.fromEntries(FITTINGS.map((pt, i): [string, PointDef] => [`${P}_FITTING_${TWO(i)}`, pt])),
     ...Object.fromEntries(BROWSE.map(([x, y, f], i): [string, PointDef] => [browseId(i), p(x, y, 'interact', f)])),
+    // DEC-WKS-01 · el taller: quien atiende, detrás del módulo del portátil (no del central: E de frente al mostrador abre el
+    // taller y no la charla por encima, systems/Interaction `across`); los dos mecánicos ante sus soportes; los clientes que
+    // dejan o recogen la bici a los lados de la recepción (el centro, 66, 39, se queda para el jugador).
+    [`${P}_WKS_DESK`]: p(65, 37, 'work', 'down'),
+    [`${P}_WKS_TECH_1`]: p(69, 36, 'work', 'up'),
+    [`${P}_WKS_TECH_2`]: p(71, 36, 'work', 'up'),
+    [`${P}_WKS_CLIENT_01`]: p(64, 39, 'interact', 'up'),
+    [`${P}_WKS_CLIENT_02`]: p(68, 39, 'interact', 'up'),
   },
 };
+export { WORKSHOP_RECT };
 
 /** Cada uno con su chaleco y su aspecto: nadie es igual al de al lado. */
 const floor = (look: string, label: string, line: string, sections: readonly string[], offers: StaffRole['offers'], days?: StaffRole['days'], hours?: StaffRole['hours']): StaffRole =>
@@ -510,6 +551,9 @@ const FRI_SAT = [4, 5] as const;
 const OPENING = [9, 15.5] as const;
 const MIDDLE = [12, 18] as const;
 const CLOSING = [14.5, 21] as const;
+/** DEC-WKS-01 · el taller: los mismos días y horas que systems/BikeWorkshop.WORKSHOP. */
+const WORKSHOP_DAYS = WORKSHOP.days;
+const WORKSHOP_HOURS = WORKSHOP.hours;
 /** Cola y pago en la misma caja, y sólo en una con cajero (`lane` del perfil, systems/Crowd). */
 const PAY: readonly PlanStep[] = [
   { state: 'QUEUE', points: [`${P}_QUEUE_{n}_`], minutes: [1, 2] },
@@ -551,10 +595,19 @@ export const DECATHLON_PROFILE: PopulationProfile = {
     // de la tienda (DEC-01, systems/StoreKnowledge), sin consejo de sección propio.
     { service: 'shop-worker', label: 'Reposición', line: 'Perdona, que paso con el carro.', look: 'decathlon_employee_5', points: sectionPoints(SECTORS.map((s) => s.id)), offers: 'decathlon-tienda', hours: OPENING },
     floor('decathlon_employee_8', 'Sección de fitness', 'Una esterilla ocupa poco y se recoge en un minuto.', ['fitness-mat', 'fitness-mujer', 'fitness-hombre'], 'decathlon-fitness', FRI_SAT, CLOSING),
+    // DEC-WKS-01 · el taller (systems/BikeWorkshop: lunes a sábado de 10 a 20): recepción y dos mecánicos en sus soportes.
+    { service: 'shop-worker', label: 'Taller · recepción', line: 'Diagnóstico gratis: déjala en la explanada y me dices.', look: 'decathlon_employee_14', points: [`${P}_WKS_DESK`], offers: 'decathlon-taller', days: WORKSHOP_DAYS, hours: WORKSHOP_HOURS },
+    { service: 'shop-worker', label: 'Taller · mecánico', line: 'Un momento, que tengo esta en el soporte.', look: 'decathlon_employee_12', points: [`${P}_WKS_TECH_1`], offers: 'decathlon-taller', days: WORKSHOP_DAYS, hours: WORKSHOP_HOURS },
+    { service: 'shop-worker', label: 'Taller · mecánica', line: 'Esta cadena ya estaba pidiendo el relevo.', look: 'decathlon_employee_13', points: [`${P}_WKS_TECH_2`], offers: 'decathlon-taller', days: WORKSHOP_DAYS, hours: WORKSHOP_HOURS },
   ],
   visitors: [
     laneCustomer('Venía a por calcetines y me llevo una tienda de campaña.', 2, { party: [1, 3] }),
     laneCustomer('¿Esto lo tenéis en otro color?', 1),
+    // DEC-WKS-01 · quien deja o recoge la bici en el taller y se va (sin pasar por caja: se paga en el mostrador).
+    {
+      role: 'customer', label: 'Cliente del taller', line: 'Vengo a por la bici, que me han avisado al móvil.', weight: 1, hours: WORKSHOP_HOURS,
+      plan: [{ state: 'BROWSE', points: [`${P}_WKS_CLIENT_`], minutes: [2, 5] }],
+    },
     {
       role: 'shopper', label: 'Cliente', line: 'Me lo pruebo, que con estas tallas nunca se sabe.', weight: 1,
       plan: [

@@ -269,6 +269,16 @@ export type PropKind =
   | 'cyc-tablet-stand'
   | 'cyc-glasses-tower'
   | 'cyc-box-stack'
+  // DEC-WKS-01 · taller de bicis de Decathlon (design/Decathlon/taller.jpeg, world/StoreArt).
+  | 'wks-counter'
+  | 'wks-lectern'
+  | 'wks-partition'
+  | 'wks-stand'
+  | 'wks-bench'
+  | 'wks-parts'
+  | 'wks-bike-rack'
+  | 'wks-recycle'
+  | 'wks-sign'
   // Hospital General de Vallesco (data/hospitalVenues.ts, world/HospitalArt.ts). 'dept-sign' ya es de Decathlon: el
   // rótulo de servicio del hospital es 'hosp-sign'. La ambulancia es decorado: sólo choca su fila base.
   | 'hosp-bed'
@@ -506,6 +516,8 @@ export interface SpotDef {
   lifeStage?: true;
   /** DEC-04 · Autopago de una tienda con cesta (id en data/retail.ts, `basket`): paga la cesta sin cajero (Menus.openSelfCheckout). */
   selfCheckout?: string;
+  /** DEC-WKS-01 · el mostrador del taller de bicis (systems/BikeWorkshop, scenes/Menus.openWorkshop). */
+  workshop?: true;
 }
 
 /** Algo que se puede mirar con E: un cartel, una fuente, un escaparate. */
@@ -914,6 +926,8 @@ export interface GameStateData {
   wellbeing?: import('../systems/Wellbeing.ts').WellbeingState;
   /** VID-10 · reparto urbano: el encargo vivo y el último resultado (systems/Delivery). Opcional, sin migración: sin la clave, vacío. */
   delivery?: import('../systems/Delivery.ts').DeliveryState;
+  /** DEC-WKS-01 · taller de bicis de Decathlon: el encargo vivo y el último cobrado (systems/BikeWorkshop). Opcional, sin migración. */
+  workshop?: import('../systems/BikeWorkshop.ts').WorkshopState;
   /** URB-01 · obras canceladas hoy, por id de data/works.ts (systems/Works). Opcional, sin migración: sin la clave, ninguna. */
   works?: Record<string, { day: number; cancelled: true }>;
   /** FIGHT-01 · la inscripción de la noche en la pelea clandestina y, peleando, el combate (systems/StreetFight). Opcional, sin migración. */

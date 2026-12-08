@@ -5,6 +5,7 @@ import { practiceAt } from '../src/systems/Study.ts';
 import { OFF_MAP_PLACES } from '../src/data/activities.ts';
 import { JOBS } from '../src/data/jobs.ts';
 import { getGathering } from '../src/systems/Parish.ts';
+import { WORKSHOP } from '../src/systems/BikeWorkshop.ts';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -168,7 +169,7 @@ for (const loc of allLocations()) {
   };
   for (const t of loc.terminals ?? []) (getCatalog(t.catalog), inside(t, t.name));
   for (const s of loc.spots ?? []) {
-    assert.ok(s.activities.length > 0 || s.wardrobe || (s.study && practiceAt(s.study)) || (s.gathering && getGathering(s.gathering)) || s.housing || s.lifeStage || (s.job && JOBS.some((j) => j.id === s.job)) || (s.selfCheckout && STORES.some((x) => x.id === s.selfCheckout && x.basket)), `[${loc.id}] ${s.name} no hace nada`);
+    assert.ok(s.activities.length > 0 || s.wardrobe || (s.study && practiceAt(s.study)) || (s.gathering && getGathering(s.gathering)) || s.housing || s.lifeStage || (s.job && JOBS.some((j) => j.id === s.job)) || (s.selfCheckout && STORES.some((x) => x.id === s.selfCheckout && x.basket)) || (s.workshop && loc.id === WORKSHOP.location), `[${loc.id}] ${s.name} no hace nada`);
     s.activities.forEach(getActivity);
     inside(s, s.name);
   }

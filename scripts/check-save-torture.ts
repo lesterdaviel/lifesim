@@ -305,6 +305,8 @@ const rich: GameStateData = {
   alley: { v: 1, errand: { id: `alley:${ALLEY_SPOTS[0].id}@4000`, episode: `${ALLEY_SPOTS[0].id}@4000`, from: ALLEY_SPOTS[0].id, to: ALLEY_SPOTS[1].id, acceptedAt: 4000, deadline: 4 * 1440 - 1, status: 'active' }, blocked: { [ALLEY_SPOTS[1].id]: abs13 + 60 }, declined: ['x@1'], reported: [] },
   delivery: { v: 1, active: { runId: 'r2', defId: DELIVERIES[0].id, status: 'carrying', acceptedAt: abs13 - 20, pickedAt: abs13 - 10, deadline: abs13 - 10 + DELIVERIES[0].deadlineMin }, last: { runId: 'r1', defId: DELIVERIES[1].id, status: 'late', pay: 8, pct: 70, at: abs13 - 200, lateBy: 6, rep: -1 } },
   streetFight: { day: 3, round: 1, status: 'signed', settled: false },
+  // DEC-WKS-01 · una bici en el taller, aún sin avisar, y el último encargo cobrado.
+  workshop: { v: 1, job: { id: `cadena:${abs13 - 30}`, service: 'cadena', price: 24.99, droppedAt: abs13 - 30, readyAt: abs13 + 60, from: { location: 'poligono-norte', x: 300, y: 400, facing: 'left' }, notified: false }, lastId: 'pinchazo:100' },
   bikes: { v: 1, list: [{ ...bike, status: 'parked' }, { ...bike, id: 'b2', x: 72, status: 'ridden' }] },
   paidItems: { [gift]: [4, 6.5] },
   credit: { loans: [{ id: 'c2', since: 2, principal: 100, cost: 10, installments: 2, every: 7, generated: 1, obligations: [{ n: 1, due: 9, amount: 55, fee: 0 }], status: 'active' }], cooldownUntil: 0 },
@@ -325,7 +327,7 @@ const viaInspect = inspectRaw(text13);
 assert.equal(viaInspect.status, 'ok', 'A1: la partida completa no se lee');
 store.set(SAVE_KEY, text13);
 const viaLoad = save.load()!;
-const KEYS13 = ['reputation', 'social', 'socialGraph', 'needs', 'health', 'injury', 'hospital', 'roommate', 'alley', 'delivery', 'streetFight', 'bikes', 'paidItems', 'credit', 'playerStall', 'league', 'rastro', 'npcLife', 'lifeStage', 'diary', 'wellbeing', 'police', 'job', 'household'] as const;
+const KEYS13 = ['reputation', 'social', 'socialGraph', 'needs', 'health', 'injury', 'hospital', 'roommate', 'alley', 'delivery', 'workshop', 'streetFight', 'bikes', 'paidItems', 'credit', 'playerStall', 'league', 'rastro', 'npcLife', 'lifeStage', 'diary', 'wellbeing', 'police', 'job', 'household'] as const;
 const expected13 = { ...rich, bikes: { v: 1 as const, list: rich.bikes!.list.map((b) => ({ ...b, status: 'parked' as const })) } };
 for (const s of [viaInspect.status === 'ok' ? viaInspect.state : null, viaLoad]) {
   for (const k of KEYS13) assert.deepEqual(s![k], expected13[k], `A1: ${k} no vuelve igual`);

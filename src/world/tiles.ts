@@ -94,6 +94,8 @@ export const TILES: Readonly<Record<string, TileDef>> = {
   e: { key: 'tile-floor-queue', solid: false, variants: 3 },
   // DEC-FIT-01 · tarima de roble claro del material de fitness (fm.jpeg): el camino entre las máquinas.
   j: { key: 'tile-floor-laminate', solid: false, variants: 3 },
+  // DEC-WKS-01 · vinilo azul moteado de la recepción del taller de bicis (taller.jpeg).
+  i: { key: 'tile-floor-workshop', solid: false, variants: 3 },
 };
 
 export interface PropDef {
@@ -449,6 +451,16 @@ export const PROPS: Readonly<Record<PropKind, PropDef>> = {
   'cyc-tablet-stand': { key: 'prop-cyc-tablet-stand', tilesHigh: 2 },
   'cyc-glasses-tower': { key: 'prop-cyc-glasses-tower', tilesHigh: 2 },
   'cyc-box-stack': { key: 'prop-cyc-box-stack', tilesHigh: 1 },
+  // DEC-WKS-01 · taller de bicis (design/Decathlon/taller.jpeg): sólo choca la fila base; el cartel cuelga del techo.
+  'wks-counter': { key: 'prop-wks-counter', tilesHigh: 2, variants: 3, defaultVariant: 0 },
+  'wks-lectern': { key: 'prop-wks-lectern', tilesHigh: 2 },
+  'wks-partition': { key: 'prop-wks-partition', tilesHigh: 2, variants: 3, defaultVariant: 0 },
+  'wks-stand': { key: 'prop-wks-stand', tilesHigh: 2 },
+  'wks-bench': { key: 'prop-wks-bench', tilesHigh: 2, tilesWide: 2 },
+  'wks-parts': { key: 'prop-wks-parts', tilesHigh: 2, tilesWide: 2 },
+  'wks-bike-rack': { key: 'prop-wks-bike-rack', tilesHigh: 2, tilesWide: 3, variants: 2 },
+  'wks-recycle': { key: 'prop-wks-recycle', tilesHigh: 2, tilesWide: 2 },
+  'wks-sign': { key: 'prop-wks-sign', tilesHigh: 2, tilesWide: 3, overhead: true },
   // HOSP-01 · Hospital General (data/hospitalVenues.ts, world/HospitalArt): sólo la fila base de cada mueble choca.
   'hosp-bed': { key: 'prop-hosp-bed', tilesHigh: 2, shadow: [12, 3] },
   'er-bed': { key: 'prop-er-bed', tilesHigh: 2, shadow: [12, 3] },

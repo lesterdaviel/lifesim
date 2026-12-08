@@ -340,3 +340,6 @@ assert.equal(canRideThrough('interior', 'exterior', false), false);
 near(CYCLING.MAX_SPEED * KMH_PER_PXS, 20, 1e-9, 'a tope son 20 km/h');
 
 console.log('check-bici: OK');
+
+// DEC-WKS-01 · el taller de bicis de Decathlon va en la misma cadena (package.json no se toca): scripts/check-workshop.ts.
+await import('./check-workshop.ts');

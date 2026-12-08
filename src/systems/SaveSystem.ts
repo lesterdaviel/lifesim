@@ -41,6 +41,7 @@ import { emptySocialEvents, parseSocialEvents } from './SocialEvents.ts';
 import { emptyNeighborhood, parseNeighborhood } from './Neighborhood.ts';
 import { parseWellbeing, startWellbeing } from './Wellbeing.ts';
 import { parseDelivery } from './Delivery.ts';
+import { parseWorkshop } from './BikeWorkshop.ts';
 import { parseBikes } from './Cycling.ts';
 import { parseDiary } from './Diary.ts';
 import { parseLifeStage, startLifeStage } from './LifeStage.ts';
@@ -451,6 +452,7 @@ function parseState(value: unknown): GameStateData | null {
     ...(s.wellbeing === undefined ? {} : { wellbeing: parseWellbeing(s.wellbeing, total) }),
     // VID-10 · sin reparto guardado carga sin la clave (SAVE_VERSION sigue en 12: campo opcional, sin migración).
     ...(s.delivery === undefined ? {} : { delivery: parseDelivery(s.delivery) }),
+    ...(s.workshop === undefined ? {} : { workshop: parseWorkshop(s.workshop) }),
     // URB-01 · sin obras canceladas guardadas carga sin la clave (sin migración); lo mal formado se descarta.
     ...((works) => (works ? { works } : {}))(parseWorks(s.works)),
     // FIGHT-01 · sin inscripción guardada carga sin la clave; una dañada se descarta.

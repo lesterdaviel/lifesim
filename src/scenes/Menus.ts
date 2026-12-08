@@ -89,6 +89,7 @@ const SLOT_LABEL = { top: 'arriba (torso y brazos)', bottom: 'abajo (piernas)', 
 import { UPGRADES, getHome, getUpgrade } from '../data/housing';
 import { bikeParking, buy, buyBlocker, installAll, installedIn, layout, move, moveBlocker, movePlans, moveSummary, optionsOf, quote as housingQuote, relocate, slotName, storedIn, type HousingState } from '../systems/Housing';
 import { ensurePlayerBike, parkPlayerBike } from '../systems/Cycling';
+import { cancelJob, dropBlocker, dropOff, emptyWorkshop, getWorkshopService, pickUp as pickUpBike, readyAfter, whenText, WORKSHOP, WORKSHOP_SERVICES, type WorkshopOutcome } from '../systems/BikeWorkshop';
 import { active as mateActive, endRoommate, endSummary as mateEndSummary, moveEffect, moveNote, quote as mateQuote, startRoommate } from '../systems/Roommate';
 import { MATES } from '../data/roommate';
 import { owed, statusOf as billStatus, unpaid } from '../systems/Household';
@@ -1424,7 +1425,8 @@ export class Menus {
       state.setHousing(r.housing);
       // BICI-02 · la bici propia aparcada se viene: al sitio de aparcar de la casa nueva (montada, se queda contigo).
       const had = state.bikes;
-      const bikes = parkPlayerBike(had, bikeParking(r.housing));
+      // DEC-WKS-01 · la que está en el taller se queda allí: al recogerla vuelve a donde la dejaste.
+      const bikes = state.workshop?.job ? had : parkPlayerBike(had, bikeParking(r.housing));
       if (bikes !== had) state.setBikes(bikes);
       // SIM-05 · el compañero se viene a una casa con sitio para dos; a una sin él, la convivencia termina hoy.
       const mateNote = moveNote(state.roommate, homeId);
@@ -2772,6 +2774,67 @@ export class Menus {
       this.host.persist();
       back(`${r.message} Pagas ${euros(r.charged)}; guardado en tu armario.`);
     }, () => back(), note);
+  }
+
+  /**
+   * DEC-WKS-01 · El mostrador del taller de bicis (SpotDef.workshop, systems/BikeWorkshop). Sin bici en el taller: el
+   * diagnóstico y presupuesto (lo que se hace, cuánto cuesta y cuándo estaría) y dejarla para un servicio; con ella:
+   * cuándo está, recogerla pagando cuando ya está o llevársela sin reparar antes. Todo se revalida al confirmar.
+   */
+  openWorkshop(name: string, note = ''): void {
+    this.endFitting();
+    const { state, menu, dialogue } = this.services;
+    const abs = state.absMinute();
+    const ws = state.workshop ?? emptyWorkshop();
+    const back = (n?: string): void => this.openWorkshop(name, n ?? '');
+    const apply = (o: WorkshopOutcome, label: string, done: string[]): void => {
+      if (!o.ok) return back(o.reason);
+      if (!state.applyWorkshop(o, label)) return back('Eso ya está hecho.');
+      this.host.persist();
+      this.host.syncBikes();
+      menu.close();
+      dialogue.start(name, done);
+    };
+    const job = ws.job;
+    if (job) {
+      const s = getWorkshopService(job.service)!;
+      const ready = abs >= job.readyAt;
+      const text = ready
+        ? `Tu bici está lista: ${s.label.toLowerCase()}. Son ${euros(job.price)}. Llevas ${euros(state.money)}.`
+        : `Tu bici está en el banco: ${s.label.toLowerCase()}. Estará ${whenText(job.readyAt, abs)}; te avisamos al móvil. Se paga al recogerla: ${euros(job.price)}.`;
+      const options: MenuOption[] = ready
+        ? [{ label: `Recogerla y pagar (${euros(job.price)})`, disabled: state.money + 1e-9 < job.price ? `Son ${euros(job.price)} y llevas ${euros(state.money)}.` : undefined }, { label: 'Volver' }]
+        : [{ label: 'Llevármela sin reparar', detail: 'sin coste' }, { label: 'Volver' }];
+      menu.open(name, text, options, (i) => {
+        if (i === options.length - 1) return menu.close();
+        if (ready) apply(pickUpBike(state.workshop ?? emptyWorkshop(), state.bikes, state.money, state.absMinute()), `Taller · ${s.label}`, [`${s.label}: hecho. Pagas ${euros(job.price)}.`, 'Tu bici te espera donde la dejaste, en la explanada.'])
+        else apply(cancelJob(state.workshop ?? emptyWorkshop(), state.bikes, state.absMinute()), `Taller · ${s.label}`, ['Te la devolvemos tal cual, sin coste. Está donde la dejaste, en la explanada.']);
+      }, () => menu.close(), note);
+      return;
+    }
+    const blocked = dropBlocker(ws, state.bikes, abs);
+    const options: MenuOption[] = [
+      { label: 'Diagnóstico y presupuesto', detail: 'gratis' },
+      ...WORKSHOP_SERVICES.map((s) => ({ label: s.label, detail: `${euros(s.price)} · ${s.minutes < 60 ? `${s.minutes} min` : `${Math.floor(s.minutes / 60)} h${s.minutes % 60 ? ` ${s.minutes % 60} min` : ''}`}`, disabled: blocked ?? undefined })),
+      { label: 'Volver' },
+    ];
+    menu.open(name, `Taller de bicis. Lunes a sábado, ${WORKSHOP.hours[0]}:00–${WORKSHOP.hours[1]}:00. Se deja la bici aparcada en la explanada y se paga al recogerla.`, options, (i) => {
+      if (i === options.length - 1) return menu.close();
+      if (i === 0) {
+        menu.close();
+        dialogue.start(name, [
+          'Le echamos un ojo con la bici en el soporte: ruedas, frenos, cambios, cadena.',
+          ...WORKSHOP_SERVICES.map((s) => `${s.label}: ${euros(s.price)}, ${s.what}; estaría ${whenText(readyAfter(abs, s.minutes), abs)}.`),
+          blocked ?? 'Si te cuadra, dime qué le hacemos.',
+        ]);
+        return;
+      }
+      const s = WORKSHOP_SERVICES[i - 1];
+      menu.open(name, `${s.label}: ${s.what}. ${euros(s.price)}, se paga al recogerla. Estaría ${whenText(readyAfter(abs, s.minutes), abs)}.`, [{ label: 'Dejar la bici' }, { label: 'Volver' }], (j) => {
+        if (j === 1) return back();
+        apply(dropOff(state.workshop ?? emptyWorkshop(), state.bikes, s.id, state.absMinute()), `Taller · ${s.label}`, [`Apuntada: ${s.label.toLowerCase()}. La subimos al banco.`, 'Te avisamos al móvil cuando esté lista.']);
+      }, () => back(), '');
+    }, () => menu.close(), note);
   }
 
   /** DEC-04 · Una máquina de autopago (SpotDef.selfCheckout): paga la cesta de su tienda sin cajero, y tarda más. */

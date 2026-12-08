@@ -508,6 +508,11 @@ const BASE_UNIFORMS: readonly NpcLook[] = [
   { id: 'decathlon_employee_9', cloth: '#0a42aa', clothDark: '#023087', hair: '#6b4a2e', skin: '#a8714f', sleeves: '#121319', trousers: '#3a4f66', badge: '#f4f4ef', longHair: true },
   { id: 'decathlon_employee_10', cloth: '#0a42aa', clothDark: '#023087', hair: '#b8b2a8', skin: '#f0c6a0', sleeves: '#e5e6ee', trousers: '#1c2230', badge: '#f4f4ef' },
   { id: 'decathlon_employee_11', cloth: '#0a42aa', clothDark: '#023087', hair: '#1d1816', skin: '#9c6646', sleeves: '#e5e6ee', trousers: '#5f7690', badge: '#f4f4ef', longHair: true },
+  // DEC-WKS-01: los dos mecánicos del taller, con el chaleco sobre camiseta negra y pantalón de trabajo oscuro.
+  { id: 'decathlon_employee_12', cloth: '#0a42aa', clothDark: '#023087', hair: '#5a3a24', skin: '#c98d68', sleeves: '#121319', trousers: '#23272e', badge: '#f4f4ef' },
+  { id: 'decathlon_employee_13', cloth: '#0a42aa', clothDark: '#023087', hair: '#2a2028', skin: '#7a5038', sleeves: '#121319', trousers: '#2c3440', badge: '#f4f4ef', longHair: true },
+  // Y quien atiende el mostrador del taller.
+  { id: 'decathlon_employee_14', cloth: '#0a42aa', clothDark: '#023087', hair: '#a8683a', skin: '#e8b48e', sleeves: '#e5e6ee', trousers: '#3a4a5e', badge: '#f4f4ef' },
   { id: 'uniforme-seguridad', cloth: '#ff8a2a', clothDark: '#d86a18', hair: '#1f1a15', trousers: '#1c1a20', sleeves: '#1c1a20', reflective: '#e9ecd2' },
   ...CLERKS.map(([pre, cloth, skin, hair, hairStyle, trousers, extra]): NpcLook => ({ id: `dependiente-${pre.toLowerCase()}`, cloth, clothDark: shade(cloth), skin, hair, hairStyle, trousers, ...extra })),
 ];

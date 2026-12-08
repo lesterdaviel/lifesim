@@ -366,6 +366,12 @@ const reviewAgenda = (): void => {
     phone.notice('Reparto', `Vencido: ${lapsed.lateBy} min fuera de plazo. El paquete vuelve al servicio. Sin pago.`, 'today');
     services.save.save(state.snapshot);
   }
+  // DEC-WKS-01 · la bici del taller, lista: un aviso al móvil, una vez (systems/BikeWorkshop.readyNotice).
+  const repaired = fresh ? state.workshopReady() : null;
+  if (repaired) {
+    phone.notice('Taller Decathlon', repaired, 'today');
+    services.save.save(state.snapshot);
+  }
   // Lo que dice el jefe de las faltas nuevas o del despido (antes, sólo al abrir el fichaje: Menus.reviewJob).
   const boss = job?.progress ? missedNotice(job.progress, job.missed) : '';
   const missed = boss ? [boss, ...r.missed] : r.missed;

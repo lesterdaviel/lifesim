@@ -1219,6 +1219,209 @@ function drawCycBoxStack(ctx: Ctx): void {
   px(ctx, '#e8dcc0', 7, 1, 2, 14);
 }
 
+// ------------------------------------------------------------- DEC-WKS-01 · taller de bicis (design/Decathlon/taller.jpeg)
+
+const WKS_BLUE = '#2a4fd0';
+const WKS_TOP = '#d8dadc';
+const WKS_GREEN = '#2fb87a';
+
+/** Vinilo azul de la recepción (taller.jpeg): azul intenso con motas claras y oscuras; tres variantes de ruido. */
+function drawWorkshopFloor(ctx: Ctx, v: number): void {
+  const base = '#2f50c8';
+  px(ctx, base, 0, 0, TILE, TILE);
+  sprinkle(ctx, shade(base, 0.22), TILE, TILE, 11 + v * 17, 7);
+  sprinkle(ctx, shade(base, -0.12), TILE, TILE, 29 + v * 13, 6);
+}
+
+/**
+ * Módulo de mostrador azul con tapa gris clara, 1 × 2 (taller.jpeg): puertas azules con tirador y patas. 0, con el
+ * portátil abierto; 1, con el cartel de temporada (el esquiador) y la hoja verde de «Cuidamos de tu bicicleta»; 2, con
+ * el QR de la cita previa.
+ */
+function drawWksCounter(ctx: Ctx, v: number): void {
+  px(ctx, 'rgba(0,0,0,0.25)', 0, 30, TILE, 2);
+  px(ctx, shade(WKS_TOP, -0.2), 0, 13, TILE, 2);
+  px(ctx, WKS_TOP, 0, 10, TILE, 4);
+  px(ctx, '#eef0f2', 0, 10, TILE, 1);
+  px(ctx, WKS_BLUE, 0, 15, TILE, 14);
+  px(ctx, shade(WKS_BLUE, -0.18), 15, 15, 1, 14);
+  px(ctx, shade(WKS_BLUE, 0.12), 0, 15, TILE, 1);
+  px(ctx, '#7a7e84', 1, 29, 2, 2);
+  px(ctx, '#7a7e84', 13, 29, 2, 2);
+  if (v === 0) {
+    px(ctx, '#3a3e46', 3, 7, 9, 4);
+    px(ctx, '#23262e', 4, 8, 7, 2);
+    px(ctx, '#4a4e56', 2, 11, 11, 1);
+    px(ctx, shade(WKS_BLUE, -0.25), 7, 18, 2, 1);
+  } else if (v === 1) {
+    px(ctx, PALETTE.white, 2, 17, 6, 8);
+    px(ctx, '#bfe0f4', 3, 18, 4, 3);
+    px(ctx, '#d42a2f', 4, 19, 2, 2);
+    textLine(ctx, 3, 22, 4, 3, PALETTE.ink);
+    px(ctx, PALETTE.white, 9, 17, 5, 8);
+    px(ctx, WKS_GREEN, 9, 17, 5, 2);
+    textLine(ctx, 10, 20, 3, 5, PALETTE.ink);
+  } else {
+    px(ctx, PALETTE.white, 4, 17, 8, 8);
+    for (let y = 18; y < 24; y++) for (let x = 5; x < 11; x++) if (((x * 3 + y * 7) % 5) < 2) px(ctx, PALETTE.ink, x, y);
+  }
+}
+
+/** Atril azul inclinado de «Clientes con cita previa», 1 × 2 (taller.jpeg): el panel con el texto y la flecha, el pie. */
+function drawWksLectern(ctx: Ctx): void {
+  px(ctx, 'rgba(0,0,0,0.2)', 3, 30, 10, 2);
+  px(ctx, shade(WKS_BLUE, -0.15), 4, 28, 9, 3);
+  for (let y = 8; y < 28; y++) px(ctx, y < 18 ? WKS_BLUE : shade(WKS_BLUE, -0.1), 5 + Math.round((y - 8) * 0.12), y, 7, 1);
+  px(ctx, shade(WKS_BLUE, 0.2), 5, 8, 7, 1);
+  textLine(ctx, 6, 10, 5, 2, PALETTE.white);
+  textLine(ctx, 6, 12, 4, 6, PALETTE.white);
+  textLine(ctx, 6, 14, 5, 3, PALETTE.white);
+  px(ctx, PALETTE.white, 9, 16, 1, 3);
+  px(ctx, PALETTE.white, 8, 18, 3, 1);
+}
+
+/**
+ * Mampara blanca perforada del taller, 1 × 2 (taller.jpeg). 0, lisa; 1, con la pantalla de «Mantenimiento y
+ * reparación» y sus dos precios verdes (34,99 y 59,99); 2, con el cartel azul del contador «El mes pasado cuidamos».
+ */
+function drawWksPartition(ctx: Ctx, v: number): void {
+  px(ctx, 'rgba(0,0,0,0.2)', 0, 30, TILE, 2);
+  px(ctx, '#b4b8bc', 0, 0, TILE, 31);
+  px(ctx, '#f2f3f4', 0, 1, 15, 28);
+  for (let y = 3; y < 20; y += 3) for (let x = 2; x < 15; x += 3) px(ctx, '#c8ccd0', x, y);
+  px(ctx, '#e4e6e8', 0, 20, 15, 9);
+  px(ctx, '#c8ccd0', 0, 20, 15, 1);
+  px(ctx, '#8a9096', 0, 29, TILE, 2);
+  if (v === 1) {
+    px(ctx, FIT_BLACK, 2, 2, 12, 17);
+    px(ctx, '#2a4fd0', 3, 3, 10, 15);
+    textLine(ctx, 4, 4, 7, 3, PALETTE.white);
+    px(ctx, '#e8eefa', 4, 7, 8, 4);
+    px(ctx, WKS_GREEN, 9, 8, 3, 2);
+    px(ctx, '#e8eefa', 4, 12, 8, 4);
+    px(ctx, WKS_GREEN, 9, 13, 3, 2);
+  } else if (v === 2) {
+    px(ctx, '#23358a', 2, 6, 12, 10);
+    textLine(ctx, 3, 7, 8, 2, PALETTE.white);
+    for (let i = 0; i < 5; i++) {
+      px(ctx, '#3fb8b0', 3 + i * 2, 11, 1, 3);
+    }
+    textLine(ctx, 3, 15, 5, 4, PALETTE.white);
+  }
+}
+
+/** Soporte de reparación, 1 × 2 (el gris de taller.jpeg): columna con la pinza arriba y una bici colgada por el tubo. */
+function drawWksStand(ctx: Ctx): void {
+  px(ctx, 'rgba(0,0,0,0.25)', 2, 30, 12, 2);
+  px(ctx, '#7a7e84', 2, 28, 12, 3);
+  // Columna gris con la etiqueta de la marca arriba y el brazo negro de la pinza saliendo a la izquierda.
+  px(ctx, '#9aa0a6', 10, 2, 3, 27);
+  px(ctx, '#c8ccd0', 10, 2, 1, 27);
+  px(ctx, '#6a6f76', 10, 2, 3, 3);
+  px(ctx, FIT_BLACK, 3, 9, 9, 2);
+  px(ctx, FIT_BLACK, 3, 9, 2, 4);
+  // La bici, sujeta por el tubo del sillín, a media altura: las ruedas no tocan el suelo.
+  drawParkedBike(ctx, 0, 24, '#c0393a', 4, 7);
+}
+
+/** Banco de trabajo, 2 × 2: panel perforado con llaves y herramientas colgadas, tablero gris, tornillo y armario azul. */
+function drawWksBench(ctx: Ctx): void {
+  const w = TILE * 2;
+  px(ctx, 'rgba(0,0,0,0.25)', 1, 30, w - 2, 2);
+  px(ctx, '#9aa0a6', 1, 0, w - 2, 13);
+  px(ctx, '#d8dadc', 2, 1, w - 4, 11);
+  for (let y = 2; y < 11; y += 2) for (let x = 3; x < w - 3; x += 2) px(ctx, '#b4b8bc', x, y);
+  const tools = ['#d42a2f', '#5a5f66', '#2a4fd0', '#5a5f66', '#e8883a', '#5a5f66', '#2fb87a'];
+  tools.forEach((c, i) => {
+    const x = 4 + i * 3;
+    px(ctx, c, x, 3, 1, 6 + (i % 3));
+    px(ctx, c, x - 1, 3, 3, 1);
+  });
+  px(ctx, '#7a7e84', 0, 13, w, 4);
+  px(ctx, '#a8adb2', 0, 13, w, 1);
+  px(ctx, FIT_BLACK, 4, 10, 5, 3);
+  px(ctx, '#4a4e56', 5, 9, 3, 1);
+  px(ctx, WKS_BLUE, 1, 17, w - 2, 12);
+  px(ctx, shade(WKS_BLUE, -0.2), 16, 17, 1, 12);
+  px(ctx, shade(WKS_BLUE, -0.25), 7, 20, 3, 1);
+  px(ctx, shade(WKS_BLUE, -0.25), 22, 20, 3, 1);
+  px(ctx, '#d8dadc', 20, 11, 6, 2);
+}
+
+/** Estantería de repuestos, 2 × 2: cubiertas negras en fila, cajas de cámaras, cadenas y botes. */
+function drawWksParts(ctx: Ctx): void {
+  const w = TILE * 2;
+  px(ctx, 'rgba(0,0,0,0.25)', 1, 30, w - 2, 2);
+  px(ctx, '#6a6f76', 1, 1, w - 2, 30);
+  px(ctx, '#9aa0a6', 2, 2, w - 4, 28);
+  for (const y of [10, 19, 28]) px(ctx, '#c8ccd0', 2, y, w - 4, 1);
+  for (let i = 0; i < 5; i++) {
+    const x = 3 + i * 5;
+    px(ctx, FIT_BLACK, x, 3, 4, 7);
+    px(ctx, '#9aa0a6', x + 1, 5, 2, 3);
+  }
+  for (let i = 0; i < 4; i++) {
+    px(ctx, i % 2 ? WKS_BLUE : KRAFT, 3 + i * 7, 13, 6, 6);
+    px(ctx, PALETTE.white, 4 + i * 7, 15, 3, 1);
+  }
+  for (let i = 0; i < 3; i++) {
+    for (let y = 21; y < 27; y += 2) px(ctx, '#5a5f66', 4 + i * 9, y, 5, 1);
+    px(ctx, PPT_YELLOW, 6 + i * 9, 26, 2, 2);
+  }
+}
+
+/**
+ * Soportes azules con bicis (taller.jpeg, junto al mostrador), 3 × 2. 0, las que esperan turno en la zona técnica,
+ * con la ficha colgada del manillar; 1, las ya reparadas que esperan a su dueño, con la etiqueta verde.
+ */
+function drawWksBikeRack(ctx: Ctx, v: number): void {
+  const w = TILE * 3;
+  px(ctx, 'rgba(0,0,0,0.25)', 1, 30, w - 2, 2);
+  px(ctx, WKS_BLUE, 1, 27, w - 2, 3);
+  px(ctx, shade(WKS_BLUE, 0.15), 1, 27, w - 2, 1);
+  const colors = v === 0 ? ['#d8dadc', '#c0393a', FIT_BLACK] : [FIT_BLACK, '#e6e8ea', '#5a6ad8'];
+  colors.forEach((c, i) => {
+    const x = 2 + i * 15;
+    px(ctx, shade(WKS_BLUE, -0.1), x + 6, 18, 2, 10);
+    drawParkedBike(ctx, x, 28 - (i % 2), c, 5, 10);
+    px(ctx, v === 0 ? PALETTE.white : WKS_GREEN, x + 12, 13, 3, 4);
+  });
+}
+
+/** Contenedores de reciclaje del taller, 2 × 2 (taller.jpeg): textil y aparatos con pilas, tapa negra, y la cesta delante. */
+function drawWksRecycle(ctx: Ctx): void {
+  const w = TILE * 2;
+  px(ctx, 'rgba(0,0,0,0.25)', 1, 30, w - 2, 2);
+  for (const x of [1, 16]) {
+    px(ctx, '#c8ccd0', x, 9, 15, 21);
+    px(ctx, '#f2f3f4', x + 1, 10, 13, 19);
+    px(ctx, FIT_BLACK, x, 7, 15, 3);
+    textLine(ctx, x + 2, 12, 9, x, PALETTE.ink);
+    px(ctx, WKS_BLUE, x + 9, 23, 4, 4);
+  }
+  // La cesta negra de la tienda, delante.
+  px(ctx, FIT_BLACK, 9, 23, 13, 8);
+  for (let y = 25; y < 30; y += 2) for (let x = 10; x < 21; x += 2) px(ctx, '#3a3e46', x, y);
+  px(ctx, SIGN_BLUE, 8, 22, 15, 2);
+}
+
+/** El cartel colgado «Taller» (taller.jpeg), 3 × 2: banda azul con la palabra y debajo, en verde, tres líneas con su icono. */
+function drawWksSign(ctx: Ctx): void {
+  const w = TILE * 3;
+  px(ctx, '#5a5f66', 10, 0, 1, 4);
+  px(ctx, '#5a5f66', 37, 0, 1, 4);
+  px(ctx, PALETTE.outline, 4, 3, w - 8, 26);
+  px(ctx, '#2a4fd0', 5, 4, w - 10, 10);
+  textLine(ctx, 8, 7, 14, 2, PALETTE.white);
+  textLine(ctx, 8, 9, 12, 5, PALETTE.white);
+  px(ctx, WKS_GREEN, 5, 14, w - 10, 14);
+  for (let i = 0; i < 3; i++) {
+    const y = 16 + i * 4;
+    px(ctx, PALETTE.white, 8, y, 2, 2);
+    textLine(ctx, 12, y, 18 + (i % 2) * 6, 3 + i, PALETTE.white);
+  }
+}
+
 // ------------------------------------------------------------- la nave por fuera (Alpha-09)
 
 /** Letras de 5 × 7 del rótulo de la fachada: sólo las de la palabra. */
@@ -1385,4 +1588,15 @@ export function buildStoreTextures(scene: Phaser.Scene): void {
   make(scene, 'prop-cyc-tablet-stand', TILE, TILE * 2, drawCycTabletStand);
   make(scene, 'prop-cyc-glasses-tower', TILE, TILE * 2, drawCycGlassesTower);
   make(scene, 'prop-cyc-box-stack', TILE, TILE, drawCycBoxStack);
+  // DEC-WKS-01 · taller de bicis.
+  for (let v = 0; v < 3; v++) make(scene, `tile-floor-workshop-${v}`, TILE, TILE, (ctx) => drawWorkshopFloor(ctx, v));
+  for (let v = 0; v < 3; v++) make(scene, `prop-wks-counter-${v}`, TILE, TILE * 2, (ctx) => drawWksCounter(ctx, v));
+  make(scene, 'prop-wks-lectern', TILE, TILE * 2, drawWksLectern);
+  for (let v = 0; v < 3; v++) make(scene, `prop-wks-partition-${v}`, TILE, TILE * 2, (ctx) => drawWksPartition(ctx, v));
+  make(scene, 'prop-wks-stand', TILE, TILE * 2, drawWksStand);
+  make(scene, 'prop-wks-bench', TILE * 2, TILE * 2, drawWksBench);
+  make(scene, 'prop-wks-parts', TILE * 2, TILE * 2, drawWksParts);
+  for (let v = 0; v < 2; v++) make(scene, `prop-wks-bike-rack-${v}`, TILE * 3, TILE * 2, (ctx) => drawWksBikeRack(ctx, v));
+  make(scene, 'prop-wks-recycle', TILE * 2, TILE * 2, drawWksRecycle);
+  make(scene, 'prop-wks-sign', TILE * 3, TILE * 2, drawWksSign);
 }

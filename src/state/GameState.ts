@@ -43,6 +43,7 @@ import { apply as applyReputation, settleWithReputation, zoneOf, type Reputation
 import { expire as expireDelivery, type DeliveryOutcome, type DeliveryState, type Result as DeliveryResult } from '../systems/Delivery';
 import { getDelivery } from '../data/deliveries';
 import { bikeShareCharge, rentPublicBike as addPublicBike, type BikesState, type Spot as BikeSpot } from '../systems/Cycling';
+import { readyNotice, type WorkshopOutcome, type WorkshopState } from '../systems/BikeWorkshop';
 import { BIKE_SHARE_FARE } from '../data/bikeShare';
 import { addEntries, diaryFromGatherings, diaryFromJobChange, diaryFromProjects, emptyDiary, type Diary, type NewDiaryEntry } from '../systems/Diary';
 import { buildBiography, endsAtAge, lifeEndEntry, parseLifeMode, type Biography, type LifeMode } from '../systems/Biography';
@@ -201,6 +202,8 @@ export class GameState extends Phaser.Events.EventEmitter {
   private _wellbeing: WellbeingState | undefined;
   /** VID-10 · reparto urbano (systems/Delivery). Sin encargo ni resultado, undefined: el snapshot no lleva la clave. */
   private _delivery: DeliveryState | undefined;
+  /** DEC-WKS-01 · taller de bicis de Decathlon (systems/BikeWorkshop). Sin encargo ni último, undefined: sin clave. */
+  private _workshop: WorkshopState | undefined;
   /** URB-01 · obras canceladas, por id; sólo las del día en curso (systems/Works). */
   private _works: Record<string, { day: number; cancelled: true }> = {};
   /** FIGHT-01 · la inscripción de la noche en la pelea clandestina (systems/StreetFight); sin ella, undefined. */
@@ -364,6 +367,7 @@ export class GameState extends Phaser.Events.EventEmitter {
     this._neighborhood = initial.neighborhood === undefined ? undefined : structuredClone(initial.neighborhood);
     this._wellbeing = initial.wellbeing === undefined ? undefined : structuredClone(initial.wellbeing);
     this._delivery = initial.delivery === undefined ? undefined : structuredClone(initial.delivery);
+    this._workshop = initial.workshop === undefined ? undefined : structuredClone(initial.workshop);
     this._works = structuredClone(initial.works ?? {});
     this._streetFight = initial.streetFight === undefined ? undefined : structuredClone(initial.streetFight);
     this._alley = structuredClone(initial.alley ?? emptyAlley());
@@ -546,6 +550,37 @@ export class GameState extends Phaser.Events.EventEmitter {
   setDelivery(s: DeliveryState): void {
     this._delivery = structuredClone(s);
     this.emit('delivery');
+  }
+
+  // DEC-WKS-01 · taller de bicis (systems/BikeWorkshop).
+  get workshop(): WorkshopState | undefined {
+    return this._workshop === undefined ? undefined : structuredClone(this._workshop);
+  }
+
+  /**
+   * Aplica un resultado de systems/BikeWorkshop (dejar, recoger o llevársela sin reparar): el taller y las bicis juntos,
+   * y el cobro con id fijo `workshop:<encargo>`. Si ese cobro ya está en el ledger (doble E, recarga a mitad), no se
+   * cobra ni se aplica nada otra vez. Devuelve si se aplicó.
+   */
+  applyWorkshop(o: Extract<WorkshopOutcome, { ok: true }>, label: string): boolean {
+    if (o.movementId && this._ledger.some((l) => l.movementId === o.movementId)) return false;
+    if (o.charge > 0 && this._money + 1e-9 < o.charge) return false;
+    if (o.charge > 0) this.as(label, () => {
+      this.money = Math.round((this._money - o.charge) * 100) / 100;
+    }, { type: 'purchase', source: 'workshop', movementId: o.movementId });
+    this._workshop = structuredClone(o.workshop);
+    this.setBikes(o.bikes);
+    this.emit('workshop');
+    return true;
+  }
+
+  /** El aviso de «tu bici está lista», una vez: marca el encargo como avisado y devuelve el texto (o null). */
+  workshopReady(): string | null {
+    const r = readyNotice(this._workshop, this.absNow());
+    if (!r) return null;
+    this._workshop = structuredClone(r.workshop);
+    this.emit('workshop');
+    return r.text;
   }
 
   // BIKE-01 · bicis del mundo (systems/Cycling).
@@ -1789,6 +1824,7 @@ export class GameState extends Phaser.Events.EventEmitter {
       ...(this._neighborhood === undefined || (this._neighborhood.packages.length === 0 && this._neighborhood.favors.length === 0) ? {} : { neighborhood: structuredClone(this._neighborhood) }),
       ...(this._wellbeing === undefined ? {} : { wellbeing: structuredClone(this._wellbeing) }),
       ...(this._delivery === undefined || (!this._delivery.active && !this._delivery.last) ? {} : { delivery: structuredClone(this._delivery) }),
+      ...(this._workshop === undefined || (!this._workshop.job && !this._workshop.lastId) ? {} : { workshop: structuredClone(this._workshop) }),
       ...(this._streetFight === undefined ? {} : { streetFight: fightMemory(this._streetFight) }),
       ...(isEmptyAlley(this._alley) ? {} : { alley: structuredClone(this._alley) }),
       needs: structuredClone(this._needs),

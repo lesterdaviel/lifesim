@@ -81,6 +81,15 @@ export const SERVICE_OFFERS = {
       { id: 'ciclismo-segunda-vida', question: '¿Dónde está Segunda Vida?', answer: 'Al fondo del pasillo derecho, antes de la pared. Allí están las bicis revisadas de exposición.' },
     ],
   },
+  // DEC-WKS-01 · el taller de bicis (systems/BikeWorkshop): lo que se pregunta en el mostrador; los precios, de allí.
+  'decathlon-taller': {
+    kind: 'advice', store: 'decathlon', greeting: '¿Le pasa algo a la bici? Tráela a la explanada y la miramos.',
+    questions: [
+      { id: 'taller-diagnostico', question: '¿Cuánto cuesta que la miréis?', answer: 'El diagnóstico es gratis: la subimos al soporte, te decimos qué tiene y cuánto cuesta. Se paga al recogerla, sólo si la reparamos.' },
+      { id: 'taller-plazos', question: '¿Cuánto tardáis?', answer: 'Un pinchazo, media hora; frenos y cambios, una hora; la cadena, hora y media; el mantenimiento, unas tres horas. Te avisamos al móvil cuando esté.' },
+      { id: 'taller-horario', question: '¿Qué horario tiene el taller?', answer: 'De lunes a sábado, de diez a ocho. Los domingos no hay mecánicos.' },
+    ],
+  },
   'decathlon-fitness': {
     kind: 'advice', store: 'decathlon', greeting: '¿Vas a entrenar en casa? Dime cuánto espacio tienes.',
     questions: [
