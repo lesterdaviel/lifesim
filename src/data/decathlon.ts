@@ -12,7 +12,7 @@ import { WORKSHOP } from '../systems/BikeWorkshop.ts';
  * dentro: los turnos y el turno suelto, en el fichaje; dar una vuelta, en el punto de información.
  *
  * La planta sigue el plano de la tienda de San Sebastián de los Reyes (design/Decathlon/217426dc…png, correspondencia
- * en design/Decathlon/CORRESPONDENCIA.md): una nave rectangular y continua de 76 × 52 tiles. Al fondo (arriba) raqueta
+ * en design/Decathlon/CORRESPONDENCIA.md): una nave continua de 76 × 52 tiles (83 de ancho de la fila 40 abajo desde DEC-04, por la cafetería). Al fondo (arriba) raqueta
  * con la pista de pádel, running, probadores, montaña y camping; a la derecha, toda la altura, Segunda Vida y ciclismo;
  * en medio, dos bandas de secciones (calzado, mochilas, agua, escalada, fútbol, caza, pesca…) entre el pasillo norte y
  * el sur; abajo fitness, kayak, golf, salud y natación; y, desde DEC-02, la línea de cajas debajo de natación: seis con
@@ -28,8 +28,19 @@ import { WORKSHOP } from '../systems/BikeWorkshop.ts';
  */
 const P = 'DECAT';
 
-export const DECATHLON_W = 76;
+/**
+ * DEC-04 · 83 de ancho: hasta DEC-03 eran 76, y la nave sigue terminando en x 74 de la fila 0 a la 39. De la 40 abajo se
+ * amplía siete columnas a la derecha (x 75–81, muro en la 82; arriba de esa franja, muro): ahí va la cafetería, y entre
+ * la caja 6 y ella queda el vestíbulo libre de la puerta.
+ */
+export const DECATHLON_W = 83;
 export const DECATHLON_H = 52;
+/** Ancho de la nave hasta DEC-04 (muro en x 75) y fila desde la que se amplía a la derecha. */
+const OLD_W = 76;
+const EXT_Y = 40;
+/** La cafetería de DEC-03, la misma, corrida siete columnas a la derecha (DEC-04): de x 68–74 a x 75–81. */
+const CAF_DX = 7;
+const cx = (x: number): number => x + CAF_DX;
 /** Columna de la puerta, en la fila H - 2 (abajo a la derecha, como la entrada del plano). */
 const DOOR_X = 67;
 /** Desde esta fila (la de las colas) sólo es nave la franja de cajas y salida, x 41..74; el resto, muro. */
@@ -382,9 +393,9 @@ const FRONT: readonly PropPlacement[] = [
     ...c.queue.map((q, k) => ({ ...at('stanchion', q.tx - 1, q.ty), variant: k === c.queue.length - 1 ? 2 : 1 })),
   ]),
   ...CHECKOUTS.filter((c) => c.kind === 'self').map((c) => ({ ...at('register', c.till.tx, c.till.ty + 1), variant: 2 })),
-  // En el paso de delante de la puerta, decorado: el expositor de bolsas kraft y el tótem de la tarjeta regalo (DEC-03:
-  // a la izquierda del paso, que la esquina de la derecha es la cafetería) y, debajo, el muro azul de «¡Bienvenidos!».
-  at('kraft-bags', 65, 44), at('gift-card-totem', 66, 44), at('caf-welcome', 65, 46),
+  // DEC-04 · el expositor de bolsas kraft, el tótem de la tarjeta regalo y el muro azul de «¡Bienvenidos!» van contra el
+  // muro de arriba de la ampliación, a la entrada de la cafetería: el vestíbulo entre la caja 6 y ella (x 65–74) queda libre.
+  at('caf-welcome', cx(68), 40), at('kraft-bags', cx(72), 40), at('gift-card-totem', cx(73), 40),
   at('lockers', 72, 40),
   // El punto de información, a la derecha de la puerta: se le habla por encima del mostrador.
   ...all('counter', [[66, 40], [67, 40]]),
@@ -440,10 +451,12 @@ const WORKSHOP_PROPS: readonly PropPlacement[] = [
 ];
 
 /**
- * DEC-03 · Bistro café sport, la cafetería (sin rótulo en el plano: la esquina de abajo a la derecha, bajo el taller y
- * el pasillo de cajas, a la derecha del paso de la puerta x 67, que queda libre). Como en design/Decathlon/caf.jpeg: el
- * frente de listones de madera con el rótulo negro, la barra con la cafetera, la caja y la vitrina, las mesas redondas
- * blancas con sillas menta, la mesa alta de madera con taburetes menta junto a una jardinera y las plantas.
+ * DEC-03 · Bistro café sport, la cafetería (sin rótulo en el plano: la esquina de abajo a la derecha, bajo el pasillo
+ * de cajas). Como en design/Decathlon/caf.jpeg: el frente de listones de madera con el rótulo negro, la barra con la
+ * cafetera, la caja y la vitrina, las mesas redondas blancas con sillas menta, la mesa alta de madera con taburetes menta
+ * junto a una jardinera y las plantas. DEC-04: la misma, siete columnas más a la derecha, en la ampliación (x 75–81): ya
+ * no linda con la caja 6 ni cae bajo el taller (x 63–74); entre ellas, el vestíbulo de la puerta (x 65–74), libre.
+ * El esquema, con las columnas de DEC-03 (súmese CAF_DX):
  *
  *        67 68 69 70 71 72 73 74
  *     44  .  b  H  b  P  ·  B  ·     b taburetes del descanso del personal, H mesa alta, P panel con la tele, B barista
@@ -455,24 +468,23 @@ const WORKSHOP_PROPS: readonly PropPlacement[] = [
  *
  * El servicio de mesa es el de cualquier cafetería (systems/TableService, carta 'bistro-decathlon'): sentarse es pedir.
  */
-const CAF_TABLES: readonly (readonly [number, number])[] = [[69, 46], [69, 48], [73, 48]];
+const CAF_TABLES: readonly (readonly [number, number])[] = [[cx(69), 46], [cx(69), 48], [cx(73), 48]];
 const CAF_SEATS: Record<string, PointDef> = Object.fromEntries(CAF_TABLES.flatMap(([x, y], i) => [
   [`${P}_CAF_TABLE_${TWO(i * 2)}`, p(x - 1, y, 'seat', 'right')],
   [`${P}_CAF_TABLE_${TWO(i * 2 + 1)}`, p(x + 1, y, 'seat', 'left')],
 ]));
-const CAF_BREAK: Record<string, PointDef> = { [`${P}_CAF_BREAK_01`]: p(68, 44, 'seat', 'right'), [`${P}_CAF_BREAK_02`]: p(70, 44, 'seat', 'left') };
+const CAF_BREAK: Record<string, PointDef> = { [`${P}_CAF_BREAK_01`]: p(cx(68), 44, 'seat', 'right'), [`${P}_CAF_BREAK_02`]: p(cx(70), 44, 'seat', 'left') };
 /** Dónde se para quien atiende cada mesa: encima de cada una (debajo de la tercera queda encerrado por la planta y la silla). */
-const CAF_SERVICE: readonly (readonly [number, number])[] = [[69, 45], [69, 47], [73, 47]];
+const CAF_SERVICE: readonly (readonly [number, number])[] = [[cx(69), 45], [cx(69), 47], [cx(73), 47]];
 const CAFE_PROPS: readonly PropPlacement[] = [
-  at('caf-high-table', 69, 44), at('caf-stool', 68, 44), at('caf-stool', 70, 44),
-  at('caf-panel', 71, 44),
-  ...[0, 1, 2].map((v) => ({ ...at('caf-counter', 72 + v, 45), variant: v })),
+  at('caf-high-table', cx(69), 44), at('caf-stool', cx(68), 44), at('caf-stool', cx(70), 44),
+  at('caf-panel', cx(71), 44),
+  ...[0, 1, 2].map((v) => ({ ...at('caf-counter', cx(72) + v, 45), variant: v })),
   // El rótulo cuelga sobre el pasillo de delante de la barra: en la 44 tapaba a la barista.
-  at('caf-sign', 72, 43),
+  at('caf-sign', cx(72), 43),
   ...all('caf-table', CAF_TABLES),
   ...Object.values(CAF_SEATS).map((s) => at(s.facing === 'right' ? 'caf-chair-right' : 'caf-chair-left', s.tx, s.ty)),
-  // Las plantas, lejos de la puerta: (68, 49) es el paso de al lado de la entrada (check-decathlon h).
-  ...all('plant', [[71, 49], [74, 49]]),
+  ...all('plant', [[cx(71), 49], [cx(74), 49]]),
 ];
 
 /** DEC-FIT-01 · Caminos de tarima clara del material de fitness: la fila de delante de las bicis, el paso junto a las cintas y lo de abajo. */
@@ -488,7 +500,7 @@ function ground(): string[] {
   for (let y = 0; y < DECATHLON_H; y++) {
     let r = '';
     for (let x = 0; x < DECATHLON_W; x++) {
-      if (y < 2 || y === DECATHLON_H - 1 || x === 0 || x === DECATHLON_W - 1) r += 'W';
+      if (y < 2 || y === DECATHLON_H - 1 || x === 0 || x === DECATHLON_W - 1 || (x >= OLD_W - 1 && y < EXT_Y)) r += 'W';
       else if (y === DECATHLON_H - 2) r += x === DOOR_X ? 'D' : 'W';
       else if (y >= CHECKOUT_Y && x < CHECKOUT_X0) r += 'W';
       else if (QUEUE_TILES.has(`${x},${y}`)) r += 'e';
@@ -545,7 +557,7 @@ export const DECATHLON_STORE: LocationDef = {
   terminals: [
     { tx: 68, ty: 21, name: 'Bicis · Ciclismo', catalog: 'decathlon-bicis' },
     // DEC-03 · la caja de la barra del Bistro: para llevar (sentado a una mesa, te toman nota).
-    { tx: 73, ty: 45, name: 'Barra · Bistro café sport', catalog: 'bistro-decathlon' },
+    { tx: cx(73), ty: 45, name: 'Barra · Bistro café sport', catalog: 'bistro-decathlon' },
   ],
   // DEC-06 · los probadores del jugador: los mismos puntos de los clientes, delante de cada cabina.
   fittings: FITTING_ROOMS.map((f, i) => ({ point: `${P}_FITTING_${TWO(i)}`, store: 'decathlon', name: fittingName(f) })),
@@ -583,13 +595,13 @@ export const DECATHLON_STORE: LocationDef = {
     [`${P}_WKS_CLIENT_02`]: p(68, 39, 'interact', 'up'),
     // DEC-03 · el Bistro: barista tras la caja, el pase al extremo de la barra, la cola que baja por la derecha, los
     // camareros entre las mesas, los asientos y los dos taburetes del descanso del personal.
-    [`${P}_CAF_BARISTA`]: p(73, 44, 'work', 'down'),
-    [`${P}_CAF_PASS`]: p(71, 45, 'interact', 'right'),
-    [`${P}_CAF_COUNTER`]: p(73, 46, 'interact', 'up'),
-    [`${P}_CAF_QUEUE_01`]: p(74, 46, 'wait', 'left'),
-    [`${P}_CAF_QUEUE_02`]: p(74, 47, 'wait', 'up'),
-    [`${P}_CAF_WAITER_01`]: p(71, 47, 'work', 'left'),
-    [`${P}_CAF_WAITER_02`]: p(71, 48, 'work', 'left'),
+    [`${P}_CAF_BARISTA`]: p(cx(73), 44, 'work', 'down'),
+    [`${P}_CAF_PASS`]: p(cx(71), 45, 'interact', 'right'),
+    [`${P}_CAF_COUNTER`]: p(cx(73), 46, 'interact', 'up'),
+    [`${P}_CAF_QUEUE_01`]: p(cx(74), 46, 'wait', 'left'),
+    [`${P}_CAF_QUEUE_02`]: p(cx(74), 47, 'wait', 'up'),
+    [`${P}_CAF_WAITER_01`]: p(cx(71), 47, 'work', 'left'),
+    [`${P}_CAF_WAITER_02`]: p(cx(71), 48, 'work', 'left'),
     ...CAF_SEATS,
     ...CAF_BREAK,
   },

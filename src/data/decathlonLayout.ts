@@ -108,14 +108,16 @@ export const DECATHLON_LAYOUT: StoreLayout = {
     { id: 'sur', name: 'Pasillo sur', rect: R(9, 29, 62, 31), minWidth: 3 },
     { id: 'izquierdo', name: 'Lateral izquierdo', rect: R(9, 11, 10, 40), minWidth: 2 },
     { id: 'derecho', name: 'Lateral derecho', rect: R(61, 2, 62, 43), minWidth: 2 },
-    { id: 'cajas-acceso', name: 'Acceso a cajas', rect: R(1, 41, 74, 43), minWidth: 3 },
+    // DEC-04: sigue por la ampliación hasta el muro (x 81): es también el acceso de la cafetería, por arriba.
+    { id: 'cajas-acceso', name: 'Acceso a cajas', rect: R(1, 41, 81, 43), minWidth: 3 },
     { id: 'transversal', name: 'Transversal', rect: R(11, 21, 60, 22), minWidth: 2 },
     { id: 'escalada', name: 'Corte de escalada', rect: R(30, 14, 31, 28), minWidth: 2 },
     { id: 'camping', name: 'Corte de camping', rect: R(45, 14, 46, 28), minWidth: 2 },
     { id: 'kayak', name: 'Paso del kayak', rect: R(26, 32, 27, 40), minWidth: 2 },
     { id: 'natacion', name: 'Paso de natación', rect: R(48, 32, 50, 40), minWidth: 2 },
     // Debajo de las cajas, hasta la puerta. Empieza en x 45: las máquinas de autopago (42 y 44, fila 47) quedan fuera.
-    { id: 'salida', name: 'Salida', rect: R(45, 47, 66, 49), minWidth: 3 },
+    // DEC-04: hasta x 74, el vestíbulo de la puerta entre la caja 6 y la cafetería; sin muebles (check-decathlon h).
+    { id: 'salida', name: 'Salida', rect: R(45, 47, 74, 49), minWidth: 3 },
   ],
   checkouts: [...STAFFED, ...SELF],
   // Una sola puerta automática, de entrada y salida (portal 'exit' de data/decathlon.ts).

@@ -25,8 +25,9 @@ Ninguna imagen se usa como textura: todo se dibuja por código.
 
 ## Rejilla
 
-Nave de 76 × 52 tiles (`data/decathlon.ts`; 76 × 46 hasta DEC-02, que añade debajo la línea de cajas: filas 0–43 sin
-cambios, 44–49 nave sólo en x 41..74, 50 puerta, 51 muro). Distribución en datos: `data/decathlonLayout.ts`. El plano mide ~1230 × 685 px: 1 tile ≈ 16 px de plano en horizontal y
+Nave de 83 × 52 tiles (`data/decathlon.ts`; 76 × 46 hasta DEC-02, que añade debajo la línea de cajas: filas 0–43 sin
+cambios, 44–49 nave sólo en x 41..74, 50 puerta, 51 muro; DEC-04 amplía de la fila 40 abajo siete columnas a la
+derecha, x 75–81, para la cafetería; encima de esa franja, muro). Distribución en datos: `data/decathlonLayout.ts`. El plano mide ~1230 × 685 px: 1 tile ≈ 16 px de plano en horizontal y
 ≈ 15 px en vertical. Las coordenadas son una lectura del plano, no una medida: se ha respetado primero el orden y la
 adyacencia de las secciones y la posición de pasillos y entrada.
 
@@ -68,7 +69,8 @@ adyacencia de las secciones y la posición de pasillos y entrada.
 | SWIM PRO | `natacion` | 51,33–60,40 |
 | Cajas (abajo der., flechas I1/I2 del plano) | DEC-02: 6 con cajero (cliente c, mostrador c+1, cajero c+2, c = 47…62, fila 46; cola c,44–45) y 2 de autopago (42 y 44, máquina en la fila 47) | 41–66, 44–49 |
 | Taller (sin rótulo propio en el plano: el hueco del lateral derecho frente a I2) | DEC-WKS-01: servicio, no sección de venta (sin `SECTORS`, como las cajas): recepción filas 37–39 con suelo azul, zona técnica 34–36 tras las mamparas, paso de personal x 71–72 | 63,34–74,39 |
-| Cafetería (sin rótulo en el plano: la esquina de abajo a la derecha, tras I1, a la derecha de SWIM PRO y bajo el taller) | DEC-03: Bistro café sport, servicio (sin `SECTORS`): barra arriba (barista en la fila 44, mostrador en la 45), tres mesas de dos y la mesa alta del descanso del personal; el paso de la puerta (x 67) queda libre | 68,44–74,49 |
+| Cafetería (sin rótulo en el plano: la esquina de abajo a la derecha, tras I1, a la derecha de SWIM PRO y bajo el taller) | DEC-03: Bistro café sport, servicio (sin `SECTORS`): barra arriba (barista en la fila 44, mostrador en la 45), tres mesas de dos y la mesa alta del descanso del personal. DEC-04: la nave se amplía a la derecha de la fila 40 abajo (x 75–81, 83 de ancho) y la cafetería, igual, pasa ahí; el muro de «¡Bienvenidos!», las bolsas kraft y el tótem van contra el muro de arriba de la ampliación | 75,44–81,49 |
+| Vestíbulo de la puerta | DEC-04: entre la caja 6 (quien cobra en x 64) y la cafetería, sin muebles; el pasillo `salida` llega hasta x 74 | 65,44–74,49 |
 | Salida y puerta | pasillo `salida` 45,47–66,49; puerta 67,50 (entrada y salida); taquilla 72,40, información 66–67,40 | 45–74, 40–50 |
 
 ## Interpretaciones y diferencias

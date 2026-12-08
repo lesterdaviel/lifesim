@@ -6,7 +6,7 @@
 // DEC-02: la distribución es data/decathlonLayout.ts (departamentos, pasillos, cajas y sus turnos) y aquí se prueba que
 // la nave la cumple: §7 cajas, §8 turnos de caja, §14 distribución.
 import assert from 'node:assert/strict';
-import { AISLES, DECATHLON_H, DECATHLON_PROFILE, DECATHLON_STORE, DECATHLON_W, SECTORS, inAisle, type Rect } from '../src/data/decathlon.ts';
+import { AISLES, DECATHLON_H, DECATHLON_PROFILE, DECATHLON_STORE, DECATHLON_W, SECTORS, WORKSHOP_RECT, inAisle, type Rect } from '../src/data/decathlon.ts';
 import { DECATHLON_LAYOUT } from '../src/data/decathlonLayout.ts';
 import { laneLoad, laneState, levelAt, openLanesOf, staffOnShift } from '../src/systems/Crowd.ts';
 import { weekIndex } from '../src/systems/Calendar.ts';
@@ -597,9 +597,39 @@ for (const pr of loc.props) {
   }
   for (let y = 44; y < DECATHLON_H - 1; y++) assert.ok(isWalkable(loc, 67, y), `el paso de la puerta, cerrado en (67, ${y})`);
   assert.equal(DECATHLON_PROFILE.tableService?.menu, 'bistro-decathlon');
+
+  // DEC-04 · respiro entre cajas, puerta, taller y cafetería.
+  const cafProps = loc.props.filter((pr) => pr.kind.startsWith('caf-') && pr.kind !== 'caf-welcome');
+  const cafX0 = Math.min(...cafProps.map((pr) => pr.tx));
+  const lastStaff = Math.max(...L.checkouts.filter((c) => c.kind === 'staffed').map((c) => c.staff!.tx));
+  const workshop = WORKSHOP_RECT;
+  // (a) Entre quien cobra en la última caja y el primer mueble de la cafetería, ocho columnas o más sin nada.
+  assert.ok(cafX0 - lastStaff - 1 >= 8, `la caja 6 (x ${lastStaff}) y la cafetería (x ${cafX0}) casi se tocan`);
+  // (b) El vestíbulo de la puerta (entre las dos, filas 44–49): todo pisable y sin un mueble ni un punto de nadie.
+  for (let y = 44; y <= 49; y++) for (let x = lastStaff + 1; x < cafX0; x++) {
+    assert.ok(isWalkable(loc, x, y), `el vestíbulo, cerrado en (${x}, ${y})`);
+    assert.ok(!loc.props.some((pr) => !PROPS[pr.kind].overhead && pr.ty === y && x >= pr.tx && x < pr.tx + (PROPS[pr.kind].tilesWide ?? 1)), `un mueble en el vestíbulo (${x}, ${y})`);
+    assert.ok(!Object.values(loc.points!).some((q) => q.tx === x && q.ty === y && q.kind !== 'exit'), `un puesto en el vestíbulo (${x}, ${y})`);
+  }
+  // (c) La cafetería no cae bajo el taller: el taller se alcanza desde el pasillo sin pasar por ella.
+  assert.ok(cafX0 > workshop.x1, `la cafetería (x ${cafX0}) bajo el taller (hasta x ${workshop.x1})`);
+  const wksDesk = { tx: 66, ty: 39 };
+  const cafTiles = new Set<string>();
+  for (let y = 44; y <= 49; y++) for (let x = cafX0; x < DECATHLON_W - 1; x++) cafTiles.add(`${x},${y}`);
+  assert.ok(tilePath(loc, entry, wksDesk, cafTiles), 'al taller sólo se llega cruzando la cafetería');
+  // (d) La cola de la cafetería, dentro de ella y lejos de las de las cajas.
+  for (const id of ['DECAT_CAF_COUNTER', 'DECAT_CAF_QUEUE_01', 'DECAT_CAF_QUEUE_02']) {
+    assert.ok(pt(id).tx >= cafX0, `${id} fuera de la cafetería`);
+    for (const c of L.checkouts) for (const q of c.queue) assert.ok(Math.abs(q.tx - pt(id).tx) >= 8, `${id} pegado a la cola de ${c.id}`);
+  }
 }
-// Debajo del pasillo de cajas sólo hay nave en la franja de cajas (x 41..74).
-for (let y = 44; y < DECATHLON_H - 2; y++) for (let x = 1; x < DECATHLON_W - 1; x++) assert.equal(loc.ground[y][x] === 'W', x < 41, `(${x}, ${y}): la franja de cajas no es x 41..74`);
+// Debajo del pasillo de cajas sólo hay nave en la franja de cajas, vestíbulo y cafetería (x 41..81, DEC-04).
+for (let y = 44; y < DECATHLON_H - 2; y++) for (let x = 1; x < DECATHLON_W - 1; x++) assert.equal(loc.ground[y][x] === 'W', x < 41, `(${x}, ${y}): la franja de cajas no es x 41..${DECATHLON_W - 2}`);
+// DEC-04 · la ampliación de la derecha: nave de la fila 40 abajo en x 75–81; encima, muro (nada a medias ni sin pared).
+for (let y = 0; y < DECATHLON_H; y++) for (let x = 75; x < DECATHLON_W; x++) {
+  const nave = y >= 40 && y <= DECATHLON_H - 3 && x <= DECATHLON_W - 2;
+  assert.equal(loc.ground[y][x] !== 'W', nave, `(${x}, ${y}): la ampliación de la derecha mal cerrada`);
+}
 // (j) El autopago es decorado hasta DEC-04: ni punto, ni personal, ni nada con E en su sitio.
 for (const c of SELF) {
   const tiles = new Set([c.till, c.exit, ...c.queue, { tx: c.till.tx, ty: c.till.ty + 1 }].map(key));
