@@ -523,7 +523,8 @@ export function commitments(input: AgendaInput): Commitment[] {
     const [fh, fm] = plan.from.split(':').map(Number);
     const [uh, um] = plan.until.split(':').map(Number);
     const start = at(story.plan.day, fh, fm);
-    out.push({ key: `visit:${npc}:${story.plan.day}:${story.plan.id}`, kind: 'visit', title: `Quedada con ${nameOf(npc)}`, start, close: at(story.plan.day, uh, um), where: pointWhere(plan.place, plan.point) });
+    // GPI-01 · una quedada para hablar (PlanDef.talk) se cumple al hablarle, no por estar al lado: se dice.
+    out.push({ key: `visit:${npc}:${story.plan.day}:${story.plan.id}`, kind: 'visit', title: `Quedada con ${nameOf(npc)}${plan.talk ? ' (háblale al llegar)' : ''}`, start, close: at(story.plan.day, uh, um), where: pointWhere(plan.place, plan.point) });
   }
 
   // Partidos con entrada: hay que estar en el asiento al saque.
@@ -726,6 +727,13 @@ function planOffMap(stopId: string, where: NonNullable<Where>, opts: TripOptions
 function planTrip(from: Position, where: NonNullable<Where>, opts: TripOptions, peak: boolean): Plan | string {
   if (from.offMap) return planOffMap(from.offMap, where, opts, peak);
   const street = hasLocation(from.location) && getLocation(from.location).kind !== 'interior';
+  // GPI-01 · ya dentro del sitio (un interior: el Pausa con la quedada dentro) y a un minuto o menos a pie: «ya estás
+  // aquí». Antes salía a la calle y volvía a entrar, y el HUD decía «sal ya · tarde» al lado de la mesa. Más lejos dentro
+  // (Decathlon de punta a punta), la estimación de siempre.
+  if (!street && 'location' in where && where.location === from.location
+    && walkTramo(from.location, { tx: Math.floor(from.x / TILE), ty: Math.floor(from.y / TILE) }, where.tile).minutes <= 1) {
+    return { tramos: [], text: 'ya estás aquí' };
+  }
   const here = street
     ? { location: from.location, tile: { tx: Math.floor(from.x / TILE), ty: Math.floor(from.y / TILE) } }
     : streetTile(from.location);
@@ -871,6 +879,8 @@ export function commitmentLine(c: Commitment, now: number, hint: TravelHint): st
  */
 export function departureText(c: Commitment, est: TripEstimate, now: number): string {
   if (est.totalMin === null) return '';
+  // GPI-01 · ya en el sitio: ni «sal ya» ni «tarde».
+  if (est.text === 'ya estás aquí') return est.text;
   if (marginLabel(c, now, { minutes: est.totalMin, text: est.text, marginMin: est.marginMin }) === 'ya no llegas') return 'ya no llegas';
   if (est.departAt === null) return est.category ?? '';
   // ONBOARD-02: otro día, con el día («sal el jueves 17:40»): «sal 17:40» a secas se leía como hoy, aun ya pasada.

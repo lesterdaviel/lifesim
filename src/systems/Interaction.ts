@@ -71,6 +71,11 @@ export interface Candidate {
   y: number;
   /** Atiende un mostrador (personal que vende o sirve): justo delante, gana como una caja (ver `ahead`). */
   serves?: boolean;
+  /**
+   * GPI-01 · Con quien has quedado para hablar ahora (la franja de su quedada): mirándola y a tu alcance, gana a quien
+   * tenga al lado. En una mesa del Pausa la E daba al cliente de la silla de al lado y la quedada acababa en plantón.
+   */
+  expected?: boolean;
 }
 
 const FORWARD: Readonly<Record<Facing, Vec2>> = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } };
@@ -196,6 +201,9 @@ export function pickTarget<T extends Candidate>(origin: Vec2, items: readonly T[
   const counter = ranked.find((r) => ((r.c.kind === 'terminal' || r.c.kind === 'portal' || r.c.serves) && onTile(r.c, opts.ahead)) || (r.c.serves && onTile(r.c, opts.across)))
     ?? ranked.find((r) => doorInFront(r.c, origin, opts.facing, opts.ahead));
   if (counter) return counter.c;
+  // Mirándola (con la ventaja de delante) y dentro del alcance de siempre: quien te espera para hablar.
+  const due = ranked.find((r) => r.c.expected && r.s < Math.hypot(r.c.x - origin.x, r.c.y - origin.y));
+  if (due) return due.c;
   // Una bici aparcada (al bajarse queda bajo los pies) sólo gana si es lo único o la tienes delante: cede ante
   // cualquier otra cosa a la que mires (un tablón, una barra, una puerta…), también si era la que se ofrecía.
   const faced = (r: (typeof ranked)[number]): boolean => onTile(r.c, opts.ahead) || r.s < Math.hypot(r.c.x - origin.x, r.c.y - origin.y);

@@ -4136,7 +4136,14 @@ export class WorldScene extends Phaser.Scene {
     const errand = riding ? null : this.alleyTarget();
     if (errand) events.push({ kind: 'alley', x: this.player.x, y: this.player.y - 8, ...errand });
     // Quien atiende un local (personal: vende, da fichas, recibe denuncias): delante del jugador, gana al cliente que paga a su lado.
-    const wrap = (item: Interactable): PickCandidate & { item: Interactable } => ({ id: this.idOf(item), kind: item.kind, ...anchor(item), serves: item.kind === 'npc' && this.attends(item.sprite), item });
+    // GPI-01 · con quien has quedado para hablar ahora (su quedada con charla, en su franja): mirándola, gana al de al lado.
+    const now = this.storyNow();
+    const expected = (id: string): boolean => {
+      const def = STORIES[id];
+      const story = def && this.storyOf(id);
+      return !!def && !!story && talkNow(story, def, now) !== null;
+    };
+    const wrap = (item: Interactable): PickCandidate & { item: Interactable } => ({ id: this.idOf(item), kind: item.kind, ...anchor(item), serves: item.kind === 'npc' && this.attends(item.sprite), expected: item.kind === 'npc' && expected(item.def.id), item });
     // Los puestos del rastro que venden ahora (CAS-03): en el centro de su puesto (dos tiles desde el ancla). Fuera de horario, ninguno.
     const vendors: Interactable[] = stallVendors(loc.id, this.clockNow()).map((s) => {
       const x = (s.tx + 1) * TILE;

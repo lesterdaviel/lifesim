@@ -468,4 +468,16 @@ assert.ok(tills >= 19, `sólo ${tills} mostradores atendidos: ¿ha cambiado cóm
   }
 }
 
+// GPI-01 · quedada para hablar en el Pausa: con un cliente en la silla de al lado (más cerca), mirando a quien espera,
+// la E la elige a ella; mirando al cliente, a él; sin la quedada (no `expected`), gana el más cercano como siempre.
+{
+  const me = { x: 15 * TILE, y: 4 * TILE };
+  const sara: Candidate = { id: 'sara', kind: 'npc', x: me.x - 14, y: me.y + 12, expected: true };
+  const cliente: Candidate = { id: 'cliente', kind: 'npc', x: me.x + 4, y: me.y + 9 };
+  assert.equal(pickTarget(me, [sara, cliente], { facing: 'left' })?.id, 'sara', 'mirando a quien espera, la E da al cliente de al lado');
+  assert.equal(pickTarget(me, [sara, cliente], { facing: 'right' })?.id, 'cliente', 'mirando al otro lado se fuerza a quien espera');
+  assert.equal(pickTarget(me, [{ ...sara, expected: false }, cliente], { facing: 'left' })?.id, 'cliente', 'sin quedada, el más cercano');
+  assert.notEqual(pickTarget(me, [{ ...sara, x: me.x - 3 * TILE }, cliente], { facing: 'left' })?.id, 'sara', 'fuera de alcance no se ofrece');
+}
+
 console.log('\nOK: una sola regla decide qué se ofrece, todo se alcanza, nada a través de paredes, se sale de cualquier charla y el móvil es igual.');

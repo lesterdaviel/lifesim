@@ -465,4 +465,23 @@ for (const d of days) {
   }
   console.log(`check-agenda: sin estimación en el barrido: ${[...seen].join(' | ') || 'ninguno'}`);
 }
+// GPI-01 · ya dentro del sitio de la quedada (el Pausa): «ya estás aquí», ni «sal ya» ni «tarde»; y una quedada para
+// hablar lo dice en el título.
+{
+  const p = findPoint('CAFE_TABLE_05')!;
+  const inside = { location: p.location, x: p.tx * TILE + 8, y: (p.ty + 1) * TILE + 8 };
+  const now0 = (3 - 1) * 1440 + 19 * 60 + 3;
+  const est = estimateTrip(inside, { name: 'el Pausa', location: p.location, tile: { tx: p.tx, ty: p.ty } }, { now: now0, start: now0 - 3 });
+  assert.equal(est.text, 'ya estás aquí', est.text);
+  assert.equal(departureText({ key: 'v', kind: 'visit', title: 'Quedada con Sara', start: now0 - 3, close: now0 + 27, where: null }, est, now0), 'ya estás aquí');
+  const { STORIES } = await import('../src/data/saraStory.ts');
+  const { createStory } = await import('../src/systems/Story.ts');
+  const { createPhone } = await import('../src/systems/Phone.ts');
+  const { startHousehold } = await import('../src/systems/Household.ts');
+  const { emptyStudy } = await import('../src/systems/Study.ts');
+  const talkPlan = Object.entries(STORIES.sara.plans).find(([, d]) => d.talk)!;
+  const stories = { sara: { ...createStory(STORIES.sara), plan: { id: talkPlan[0], day: 3, status: 'pending' as const } } };
+  const vis = commitments({ now: (3 - 1) * 1440 + 8 * 60, job: null, study: emptyStudy(), household: startHousehold(1), phone: createPhone(), stories, tickets: [] }).find((c) => c.kind === 'visit')!;
+  assert.ok(vis.title.includes('háblale al llegar'), vis.title);
+}
 console.log('check-agenda: ok');

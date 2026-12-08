@@ -175,10 +175,36 @@ Además, la guía en móvil: el objetivo activo («Guía · Encontrar trabajo»)
 - Los avisos y el rótulo del sitio se colocan debajo de ella (`--top-inset` la cuenta).
 - Navegador móvil: línea en 106–125 px, rótulo del sitio en 133, desplegable abierto desde 131.
 
-**Pendiente, NO VERIFICADO:**
-- El tramo de 60 a 120 minutos jugado a mano (el ritmo del hito «Quedar con alguien»). Necesita trato 15 o el número, en varias charlas y días. Las piezas tienen checks, pero el ritmo no se ha medido.
-- GPU real y móvil real.
+**Pendiente, NO VERIFICADO:** GPU real y móvil real.
 
-Validación del cierre: `npm run build` exit 0 y `node scripts/run-checks.mjs` OK 179/179 (312 s).
+## Tramo de 60 a 120 minutos jugado: hasta «Quedar con alguien»
+
+Partida nueva en escritorio, con guía y por el camino de la gente. Se juega con el piloto (teclas, sin teletransporte, `setClock` ni marcas). El tiempo pasa sólo jugando: andar, esperar y dormir en la cama, que se puede usar a cualquier hora. No es una observación de usuarios.
+
+Ritmo medido. El tiempo real va desde 21:47:50 y descuenta ~6,5 min de corrección de código.
+
+| Real | Juego | Qué pasa |
+|---|---|---|
+| 4 min 30 s | D1 10:35 | Amaia se presenta en el Pausa: objetivo «conocer» ✓. Después, tres charlas fueron a un cliente de la mesa de al lado (estaba más cerca) |
+| 18 min 39 s | D1 20:08 | Segunda charla con Sara (en el gimnasio): le pide el número (confianza 17) y ella invita: «¿tomar algo mañana a las siete?». Se acepta para pasado mañana |
+| ~36 min | D3 19:30 | **Plantón sin haber faltado.** El jugador estaba en el Pausa desde las 18:20, a 1–2 casillas de Sara, pero esa quedada pide hablarle (PlanDef.talk). Nada lo decía, la E daba al cliente de la silla de al lado y el HUD ponía «sal ya · tarde» dentro del café. Corregido (abajo) |
+| 43 min 50 s | D3 20:02 | Hoy («Arreglar lo del plantón») y un mensaje llevan a Sara. Perdón y quedada de arreglo: sábado 11:30 en el Molinillo |
+| ~56 min | D6 12:29 | Segundo plantón, por 4 minutos. Se salió a la hora («sal 11:01»), pero el piloto a 9 fps tardó 87 min de juego en un trayecto estimado en 44 (columna de carteles, bordillos). Entorno, no juego |
+| ~57 min | D6 12:51 | Perdón otra vez: miércoles 11:30. Amistad 17 («Invitar a un café» ya sale en la charla) |
+| **~64 min 30 s** | **D10 11:30** | **Quedada cumplida**: «Has venido. Vale. Siéntate…». `sara_reconciled`, recuerdo «estuvisteis en el Molinillo». Hito 4 «Quedar con alguien» ✓ (recibir invitación, aceptarla e ir) |
+
+Sin los dos plantones, el hito habría caído hacia el minuto 37 (día 3). El grueso es calendario: invita para el día siguiente o el otro. Lo demás son desplazamientos, que con el piloto cuestan el doble.
+
+Corregido en este tramo (derivado del estado; sin prioridades globales):
+- **La E con quien has quedado para hablar** (`Interaction.pickTarget`, `Candidate.expected`). En la franja de una quedada con charla, mirándola y a tu alcance, gana al de al lado. Fuera de la franja, de espaldas o lejos, todo igual. `check-interaction`: mirándola, ella; al otro lado, el cliente; sin quedada, el más cercano; lejos, nada. Quitando la regla: «la E da al cliente de al lado». En la partida, al acabar la franja, la E ya daba «Sara».
+- **El título lo dice:** «Quedada con Sara (háblale al llegar)» si la quedada es para hablar (`Agenda.commitments`).
+- **Ya en el sitio:** a un minuto o menos a pie dentro del mismo interior, el viaje es «ya estás aquí», sin «sal ya · tarde» (`Agenda.planTrip`, `departureText`). Más lejos dentro (Decathlon de punta a punta), la estimación de siempre. `check-agenda`.
+
+Visto y sin cambio:
+- Con la guía, el hito «Quedar con alguien» no se pista mientras falten trabajo y alquiler (diseño: un objetivo a la vez). Quien va primero a por la gente lo encuentra en Hoy: «Quedar con Sara», «Arreglar lo del plantón».
+- Dormir 8 h se puede encadenar a cualquier hora. Dos días sin comer dejan el hambre en 0 sin bajar la salud: no se toca aquí (BAL/HEALTH).
+- Bloqueos del piloto con mobiliario, bordillos y tornos (ver arriba).
+
+Validación del cierre: `npm run build` exit 0 y `node scripts/run-checks.mjs` OK 179/179 (312 s; tras el tramo de 60–120, otra vez OK 179/179, 467 s).
 
 GPI-01 queda cerrado con esas excepciones declaradas.
