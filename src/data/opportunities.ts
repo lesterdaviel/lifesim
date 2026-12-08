@@ -6,7 +6,7 @@
  * y, sin compromisos, el HUD; sólo señalan personas, sitios y apps que ya existen. Las reglas están en systems/Opportunities.ts.
  *
  * Huecos del texto (los rellena el sistema con los datos de verdad): {empleador}, {parada}, {turno}, {curso},
- * {matricula}, {clases}, {persona}, {ahora}, {mejora}, {precio}, {libre}, {tarjeta}, {jefe}, {nivel}, {sueldo}.
+ * {matricula}, {clases}, {persona}, {ahora}, {mejora}, {precio}, {libre}, {tarjeta}, {jefe}, {nivel}, {sueldo}, {cliente}, {paga}.
  */
 
 export type OpportunityCond =
@@ -18,6 +18,11 @@ export type OpportunityCond =
   | { course: 'none' | 'active' | 'done'; id?: string }
   /** Con el folleto de ese curso (su marca de evento) y sin haberlo empezado ni aprobado. */
   | { flyer: string }
+  /**
+   * ESTILOS-01 · el encargo que abre aprobar (systems/Study gigStatus), sin aceptar o con el plazo pasado: los dos estados
+   * que no salen en la agenda. Hasta entregarlo no se empieza otro curso.
+   */
+  | { gig: 'pending' }
   | { goal: false }
   /** Con quien tiene historia: aún sin conocer, conocida sin número, con número y sin plan quedado. */
   | { person: string; stage: 'unmet' | 'met' | 'number' }
@@ -121,6 +126,14 @@ export const OPPORTUNITIES: readonly OpportunityDef[] = [
     via: 'place',
   },
   {
+    // ESTILOS-01: aprobar abre el encargo; sin esto, Hoy se quedaba en blanco justo cuando llega la recompensa.
+    id: 'encargo',
+    when: [{ gig: 'pending' }],
+    title: 'Encargo de la bolsa: {cliente}',
+    text: '{paga}. Se acepta (o se pide otro) en la ventanilla del Centro de estudios (Calle Mayor) y el plazo empieza ese día. Hasta entregarlo, la cámara sigue contigo y no se empieza otro curso.',
+    via: 'place',
+  },
+  {
     id: 'meta',
     when: [{ goal: false }],
     title: 'Elegir una meta de ahorro',
@@ -153,6 +166,14 @@ export const OPPORTUNITIES: readonly OpportunityDef[] = [
     when: [{ person: 'ada', stage: 'unmet' }],
     title: 'Conocer a {persona}',
     text: 'Prepara oposiciones y entrena. Ahora: {ahora}. Se conoce hablando con ella (E).',
+    via: 'person',
+  },
+  {
+    // ESTILOS-01: entre conocerla y tener su número, Ada no tenía siguiente paso (Sara sí: 'sara-numero').
+    id: 'ada-numero',
+    when: [{ person: 'ada', stage: 'met' }],
+    title: 'El número de {persona}',
+    text: 'Ya os conocéis: hablad un poco más y pídeselo. Ahora: {ahora}.',
     via: 'person',
   },
   {

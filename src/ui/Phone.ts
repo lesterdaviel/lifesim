@@ -28,7 +28,7 @@ import { gigDeadline, gigStatus, hasCamera, knowledge, lessonStatus, levelName, 
 import { playerBike } from '../systems/Cycling';
 import { commitments, departureText, dueText, estimateTrip, guideInputOf, guideProgress, margin, marginLabel, onboardProgress, onboardStage, progressSignals, resumeGuide, travelHint, type Commitment, type TravelHint } from '../systems/Agenda';
 import { TOUR } from '../data/tour';
-import { opportunities, opportunityInput } from '../systems/Opportunities';
+import { forToday, opportunities, opportunityInput } from '../systems/Opportunities';
 import { getCatalog } from '../data/catalogs';
 import { destinationsFrom, getStop } from '../systems/Transit';
 import { getLocation } from '../systems/LocationSystem';
@@ -106,7 +106,7 @@ const OPENS: Readonly<Partial<Record<Commitment['kind'], Screen>>> = {
 /** Desde Hoy, una oportunidad que se hace en el móvil abre su app. */
 const OPP_OPENS: Readonly<Partial<Record<string, Screen>>> = {
   meta: { app: 'goals' }, 'mejora-ahorro': { app: 'money' }, 'sara-plan': { app: 'thread', npc: 'sara' }, 'ada-plan': { app: 'thread', npc: 'ada' },
-  curso: { app: 'study' }, practica: { app: 'study' }, empleo: { app: 'job' },
+  curso: { app: 'study' }, practica: { app: 'study' }, encargo: { app: 'study' }, empleo: { app: 'job' },
 };
 const SIGNAL_OPENS: Readonly<Partial<Record<string, Screen>>> = { job: { app: 'job' }, study: { app: 'study' }, goal: { app: 'goals' }, social: { app: 'contacts' } };
 
@@ -580,7 +580,7 @@ export class PhoneScreen {
     // Lo que se puede hacer y aún no se ha hecho (data/opportunities.ts): sin orden, rechazar no lo quita.
     const opps = opportunities(opportunityInput(s.snapshot, now));
     const can = el('ul', 'phone__list');
-    for (const o of opps.slice(0, 5)) {
+    for (const o of forToday(opps, 5)) {
       const li = el('li', 'phone__row');
       li.append(rowText(o.title, o.text));
       const to = OPP_OPENS[o.id];
