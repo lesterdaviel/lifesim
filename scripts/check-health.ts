@@ -6,8 +6,11 @@ import { createInitialState, inspectRaw } from '../src/systems/SaveSystem.ts';
 import {
   HEALTH, HEALTH_TEXT, canExercise, healthModifiers, healthStatus, onExerciseStarted, onFoodConsumed, onSleepCompleted, parseHealth,
   payWithHealth, processDay, processElapsed, settleHealth, setHealth, startHealth, thresholdWarnings, treatAtHospital, type HealthState,
+  awakeFor, sleepBlocker, sleepGain, type SleepKind,
 } from '../src/systems/Health.ts';
-import { eat, parseNeeds, settleNeeds, startNeeds, type NeedsState } from '../src/systems/Needs.ts';
+import { eat, needWarnings, parseNeeds, settleNeeds, startNeeds, type NeedsState } from '../src/systems/Needs.ts';
+import { blocker } from '../src/systems/Activities.ts';
+import { getActivity } from '../src/data/activities.ts';
 
 // Cuerpo de un método por su firma (hasta la siguiente declaración con la misma sangría), para las comprobaciones de cableado.
 const read = (p: string): string => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
@@ -89,11 +92,18 @@ const save = (state: object) => inspectRaw(JSON.stringify({ version: SAVE_VERSIO
   const once = processDay(at(80), D);
   assert.equal(processDay(once.state, D).next, once.next, 'A5: el mismo día dos veces');
   assert.equal(once.state.sleepMinutesToday + Number(once.state.hasEatenToday), 0, 'A5: contadores sin reiniciar');
-  // 3 días cerrados de golpe (de D a D+3): 3 cierres de −2.
+  // 3 días cerrados de golpe (de D a D+3): 3 cierres de −2 y, SLEEP-01, el ayuno pasadas 24 h sin comer (48 h / 45 = −64).
   const jump = settleHealth(at(80), (D - 1) * 1440 + 600, (D + 2) * 1440 + 600, { energyZero: false, asleep: false });
-  assert.equal(jump.next, 74);
+  assert.equal(jump.next, 80 - 6 - 64);
   assert.equal(jump.state.lastProcessedHealthDay, D + 2);
-  assert.equal(settleHealth(jump.state, (D + 2) * 1440 + 600, (D + 2) * 1440 + 700, { energyZero: false, asleep: false }).next, 74);
+  assert.equal(settleHealth(jump.state, (D + 2) * 1440 + 600, (D + 2) * 1440 + 700, { energyZero: false, asleep: false }).next, 10 - 2, 'A5: el ayuno se para entre saltos');
+  // Comiendo cada día, los mismos 3 días: sólo el sueño corto (−1 por cierre), sin ayuno.
+  let fedJump = at(80);
+  for (let d = 0; d < 3; d++) {
+    const t0 = (D - 1 + d) * 1440 + 600;
+    fedJump = settleHealth(onFoodConsumed(fedJump, 40, t0), t0, t0 + 1440, { energyZero: false, asleep: false }).state;
+  }
+  assert.equal(fedJump.value, 77, 'A5: comiendo cada día aparece el ayuno');
   // Medianoche: el agotamiento de 23:30 a 00:30 se reparte, y el cierre cae entre medias con lo comido y dormido.
   const ok = at(80, { sleepMinutesToday: 480, hasEatenToday: true });
   const mid = settleHealth(ok, D * 1440 - 30, D * 1440 + 30, awake);
@@ -233,7 +243,8 @@ const save = (state: object) => inspectRaw(JSON.stringify({ version: SAVE_VERSIO
   };
   const meal = (s: Sim): void => {
     s.n = eat(s.n, 40);
-    s.h = onFoodConsumed(s.h, 40);
+    // Como GameState.eat: con el minuto (SLEEP-01, corta el ayuno).
+    s.h = onFoodConsumed(s.h, 40, s.abs);
     s.energy = clampE(s, s.energy + 10);
   };
   const work = (s: Sim, minutes: number, cost: number, step?: number): void => {
@@ -287,6 +298,144 @@ const save = (state: object) => inspectRaw(JSON.stringify({ version: SAVE_VERSIO
   const cured = treatAtHospital(hard.h);
   assert.ok(cured.treated && cured.next === HEALTH.healthy && !treatAtHospital(cured.state).treated, 'A12: el hospital no saca de crítico o trata dos veces');
   console.log(`check-health: 7 días · sana ${healthy.h.value} · sedentaria ${sedentary.h.value} · exigente ${hard.h.value} (${hard.warned.join(', ')}) → hospital ${cured.next}`);
+}
+
+// SLEEP-01 · ayuno, hambre crítica y sueño con necesidad: varios días con el orden de GameState.setClock (hambre, luego
+// salud) y de Menus.run (bloqueo, energía según necesidad, reloj dormido, despertar apuntado), y guardar/cargar.
+{
+  interface Sim { abs: number; h: HealthState; n: NeedsState; energy: number; warned: string[]; needWarn: string[] }
+  const DAY = 1440;
+  const starving = (s: Sim): boolean => s.n.hunger < HEALTH.hungerCritical;
+  const cap = (s: Sim, e: number): number => Math.max(0, Math.min(healthModifiers(s.h.value, starving(s)).energyMax, e));
+  const pass = (s: Sim, minutes: number, asleep = false): void => {
+    const prev = s.h.value;
+    s.n = settleNeeds(s.n, s.abs + minutes);
+    const w = needWarnings(s.n, s.energy);
+    s.n = w.state;
+    s.needWarn.push(...w.warn);
+    s.h = settleHealth(s.h, s.abs, s.abs + minutes, { energyZero: s.energy <= 0, asleep }).state;
+    s.abs += minutes;
+    const t = thresholdWarnings(prev, s.h.value);
+    if (t) s.warned.push(t.title);
+    s.energy = cap(s, s.energy);
+  };
+  const ctx = (s: Sim) => ({ day: Math.floor(s.abs / DAY) + 1, hour: Math.floor((s.abs % DAY) / 60), minute: s.abs % 60, money: 0, energy: s.energy, awake: awakeFor(s.h, s.abs) });
+  /** La cama o la siesta como Menus.run; null si se pudo, o el texto del bloqueo. */
+  const bed = (s: Sim, id: SleepKind): string | null => {
+    const def = getActivity(id);
+    const no = blocker(def, ctx(s));
+    if (no) return no;
+    s.energy = cap(s, s.energy + sleepGain(id, def.effects.energy ?? 0, s.energy, awakeFor(s.h, s.abs)));
+    pass(s, def.minutes, true);
+    if (id === 'sleep') s.h = onSleepCompleted(s.h, def.minutes, Math.floor(s.abs / DAY) + 1, s.abs).state;
+    return null;
+  };
+  const meal = (s: Sim): void => {
+    s.n = needWarnings(eat(s.n, 40), s.energy).state;
+    s.h = onFoodConsumed(s.h, 40, s.abs);
+  };
+  const fresh = (): Sim => ({ abs: 7 * 60, h: startHealth(1), n: startNeeds(7 * 60), energy: 80, warned: [], needWarn: [] });
+  const until = (s: Sim, hh: number): void => {
+    const target = Math.floor(s.abs / DAY) * DAY + hh * 60;
+    pass(s, (target >= s.abs ? target : target + DAY) - s.abs);
+  };
+
+  // 1 · Dos días sin comer, durmiendo bien (23–07): hambre a 0, energía con tope 60, salud débil y sus avisos.
+  const fast = fresh();
+  const hungerLog: number[] = [];
+  for (let d = 0; d < 2; d++) {
+    until(fast, 23);
+    hungerLog.push(fast.n.hunger);
+    assert.equal(bed(fast, 'sleep'), null, 'S1: de noche, cansado, no deja dormir');
+    hungerLog.push(fast.n.hunger);
+    fast.energy = cap(fast, fast.energy - 30);
+  }
+  until(fast, 7);
+  assert.equal(fast.abs - 7 * 60, 2 * DAY);
+  assert.equal(fast.n.hunger, 0, 'S1: dos días sin comer y el hambre no está a 0');
+  assert.ok(fast.h.value < HEALTH.healthy && fast.h.value >= 60, `S1: dos días sin comer dejan la salud en ${fast.h.value}`);
+  assert.deepEqual(fast.warned, [HEALTH_TEXT.weak.title], 'S1: sin el aviso de salud (o de más)');
+  assert.deepEqual(fast.needWarn, ['starving'], 'S1: sin el aviso de hambre crítica (o repetido; el de hambre va dentro)');
+  assert.ok(fast.energy <= HEALTH.starving.energyMax, `S1: energía ${fast.energy} por encima del tope del ayuno`);
+  assert.equal(payWithHealth(100, fast.h.value, true), 90, 'S1: el sueldo no baja con hambre crítica');
+  assert.equal(healthModifiers(100, true).speed, 0.9, 'S1: con hambre crítica andas igual');
+  assert.equal(healthModifiers(60, true).salary, 0.9, 'S1: salud débil y hambre crítica se multiplican');
+  // El hambre baja también dormido: cenando bien (80) a las 22, 8 h de cama son −48.
+  const night = fresh();
+  until(night, 22);
+  meal(night); meal(night);
+  const before = night.n.hunger;
+  assert.equal(bed(night, 'sleep'), null);
+  assert.equal(before - night.n.hunger, 48, 'S1: dormido no baja el hambre');
+
+  // 2 · Recuperarse: comer corta el ayuno y el bajón; dormir de nuevo, +2. Un día comiendo no pierde salud.
+  const low = fast.h.value;
+  meal(fast); meal(fast);
+  assert.ok(!starving(fast) && healthModifiers(fast.h.value, starving(fast)).speed === 0.9, 'S2: comer no quita el bajón del hambre (o quita el de la salud)');
+  pass(fast, 5 * 60); meal(fast); until(fast, 14); meal(fast); until(fast, 21); meal(fast); until(fast, 23);
+  assert.equal(fast.h.value, low, 'S2: comiendo sigue perdiendo salud');
+  assert.equal(bed(fast, 'sleep'), null);
+  assert.equal(fast.h.value, low + HEALTH.sleepGain, 'S2: el sueño reparador no recupera');
+  assert.ok(fast.h.starvedMinutes === 0, 'S2: comer no reinicia el resto de ayuno');
+
+  // 3 · Dormir sin necesidad: tras 8 h de cama la segunda seguida no deja; la siesta, sí, y rinde la mitad si estás bien.
+  const rested = fresh();
+  rested.energy = 40;
+  until(rested, 23);
+  assert.equal(bed(rested, 'sleep'), null);
+  const afterOne = rested.energy;
+  const chained = [1, 2, 3, 4].map(() => bed(rested, 'sleep'));
+  assert.ok(chained.every((r) => r !== null && /No tienes sueño/.test(r)), `S3: se encadenan ocho horas: ${chained.join(' | ')}`);
+  assert.equal(rested.abs % DAY, 7 * 60, 'S3: un intento bloqueado pasa el reloj');
+  assert.equal(rested.energy, afterOne, 'S3: un intento bloqueado da energía');
+  // A media tarde, con energía < 60, sí se puede (a cualquier hora), pero tras 8 h despierto recupera la mitad (8/16).
+  until(rested, 15);
+  meal(rested); meal(rested);
+  rested.energy = 50;
+  const e0 = rested.energy;
+  assert.equal(bed(rested, 'sleep'), null, 'S3: cansado a media tarde no deja dormir');
+  assert.equal(rested.energy - e0, Math.round(70 * (8 / 16)), 'S3: sin rendimientos decrecientes');
+  // La siesta: bloqueada descansado del todo; con 75, la mitad (7); con 50, entera (14).
+  rested.energy = 95;
+  assert.match(bed(rested, 'nap') ?? '', /No tienes sueño/, 'S3: siesta con energía de sobra');
+  rested.energy = 75;
+  assert.equal(bed(rested, 'nap'), null);
+  assert.equal(rested.energy, 82, 'S3: la siesta descansado no rinde la mitad');
+  rested.energy = 50;
+  assert.equal(bed(rested, 'nap'), null);
+  assert.equal(rested.energy, 64, 'S3: la siesta cansado no rinde entera');
+  // Mucho tiempo despierto (≥ 14 h) basta aunque quede energía. Sin sueño apuntado (partida nueva), desde las 07:00.
+  const long = fresh();
+  long.h = { ...long.h, lastSleepEnd: long.abs };
+  long.energy = 70;
+  pass(long, 13 * 60);
+  assert.match(bed(long, 'sleep') ?? '', /dormiste hace 13 h/, 'S3: con 13 h despierto y energía deja dormir');
+  pass(long, 60);
+  assert.equal(bed(long, 'sleep'), null, 'S3: con 14 h despierto no deja dormir');
+  assert.match(sleepBlocker('sleep', 100, awakeFor(startHealth(1), 8 * 60 + 30)) ?? '', /dormiste hace 1 h/, 'S3: una partida nueva deja dormir 8 h a las 08:30');
+  assert.equal(sleepBlocker('sleep', 100, awakeFor(startHealth(1), 23 * 60)), null, 'S3: la primera noche (23:00) no deja');
+  assert.equal(awakeFor(startHealth(1), 1440 + 3 * 60), 20 * 60, 'S3: de madrugada cuenta desde las 07:00 de ayer');
+
+  // 4 · Guardar y cargar a mitad de ayuno: lo mismo que sin guardar; y el guardado completo (SaveSystem) lo conserva.
+  const go = (roundTrip: boolean): Sim => {
+    const s = fresh();
+    until(s, 23); bed(s, 'sleep'); until(s, 20);
+    if (roundTrip) {
+      const raw = JSON.parse(JSON.stringify({ h: s.h, n: s.n }));
+      s.h = parseHealth(raw.h, Math.floor(s.abs / DAY) + 1);
+      s.n = parseNeeds(raw.n, s.abs, s.energy);
+    }
+    until(s, 23); bed(s, 'sleep'); until(s, 12);
+    return s;
+  };
+  const plain = go(false), loaded = go(true);
+  assert.deepEqual([loaded.h, loaded.n.hunger, loaded.n.warned], [plain.h, plain.n.hunger, plain.n.warned], 'S4: guardar y cargar cambia el ayuno o el sueño');
+  assert.ok(plain.h.lastMealAt !== undefined && plain.h.lastSleepEnd !== undefined && (plain.h.starvedMinutes ?? 0) > 0, 'S4: faltan campos del ayuno o del sueño');
+  const full = save({ ...createInitialState(), health: plain.h, needs: plain.n });
+  assert.ok(full.status === 'ok', 'S4: el guardado no carga');
+  const h2 = (full.state as { health: HealthState }).health;
+  assert.deepEqual([h2.lastMealAt, h2.starvedMinutes, h2.lastSleepEnd], [plain.h.lastMealAt, plain.h.starvedMinutes, plain.h.lastSleepEnd], 'S4: SaveSystem pierde el ayuno o el sueño');
+  console.log(`check-health: SLEEP-01 · 2 días sin comer → salud ${low}, hambre 0, energía ≤ ${HEALTH.starving.energyMax} · comer y dormir → ${low + HEALTH.sleepGain} · cama encadenada bloqueada`);
 }
 
 console.log('check-health: OK');

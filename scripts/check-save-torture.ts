@@ -297,7 +297,7 @@ const rich: GameStateData = {
     events: [{ id: 'g1', day: 3, edgeId: edgeIdOf(pair.a, pair.b), cause: 'cafe', delta: 5 }],
     memory: { [pair.a]: { cause: 'cafe', day: 3, spokenDay: 3 } },
   },
-  needs: { v: 1, hunger: 47, mood: 72, lastMinute: abs13 - 30, warned: { hunger: true, tired: false }, done: ['meal:3'] },
+  needs: { v: 1, hunger: 47, mood: 72, lastMinute: abs13 - 30, warned: { hunger: true, tired: false, starving: false }, done: ['meal:3'] },
   health: { value: 83, injury: { type: 'vehicle', at: abs13 - 50 }, sleepMinutesToday: 120, hasEatenToday: true, exhaustedAwakeMinutes: 15, lastProcessedHealthDay: 3, lastRecoveryDay: 2 },
   injury: { id: 7, severity: 'moderado', untilMin: abs13 + 20 },
   hospital: { ticket: { id: 2, day: day13, issuedAt: abs13 - 15, status: 'waiting' }, lastVisitDay: 2 },

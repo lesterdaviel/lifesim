@@ -339,7 +339,11 @@ export const earnedWage = (ledger: readonly Pick<Movement, 'label' | 'amount'>[]
   ledger.some(isWage);
 
 export interface OnboardGoal { id: OnboardId; title: string; done: boolean; hint: string }
-export interface OnboardProgress { goals: OnboardGoal[]; next?: OnboardId; complete: boolean }
+/**
+ * SLEEP-01 · `social`: el hito «Quedar con alguien» de la misma guía (VID-12), en cuanto conoces a alguien y sin esperar
+ * a trabajo y alquiler: la vida social no se desbloquea con dinero. Una fila más en Hoy; el HUD sigue con un objetivo.
+ */
+export interface OnboardProgress { goals: OnboardGoal[]; next?: OnboardId; complete: boolean; social?: GuideMilestone }
 
 export function onboardProgress(input: GuideInput): OnboardProgress {
   const marked = (id: OnboardId): boolean => input.marks[onboardMarkOf(id)] === 'done';
@@ -367,7 +371,8 @@ export function onboardProgress(input: GuideInput): OnboardProgress {
   const hints: Record<OnboardId, string> = { trabajo: hintOf('trabajo'), alquiler: rentHint, conocer: hintOf('vecino') };
   const goals = ONBOARD.map((d) => ({ id: d.id, title: d.title, done: done[d.id], hint: hints[d.id] }));
   const next = goals.find((x) => !x.done)?.id;
-  return { goals, ...(next ? { next } : {}), complete: !next };
+  const social = g.milestones.find((m) => m.id === 'social')!;
+  return { goals, ...(next ? { next } : {}), complete: !next, ...(conocer && next && !social.done ? { social } : {}) };
 }
 
 /**

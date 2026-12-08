@@ -13,7 +13,7 @@ import { fightMemory, type FightEntry } from '../systems/StreetFight';
 import { addMood, addMoodEvent, eat, needWarnings, parseNeeds, settleNeeds, WARNING_TEXT, type NeedsState } from '../systems/Needs';
 import { ERRAND, deliver as deliverErrand, emptyAlley, expire as expireErrand, isEmptyAlley, type AlleyState } from '../systems/AlleyErrand';
 import {
-  canExercise, healthModifiers, healthStatus, onExerciseStarted, onFoodConsumed, onSleepCompleted, parseHealth, payWithHealth,
+  awakeFor, canExercise, HEALTH, healthModifiers, healthStatus, onExerciseStarted, onFoodConsumed, onSleepCompleted, parseHealth, payWithHealth,
   settleHealth, thresholdWarnings, treatAtHospital, type HealthChange, type HealthState,
 } from '../systems/Health';
 import { finishShift, shiftEnd, type JobProgress, type ShiftOutcome } from '../systems/Jobs';
@@ -849,8 +849,18 @@ export class GameState extends Phaser.Events.EventEmitter {
   eat(points: number): void {
     this.setNeeds(eat(this._needs, points));
     // HEALTH-01: sólo la comida real (puntos > 0) cuenta como haber comido hoy.
-    const h = onFoodConsumed(this._health, points);
+    const h = onFoodConsumed(this._health, points, this.absNow());
     if (h !== this._health) this.applyHealth({ state: h, prev: h.value, next: h.value }, 'food');
+  }
+
+  /** SLEEP-01 · hambre crítica: rinde menos (velocidad, sueldo, tope de energía; Health.healthModifiers). */
+  get starving(): boolean {
+    return this._needs.hunger < HEALTH.hungerCritical;
+  }
+
+  /** SLEEP-01 · minutos despierto desde el último sueño en la cama (Health.awakeFor). */
+  get awakeMinutes(): number {
+    return awakeFor(this._health, this.absNow());
   }
 
   // HEALTH-01 · salud del jugador (systems/Health).
@@ -871,13 +881,13 @@ export class GameState extends Phaser.Events.EventEmitter {
     const w = thresholdWarnings(r.prev, r.next);
     if (w) this.emit('needs-warning', `${w.title}. ${w.body}`);
     // El tope de energía baja con la salud; al subir no rellena.
-    const max = healthModifiers(r.next).energyMax;
+    const max = healthModifiers(r.next, this.starving).energyMax;
     if (this._energy > max) this.energy = max;
   }
 
-  /** Terminar de dormir en la cama: un sueño de 8 h o más recupera +2 una vez por día. La siesta no llama aquí. */
+  /** Terminar de dormir en la cama: un sueño de 8 h o más recupera +2 una vez por día; apunta el despertar. La siesta no llama aquí. */
   sleepCompleted(minutes: number): void {
-    this.applyHealth(onSleepCompleted(this._health, minutes, this._day), 'sleep');
+    this.applyHealth(onSleepCompleted(this._health, minutes, this._day, this.absNow()), 'sleep');
   }
 
   /** HEALTH-02 · la consulta del hospital (una al día, systems/Hospital.attend): cura la lesión y sube a saludable. */
@@ -923,6 +933,8 @@ export class GameState extends Phaser.Events.EventEmitter {
     const r = needWarnings(next, this._energy);
     if (r.state === this._needs) return;
     this._needs = r.state;
+    // SLEEP-01 · con hambre crítica el tope de energía baja (60); al comer no rellena.
+    if (this.starving && this._energy > healthModifiers(this._health.value, true).energyMax) this.energy = this._energy;
     this.emit('needs');
     for (const w of r.warn) this.emit('needs-warning', WARNING_TEXT[w]);
   }
@@ -1469,7 +1481,7 @@ export class GameState extends Phaser.Events.EventEmitter {
       Phaser.Math.Clamp(
         value,
         0,
-        healthModifiers(this._health?.value ?? 100).energyMax,
+        healthModifiers(this._health?.value ?? 100, this._needs ? this.starving : false).energyMax,
       );
 
     if (
@@ -1734,7 +1746,7 @@ export class GameState extends Phaser.Events.EventEmitter {
 
   /** HEALTH-01: un sueldo de trabajo con el modificador de la salud (debilitado o crítico, 90 %). Regalos y transferencias, no. */
   healthPay(money: number): number {
-    return payWithHealth(money, this._health.value);
+    return payWithHealth(money, this._health.value, this.starving);
   }
 
   /**

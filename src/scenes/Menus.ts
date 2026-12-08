@@ -23,7 +23,7 @@ import { getOffer, type OfferId, type ServiceOffer } from '../data/services';
 import { deskBrief, fileReport, POLICE, reportable } from '../systems/Police';
 import { attend as attendHospital, cancelTurn, requestTurn, statusLine, tick as tickHospital } from '../systems/Hospital';
 import { DOCTOR_LINES } from '../data/hospital';
-import { HEALTH_STATUS_TEXT, HEALTH_TEXT, healthStatus } from '../systems/Health';
+import { HEALTH_STATUS_TEXT, HEALTH_TEXT, healthStatus, sleepGain, type SleepKind } from '../systems/Health';
 import { boardAt, type Board } from '../systems/Boards';
 import { attend as attendGathering, getGathering, hhmm, joinBlocker, lastAttendance, occurrenceOn } from '../systems/Parish';
 import { getNpc } from '../data/npcs';
@@ -3002,7 +3002,7 @@ export class Menus {
 
   private activityContext(): ActivityContext {
     const { state } = this.services;
-    return { day: state.day, hour: state.hour, minute: state.minute, money: state.money, energy: state.energy, inventory: state.wallet.inventory };
+    return { day: state.day, hour: state.hour, minute: state.minute, money: state.money, energy: state.energy, inventory: state.wallet.inventory, awake: state.awakeMinutes };
   }
 
   // ---------------------------------------------------------- en la mesa
@@ -3292,10 +3292,11 @@ export class Menus {
       state.as(def.name.replace(/ \(.*\)$/, ''), () => {
         state.wallet = r.wallet;
       });
-      // VID-13: lo que se recupera, según la etapa; un coste (negativo) pasa igual.
-      state.energy += scaleRecovery(out.energy, state.lifeStage.age);
       // HEALTH-01: la cama y la siesta avanzan el reloj dormido (suman sueño, no agotan); sólo la cama da el +2.
       const asleep = def.id === 'sleep' || def.id === 'nap';
+      // SLEEP-01: dormir recupera según la necesidad (Health.sleepGain); después, VID-13 escala por la etapa.
+      const gained = asleep ? sleepGain(def.id as SleepKind, out.energy, state.energy, state.awakeMinutes) : out.energy;
+      state.energy += scaleRecovery(gained, state.lifeStage.age);
       state.sleeping = asleep;
       try {
         clock.advanceMinutes(out.minutes);

@@ -32,7 +32,7 @@ const at = (hunger: number, minute = 0): NeedsState => ({ ...startNeeds(minute, 
   assert.equal(n.hunger, HUNGER_START);
   assert.equal(n.mood, MOOD_START);
   assert.equal(n.lastMinute, 500);
-  assert.deepEqual(n.warned, { hunger: false, tired: false });
+  assert.deepEqual(n.warned, { hunger: false, tired: false, starving: false });
   // LIFE-02-FIX (punto 5): una partida que empieza ya por debajo de un umbral (antigua con poca energía) avisa una vez
   // en el primer instante, y no más. Antes esta línea exigía lo contrario (warned.tired true al empezar): era el fallo.
   const tired = needWarnings(startNeeds(0, 10), 10);

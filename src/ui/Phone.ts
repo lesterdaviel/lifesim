@@ -613,6 +613,14 @@ export class PhoneScreen {
         li.append(rowText(goal.title, !goal.done && chosen.mode === 'guided' ? goal.hint : ''), el('span', 'phone__row-meta', goal.done ? '✓ Hecho' : 'Pendiente'));
         guide.append(li);
       }
+      // SLEEP-01 · ya conoces a alguien: quedar no espera a trabajo y alquiler (el mismo hito de VID-12, con su pista).
+      if (opening.social) {
+        const m = opening.social;
+        const li = el('li', 'phone__row');
+        const steps = m.steps.map((st) => `${st.done ? '✓' : '○'} ${st.label}`).join(' · ');
+        li.append(rowText(m.title, `${steps}${chosen.mode === 'guided' ? ` · Ahora: ${m.hint}` : ''}`), el('span', 'phone__row-meta', 'Cuando quieras'));
+        guide.append(li);
+      }
     } else if (chosen) {
       const g = guideProgress(guideInputOf(s.snapshot));
       for (const m of g.milestones) {

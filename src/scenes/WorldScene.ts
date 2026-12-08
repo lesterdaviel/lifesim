@@ -1157,7 +1157,8 @@ export class WorldScene extends Phaser.Scene {
     // En cola: si coincide con otro anuncio (metro, pelea), sale después en vez de perderse.
     // GPI-01 · si espera su turno y entretanto has comido o descansado, ya no sale.
     const onNeedsWarning = (text: string): void => this.services.announcer.queue(text, () =>
-      text === WARNING_TEXT.hunger ? state.hunger < HUNGER_WARN_BELOW : text === WARNING_TEXT.tired ? state.energy < TIRED_WARN_BELOW : true);
+      text === WARNING_TEXT.hunger ? state.hunger < HUNGER_WARN_BELOW : text === WARNING_TEXT.tired ? state.energy < TIRED_WARN_BELOW
+        : text === WARNING_TEXT.starving ? state.starving : true);
     state.on('needs-warning', onNeedsWarning);
     // BIO-03b · un avance de etapa puede cambiar la vida de los que envejecen: se relee (placeCharacters la aplica
     // cuando no se les ve) y, a quien tiene vínculo, la misma línea discreta.
@@ -1643,7 +1644,7 @@ export class WorldScene extends Phaser.Scene {
 
     // MAP-08: fuera, el chaparrón, la tormenta o la niebla frenan el paso; bajo techo, nada.
     const paceState = this.services.state;
-    this.player.weatherPace = (getLocation(paceState.locationId).kind === 'exterior' ? weatherEffects(weatherAt(paceState.day, paceState.hour + paceState.minute / 60)).walkPace : 1) * injuryPace(paceState.injury, paceState.absMinute()) * healthModifiers(paceState.healthValue).speed;
+    this.player.weatherPace = (getLocation(paceState.locationId).kind === 'exterior' ? weatherEffects(weatherAt(paceState.day, paceState.hour + paceState.minute / 60)).walkPace : 1) * injuryPace(paceState.injury, paceState.absMinute()) * healthModifiers(paceState.healthValue, paceState.starving).speed;
     // Teclas y joystick, al mismo movimiento: las teclas por su lado y el stick, analógico. En bici, la física de systems/Cycling.
     if (paceState.ride.phase !== 'ON_FOOT') this.rideFrame(delta);
     else {

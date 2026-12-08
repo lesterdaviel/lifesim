@@ -759,7 +759,8 @@ body.has-touch .hud__key {
     position: fixed;
     top: calc(var(--hud-icons, 64px) + 4px);
     left: max(10px, env(safe-area-inset-left));
-    z-index: 10;
+    /* Bajo el móvil abierto (#phone, 9): antes se pintaba encima de su pantalla. */
+    z-index: 8;
     display: block;
     max-width: min(320px, calc(100vw - 20px));
     margin: 0;
