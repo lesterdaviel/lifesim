@@ -933,7 +933,7 @@ export class Menus {
     if (blocked) return back(blocked);
     // WORK-02: con tareas, fichar abre el turno (cobro y puntos al cerrarlo); sin ellas, el fichaje de siempre.
     if (job.tasks) {
-      state.setJob(openShift(fresh, this.now(), choice, extraMinutes));
+      state.setJob(openShift(fresh, this.now(), choice, extraMinutes, state.energy));
       this.host.persist();
       menu.close();
       if (note) {
@@ -942,7 +942,7 @@ export class Menus {
       } else this.askRestock(job, back);
       return;
     }
-    const out = work(fresh, this.now(), choice, tensionBand(state.wellbeing));
+    const out = work(fresh, this.now(), choice, tensionBand(state.wellbeing), 0, state.energy);
     menu.close();
     state.setJob(out.progress);
     // VID-07: el turno carga; llegar tarde, más.

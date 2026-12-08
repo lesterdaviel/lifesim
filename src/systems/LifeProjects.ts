@@ -58,7 +58,12 @@ export interface ProgressFacts {
   money: number;
   hasItem: (id: string) => boolean;
   jobLevel?: number;
+  /** CHAIN-01b · lo que se debe de la casa (Household.owed): el ahorro cuenta sólo el dinero libre. */
+  owed?: number;
 }
+
+/** Lo que llevas menos lo que debes (como Household.goalView.free), nunca negativo. Sin deuda, el dinero tal cual. */
+const freeMoney = (f: ProgressFacts): number => Math.max(0, f.owed ? Math.round((f.money - f.owed) * 100) / 100 : f.money);
 
 export interface DerivedProgress {
   ratio: number;
@@ -370,10 +375,17 @@ export function deriveProgress(project: LifeProject, facts: ProgressFacts): Deri
     const item = project.requirements.item;
     const bought = isDone(project, 'bought') || (item !== undefined && facts.hasItem(item));
     if (bought) return { ratio: 1, nextStep: 'Ya tienes la bici.', blockers };
-    const saved = cost <= 0 ? 1 : clamp01(Math.max(0, facts.money) / cost);
+    const free = freeMoney(facts);
+    const saved = cost <= 0 ? 1 : clamp01(free / cost);
     if (saved < 1) {
-      const missing = Math.ceil(cost - Math.max(0, facts.money));
-      return { ratio: 0.8 * saved, nextStep: `Ahorra ${missing} € más.`, blockers: [...blockers, `Te faltan ${missing} €.`] };
+      const missing = Math.ceil(cost - free);
+      if (!facts.owed) return { ratio: 0.8 * saved, nextStep: `Ahorra ${missing} € más.`, blockers: [...blockers, `Te faltan ${missing} €.`] };
+      // Con deuda: se avisa del coste de oportunidad; comprar sigue siendo decisión del jugador.
+      const debt = `debes ${euros(facts.owed)} de la casa`;
+      const nextStep = facts.money + 1e-9 >= cost
+        ? `Te llega, pero ${debt}: si la compras ahora no te queda para pagarla. Paga primero en el móvil, en Cuentas, y ahorra ${missing} € más.`
+        : `Ahorra ${missing} € más (${debt}; se paga en el móvil, en Cuentas).`;
+      return { ratio: 0.8 * saved, nextStep, blockers: [...blockers, `Te faltan ${missing} € (lo que llevas menos lo que debes).`] };
     }
     return { ratio: 0.8, nextStep: 'Ya tienes el dinero: ve a comprar la bici.', blockers };
   }
@@ -423,11 +435,12 @@ export function projectView(p: LifeProject, facts: ViewFacts): ProjectView {
   const blockers = [...d.blockers];
   if (p.type === 'buy-bike') {
     const cost = p.requirements.cost ?? 0;
-    progressText = d.ratio >= 1 ? 'Bicicleta comprada' : `${euros(Math.min(cost, Math.max(0, facts.money)))} de ${euros(cost)} ahorrados`;
+    const free = freeMoney(facts);
+    progressText = d.ratio >= 1 ? 'Bicicleta comprada' : `${euros(Math.min(cost, free))} de ${euros(cost)} ahorrados`;
     if (live(p) && d.ratio < 1) {
       const place = info.place ? placeInfo(info.place) : undefined;
       const hours = place ? hoursLabel(place).replace(/\.$/, '') : '';
-      const saved = facts.money + 1e-9 >= cost;
+      const saved = free + 1e-9 >= cost;
       nextStep = `${saved ? 'Cómprala' : `${d.nextStep} Después, cómprala`} en ${info.where}${hours ? ` (${hours.charAt(0).toLowerCase()}${hours.slice(1)})` : ''}.`;
     }
   } else {

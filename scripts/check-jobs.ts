@@ -8,7 +8,7 @@ import { LOCATIONS } from '../src/data/locations.ts';
 import { GUIDE, ONBOARD_TEXT, TOUR } from '../src/data/tour.ts';
 import {
   applicationCheck, applicationResult, clockInBlocker, decline, hire, hireBlocker, nextShift, offerText, parseJob, promote, promotionBlocker, promotionReady, quit, REHIRE_DAYS, settle,
-  scheduled, shiftClash, situationFor, statusOf, work, type JobProgress,
+  scheduled, shiftClash, situationFor, statusOf, work, type JobProgress, openShift, finishShift, TIRED_BELOW,
 } from '../src/systems/Jobs.ts';
 import { absMinute } from '../src/systems/Handoff.ts';
 import { weekIndex } from '../src/systems/Calendar.ts';
@@ -301,6 +301,47 @@ assert.ok(new Set([3, 5, 8, 10].map((d) => situationFor(hire(job, 1), d).id)).si
   const upO = promote(o, d);
   assert.equal(promotionReady(upO, ['ofimatica']), null, 'el ascenso no se repite');
   assert.deepEqual(upO.shifts, prior, 'los turnos cobrados no cambian');
+}
+
+// CHAIN-01a · descanso → desempeño: fichar cansado (por encima de minEnergy, bajo TIRED_BELOW) resta 1 al turno;
+// el sueldo no cambia (ya lo castigan la salud y la tensión). Sin energía, idéntico a antes.
+{
+  assert.ok(TIRED_BELOW > job.minEnergy && TIRED_BELOW <= 100, 'el umbral queda entre fichar y descansado');
+  const h = hire(job, 1);
+  const now = t(3, 10);
+  const mid = situationFor(h, 3).choices[1];
+  assert.equal(mid.score, 0, 'elección neutra');
+  const rested = work(h, now, mid, undefined, 0, 90);
+  const tired = work(h, now, mid, undefined, 0, job.minEnergy);
+  assert.deepEqual([rested.progress.good, rested.progress.streak], [1, 1], 'descansado: turno bueno');
+  assert.deepEqual([tired.progress.good, tired.progress.streak], [0, 0], 'cansado: el turno no cuenta como bueno');
+  assert.equal(tired.money, rested.money, 'el sueldo no cambia');
+  assert.equal(tired.progress.shifts[3].pay, rested.progress.shifts[3].pay);
+  const tiredLine = (o: typeof tired) => o.lines.some((l) => /cansad/.test(l));
+  assert.ok(tiredLine(tired) && !tiredLine(rested), 'la línea del cansancio, sólo cansado');
+  // Con la mejor elección (+1), cansado sigue siendo buen turno, y la línea sale igual.
+  const tiredBest = work(h, now, best(h, 3), undefined, 0, job.minEnergy);
+  assert.ok(tiredBest.progress.good === 1 && tiredLine(tiredBest));
+  // Sin energía: igual que siempre; en el umbral exacto, sin castigo.
+  assert.deepEqual(work(h, now, mid), work(h, now, mid, undefined, 0, undefined));
+  assert.deepEqual(work(h, now, mid, undefined, 0, TIRED_BELOW), work(h, now, mid));
+  // Tarde y cansado: no se suma el castigo (ya no cuenta como bueno por la tardanza).
+  assert.deepEqual(work(h, t(3, 11), mid, undefined, 0, job.minEnergy), work(h, t(3, 11), mid));
+
+  // Turno con tareas: la energía del fichaje se guarda, sobrevive al guardado y llega al cierre.
+  const opened = openShift(h, now, mid, 0, job.minEnergy);
+  const back = parseJob(JSON.parse(JSON.stringify(opened)))!;
+  assert.equal(back.open?.energy, job.minEnergy, 'la energía del fichaje se conserva');
+  assert.equal(finishShift(back, t(3, 16))!.progress.good, 0, 'cerrado cansado: no es buen turno');
+  // Guardado antiguo (sin energía) o energía rara: sin el campo, y el cierre como hoy.
+  const legacyOpen = parseJob(JSON.parse(JSON.stringify(openShift(h, now, mid))))!;
+  assert.equal('energy' in legacyOpen.open!, false, 'un turno abierto antiguo carga sin energía');
+  assert.equal('energy' in parseJob({ ...opened, open: { ...opened.open, energy: 'x' } })!.open!, false);
+  assert.equal('energy' in parseJob({ ...opened, open: { ...opened.open, energy: 300 } })!.open!, false);
+  // Sin tareas hechas (reposición −1): el cierre de siempre es work con esas tareas; cansado, un punto menos.
+  const legacyDone = finishShift(legacyOpen, t(3, 16))!;
+  assert.deepEqual(legacyDone.progress, work(h, now, mid, undefined, -1).progress, 'sin energía: el cierre de siempre');
+  assert.equal(finishShift(back, t(3, 16))!.progress.shifts[3].score, legacyDone.progress.shifts[3].score - 1);
 }
 
 console.log(`empleo: ${job.employer} · ${job.levels.map((l) => `${l.title} ${l.wage}€`).join(' → ')} · ${job.situations.length} situaciones · oficina ${getJob('atalaya').employer} · ok`);

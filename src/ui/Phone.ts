@@ -889,7 +889,7 @@ export class PhoneScreen {
     const now = this.host?.now() ?? 0;
     const w = s.wallet;
     const facts: ViewFacts = {
-      money: w.money, hasItem: (id) => (w.inventory[id] ?? 0) > 0,
+      money: w.money, owed: owed(s.household), hasItem: (id) => (w.inventory[id] ?? 0) > 0,
       job: s.job && settle(s.job, now).progress, unlocks: s.study.unlocks,
     };
     const parts: HTMLElement[] = [];
