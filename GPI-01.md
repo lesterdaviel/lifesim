@@ -152,3 +152,33 @@ Reabiertos para corregirlos. La conclusión es que no hay nada que corregir en e
 - `check-guia` 18/18. El caso nuevo es «quien se queda y en tu barrio gana; otro barrio se nombra».
 - Mutación «siempre la primera parada»: 1 fallo, como se esperaba; restaurado.
 - `check-agenda` y `check-onboard`: OK.
+
+## Cierre (tras ONBOARD-02)
+
+Las fricciones abiertas de esta sesión, una a una. Lo hecho en ONBOARD-02 (`c62f681`) y en este cierre:
+
+| Fricción de la tabla | Estado | Qué se hizo | Prueba |
+|---|---|---|---|
+| 1 · La pista del trabajo manda a las cajas | Cerrada (`b5e691a`) | `JobDef.ask`, una sola fuente | `check-jobs` |
+| 2 · Puertas: la E elige al camarero, la máquina o un comensal | **Cerrada** | `Interaction.pickTarget`: una puerta que miras, en la fila de delante y a ≤ ¾ de tile de tu centro, cuenta como «delante» aunque tu centro caiga en la casilla de al lado (x 28,97 ante la puerta de la 29). No es una prioridad global: sólo puertas, sólo mirándolas; de lado, más lejos o mirando a otra cosa, todo igual. El alcance sigue siendo el de siempre | `check-interaction`: el caso jugado (28,97; 18,32) y (28,97; 18,6) da la puerta; mirando a la izquierda o 1,2 tiles al lado, no. Quitando la regla: «la E elige camarero». Navegador escritorio (E) y móvil (botón «Entrar (E)»): se entra en Casa Tomás |
+| 2 · ~24 bloqueos con mobiliario | Sin cambio | Colisiones del mapa; con el piloto a 9 fps se exageran. Fuera de alcance de una corrección de pistas | — |
+| 3 · «Conocer a alguien» persigue a un blanco que cambia | Cerrada (`b0a4133`, ONBOARD-02) | Quien se queda, hasta cuándo (cada 5 min), si llegas a tiempo, adónde va y si vuelve a casa | `check-guia` 24/24 |
+| Menor · «Continuar» del creador fuera de pantalla | Cerrada (ONBOARD-02) | Fila fija abajo | Navegador escritorio y móvil |
+| Menor · Cuentas «Cobrado esta semana: €0» | Cerrada (ONBOARD-02) | Cuentan los sueldos (`Jobs.isWage`) | `check-jobs`, navegador |
+| Menor · «Tienes hambre» recién comido | **Cerrada** | El aviso esperaba turno tras otro anuncio y salía aunque ya hubieras comido. `Announcer.queue(texto, sigueSiendoVerdad)`: al llegarle el turno, si ya no es verdad, no sale | `check-needs` (encolado, se come, no sale; el siguiente sí) |
+| Menor · Esc en el móvil vuelve atrás y hay que pulsarlo dos veces | **Sin cambio, decidido** | Se probó que Esc cerrara: rompe `check-interaction` («todo lo que lee Esc lee también Q») y, en táctil, el botón «Volver» envía el mismo `cancel`: cerraría el móvil en vez de volver. Se mantiene el diseño: P y ✕ cierran de una vez; Esc, Q y ‹ vuelven | `check-interaction` |
+| Menor · 9 fps en SwiftShader | Entorno | — | GPU real: NO VERIFICADO |
+
+Además, la guía en móvil: el objetivo activo («Guía · Encontrar trabajo») va en una línea compacta bajo los iconos, siempre a la vista. La pista entera sigue en el desplegable ▾.
+- En escritorio no cambia nada: la placa ya lo enseña todo.
+- La línea no recoge toques.
+- Los avisos y el rótulo del sitio se colocan debajo de ella (`--top-inset` la cuenta).
+- Navegador móvil: línea en 106–125 px, rótulo del sitio en 133, desplegable abierto desde 131.
+
+**Pendiente, NO VERIFICADO:**
+- El tramo de 60 a 120 minutos jugado a mano (el ritmo del hito «Quedar con alguien»). Necesita trato 15 o el número, en varias charlas y días. Las piezas tienen checks, pero el ritmo no se ha medido.
+- GPU real y móvil real.
+
+Validación del cierre: `npm run build` exit 0 y `node scripts/run-checks.mjs` OK 179/179 (312 s).
+
+GPI-01 queda cerrado con esas excepciones declaradas.

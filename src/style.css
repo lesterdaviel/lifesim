@@ -209,6 +209,11 @@ body.has-touch .hud__key {
   display: contents;
 }
 
+/* GPI-01 · el objetivo activo de la guía en una línea: sólo en móvil (abajo); en escritorio ya está en la placa. */
+.hud__goal {
+  display: none;
+}
+
 .hud__more-btn,
 .hud-btn__icon {
   display: none;
@@ -746,6 +751,31 @@ body.has-touch .hud__key {
   }
 
   #hud[data-watch] .hud__more.is-open {
+    display: none;
+  }
+
+  /* GPI-01 · el objetivo activo, bajo los iconos: una línea discreta que no recoge toques (la pista entera, en ▾). */
+  .hud__goal:not([hidden]) {
+    position: fixed;
+    top: calc(var(--hud-icons, 64px) + 4px);
+    left: max(10px, env(safe-area-inset-left));
+    z-index: 10;
+    display: block;
+    max-width: min(320px, calc(100vw - 20px));
+    margin: 0;
+    padding: 2px 8px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    background: rgba(14, 15, 22, 0.72);
+    border-left: 2px solid var(--amber);
+    font-size: 11px;
+    line-height: 1.4;
+    color: rgba(232, 227, 218, 0.9);
+    pointer-events: none;
+  }
+
+  #hud[data-watch] .hud__goal {
     display: none;
   }
 

@@ -142,7 +142,7 @@ import { cancelGathering, homeOffer, inviteHome, openGatheringOf, playerInGather
 import { getHome, HOMES } from '../data/housing';
 import { acceptFavor, canDeliverTo, declineFavor, deliverPackage, emptyNeighborhood, FAVOR_MINUTES, favorFor, favorOfferFor, offerFavor, pendingPackage, pickUpPackage, resolveFavor } from '../systems/Neighborhood';
 import { emptySocialEvents } from '../systems/SocialEvents';
-import { MEAL_HUNGER } from '../systems/Needs';
+import { HUNGER_WARN_BELOW, MEAL_HUNGER, TIRED_WARN_BELOW, WARNING_TEXT } from '../systems/Needs';
 import { offCamera, settleNamed, type StuckWatch } from '../systems/Recovery';
 import { lodOf, updateDue, type LodStamp, type SimLod } from '../systems/NpcVitality';
 import { pickTarget, tileAhead, wallBetween, type Candidate as PickCandidate } from '../systems/Interaction';
@@ -1155,7 +1155,9 @@ export class WorldScene extends Phaser.Scene {
     state.on('story', onStory);
     // LIFE-02 · «Tienes hambre» / «Estás cansado»: el cruce lo decide systems/Needs; aquí sólo la línea discreta.
     // En cola: si coincide con otro anuncio (metro, pelea), sale después en vez de perderse.
-    const onNeedsWarning = (text: string): void => this.services.announcer.queue(text);
+    // GPI-01 · si espera su turno y entretanto has comido o descansado, ya no sale.
+    const onNeedsWarning = (text: string): void => this.services.announcer.queue(text, () =>
+      text === WARNING_TEXT.hunger ? state.hunger < HUNGER_WARN_BELOW : text === WARNING_TEXT.tired ? state.energy < TIRED_WARN_BELOW : true);
     state.on('needs-warning', onNeedsWarning);
     // BIO-03b · un avance de etapa puede cambiar la vida de los que envejecen: se relee (placeCharacters la aplica
     // cuando no se les ve) y, a quien tiene vínculo, la misma línea discreta.

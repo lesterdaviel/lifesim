@@ -288,6 +288,13 @@ const at = (hunger: number, minute = 0): NeedsState => ({ ...startNeeds(minute, 
   assert.equal(classes.has('is-visible'), false, 'el mismo aviso encolado dos veces sale dos veces');
   a.queue('Estás cansado.');
   assert.equal(text.textContent, 'Estás cansado.', 'sin anuncio a la vista el aviso no sale enseguida');
+  // GPI-01 · si mientras espera has comido, ya no es verdad y no sale; lo siguiente que sí lo es, sí.
+  let hungry = true;
+  a.queue('Tienes hambre.', () => hungry);
+  a.queue('Próxima estación: Vallesco.');
+  hungry = false;
+  timers.shift()!();
+  assert.equal(text.textContent, 'Próxima estación: Vallesco.', `el aviso de hambre sale tras comer: ${text.textContent}`);
   delete g.window;
 }
 
