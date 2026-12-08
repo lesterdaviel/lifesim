@@ -513,6 +513,14 @@ const BASE_UNIFORMS: readonly NpcLook[] = [
   { id: 'decathlon_employee_13', cloth: '#0a42aa', clothDark: '#023087', hair: '#2a2028', skin: '#7a5038', sleeves: '#121319', trousers: '#2c3440', badge: '#f4f4ef', longHair: true },
   // Y quien atiende el mostrador del taller.
   { id: 'decathlon_employee_14', cloth: '#0a42aa', clothDark: '#023087', hair: '#a8683a', skin: '#e8b48e', sleeves: '#e5e6ee', trousers: '#3a4a5e', badge: '#f4f4ef' },
+  // DEC-03: los dos que bajan a su descanso al Bistro café sport.
+  { id: 'decathlon_employee_15', cloth: '#0a42aa', clothDark: '#023087', hair: '#3a2a20', skin: '#b07a58', sleeves: '#121319', trousers: '#4a5a6e', badge: '#f4f4ef', longHair: true },
+  { id: 'decathlon_employee_16', cloth: '#0a42aa', clothDark: '#023087', hair: '#d8c08a', skin: '#f2cfae', sleeves: '#e5e6ee', trousers: '#2a3442', badge: '#f4f4ef' },
+  // Y el Bistro: barista y sala, polo verde oscuro, un turno de mañana y otro de tarde.
+  { id: 'bistro_barista', cloth: '#2e5a4c', clothDark: '#1f4036', hair: '#2a2028', skin: '#d8a07a', trousers: '#232329', longHair: true },
+  { id: 'bistro_barista_2', cloth: '#2e5a4c', clothDark: '#1f4036', hair: '#6a4a30', skin: '#8a5a40', trousers: '#232329' },
+  { id: 'bistro_waiter', cloth: '#2e5a4c', clothDark: '#1f4036', hair: '#141210', skin: '#e8b890', trousers: '#2a2d33' },
+  { id: 'bistro_waiter_2', cloth: '#2e5a4c', clothDark: '#1f4036', hair: '#9a6438', skin: '#c48c66', trousers: '#2a2d33', longHair: true },
   { id: 'uniforme-seguridad', cloth: '#ff8a2a', clothDark: '#d86a18', hair: '#1f1a15', trousers: '#1c1a20', sleeves: '#1c1a20', reflective: '#e9ecd2' },
   ...CLERKS.map(([pre, cloth, skin, hair, hairStyle, trousers, extra]): NpcLook => ({ id: `dependiente-${pre.toLowerCase()}`, cloth, clothDark: shade(cloth), skin, hair, hairStyle, trousers, ...extra })),
 ];

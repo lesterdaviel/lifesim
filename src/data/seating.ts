@@ -47,6 +47,10 @@ export const SEATS: Partial<Record<PropKind, SeatDef>> = {
   'chair-right': { name: 'Silla', facing: 'right', idle: INDOOR },
   // Taburete de barra: sin respaldo, mira a donde diga su punto y está más alto.
   stool: { name: 'Taburete', lift: 4, idle: ['rest', 'phone', 'talk'] },
+  // DEC-03 · las del Bistro café sport del Decathlon: sillas de plástico menta y taburete alto.
+  'caf-chair-left': { name: 'Silla', facing: 'left', idle: INDOOR },
+  'caf-chair-right': { name: 'Silla', facing: 'right', idle: INDOOR },
+  'caf-stool': { name: 'Taburete', lift: 4, idle: ['rest', 'phone', 'talk'] },
   'barber-chair': { name: 'Sillón', facing: 'up', idle: ['rest'] },
   'tattoo-chair': { name: 'Camilla', facing: 'up', idle: ['rest'] },
   // La grada: se mira al campo.

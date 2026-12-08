@@ -382,8 +382,9 @@ const FRONT: readonly PropPlacement[] = [
     ...c.queue.map((q, k) => ({ ...at('stanchion', q.tx - 1, q.ty), variant: k === c.queue.length - 1 ? 2 : 1 })),
   ]),
   ...CHECKOUTS.filter((c) => c.kind === 'self').map((c) => ({ ...at('register', c.till.tx, c.till.ty + 1), variant: 2 })),
-  // En el paso de delante de la puerta, decorado: el expositor de bolsas kraft y el tótem de la tarjeta regalo.
-  at('kraft-bags', 69, 45), at('gift-card-totem', 71, 45),
+  // En el paso de delante de la puerta, decorado: el expositor de bolsas kraft y el tótem de la tarjeta regalo (DEC-03:
+  // a la izquierda del paso, que la esquina de la derecha es la cafetería) y, debajo, el muro azul de «¡Bienvenidos!».
+  at('kraft-bags', 65, 44), at('gift-card-totem', 66, 44), at('caf-welcome', 65, 46),
   at('lockers', 72, 40),
   // El punto de información, a la derecha de la puerta: se le habla por encima del mostrador.
   ...all('counter', [[66, 40], [67, 40]]),
@@ -436,6 +437,42 @@ const WORKSHOP_PROPS: readonly PropPlacement[] = [
   at('wks-recycle', 73, 38), { ...at('wks-bike-rack', 72, 39), variant: 1 },
   // El cartel colgado, en la esquina que se ve al bajar por el lateral derecho: no tapa el banco ni el mostrador.
   at('wks-sign', 63, 34),
+];
+
+/**
+ * DEC-03 · Bistro café sport, la cafetería (sin rótulo en el plano: la esquina de abajo a la derecha, bajo el taller y
+ * el pasillo de cajas, a la derecha del paso de la puerta x 67, que queda libre). Como en design/Decathlon/caf.jpeg: el
+ * frente de listones de madera con el rótulo negro, la barra con la cafetera, la caja y la vitrina, las mesas redondas
+ * blancas con sillas menta, la mesa alta de madera con taburetes menta junto a una jardinera y las plantas.
+ *
+ *        67 68 69 70 71 72 73 74
+ *     44  .  b  H  b  P  ·  B  ·     b taburetes del descanso del personal, H mesa alta, P panel con la tele, B barista
+ *     45  .  .  s  .  >  C  C  C     C mostrador (cafetera, caja, vitrina), > el pase, s sitio del camarero
+ *     46  .  c  T  c  .  .  O  1     O se pide (para llevar, en la caja), 1 y 2 la cola
+ *     47  .  .  s  .  w  .  s  2     T mesas con sus dos sillas (c), w donde esperan los camareros
+ *     48  .  c  T  c  w  c  T  c
+ *     49  .  .  .  .  p  .  .  p     p plantas
+ *
+ * El servicio de mesa es el de cualquier cafetería (systems/TableService, carta 'bistro-decathlon'): sentarse es pedir.
+ */
+const CAF_TABLES: readonly (readonly [number, number])[] = [[69, 46], [69, 48], [73, 48]];
+const CAF_SEATS: Record<string, PointDef> = Object.fromEntries(CAF_TABLES.flatMap(([x, y], i) => [
+  [`${P}_CAF_TABLE_${TWO(i * 2)}`, p(x - 1, y, 'seat', 'right')],
+  [`${P}_CAF_TABLE_${TWO(i * 2 + 1)}`, p(x + 1, y, 'seat', 'left')],
+]));
+const CAF_BREAK: Record<string, PointDef> = { [`${P}_CAF_BREAK_01`]: p(68, 44, 'seat', 'right'), [`${P}_CAF_BREAK_02`]: p(70, 44, 'seat', 'left') };
+/** Dónde se para quien atiende cada mesa: encima de cada una (debajo de la tercera queda encerrado por la planta y la silla). */
+const CAF_SERVICE: readonly (readonly [number, number])[] = [[69, 45], [69, 47], [73, 47]];
+const CAFE_PROPS: readonly PropPlacement[] = [
+  at('caf-high-table', 69, 44), at('caf-stool', 68, 44), at('caf-stool', 70, 44),
+  at('caf-panel', 71, 44),
+  ...[0, 1, 2].map((v) => ({ ...at('caf-counter', 72 + v, 45), variant: v })),
+  // El rótulo cuelga sobre el pasillo de delante de la barra: en la 44 tapaba a la barista.
+  at('caf-sign', 72, 43),
+  ...all('caf-table', CAF_TABLES),
+  ...Object.values(CAF_SEATS).map((s) => at(s.facing === 'right' ? 'caf-chair-right' : 'caf-chair-left', s.tx, s.ty)),
+  // Las plantas, lejos de la puerta: (68, 49) es el paso de al lado de la entrada (check-decathlon h).
+  ...all('plant', [[71, 49], [74, 49]]),
 ];
 
 /** DEC-FIT-01 · Caminos de tarima clara del material de fitness: la fila de delante de las bicis, el paso junto a las cintas y lo de abajo. */
@@ -493,8 +530,10 @@ export const DECATHLON_STORE: LocationDef = {
   ground: ground(),
   props: [
     ...SECTORS.flatMap((s) => [...s.props.map((pr) => (pr.kind.startsWith('shelf-') ? { ...pr, variant: SHELF_SET[s.family] } : pr)), ...(s.sign ? [{ ...at('dept-sign', s.sign[0], s.sign[1]), variant: FAMILY[s.family] }] : [])]),
-    ...FRONT, ...PROMOS, ...PILLARS, ...LIGHTS, ...WORKSHOP_PROPS,
+    ...FRONT, ...PROMOS, ...PILLARS, ...LIGHTS, ...WORKSHOP_PROPS, ...CAFE_PROPS,
   ],
+  // DEC-03 · el servicio de mesa del Bistro (DECATHLON_PROFILE.tableService): cada mesa, sus dos sillas y el sitio de quien atiende.
+  tables: CAF_TABLES.map((_, i) => ({ id: `BISTRO_${TWO(i)}`, seats: [`${P}_CAF_TABLE_${TWO(i * 2)}`, `${P}_CAF_TABLE_${TWO(i * 2 + 1)}`], service: { tx: CAF_SERVICE[i][0], ty: CAF_SERVICE[i][1] } })),
   ambient: '#eef6ff',
   // A la explanada de la fachada (data/poligonoNorte.ts), delante de la puerta automática.
   portals: [{ id: 'exit', tx: DOOR_X, ty: DECATHLON_H - 2, label: 'Salir al aparcamiento', to: { location: 'poligono-norte', spawn: 'pn-decathlon' } }],
@@ -503,7 +542,11 @@ export const DECATHLON_STORE: LocationDef = {
   racks: RACKS,
   // BICI-02 · en la sección de ciclismo: la venta de la bici propia. DEC-CYC-01: en la etiqueta roja de la peana de la
   // bici de frente (cic (2).jpeg), que se lee y se paga desde el paso de delante (68, 22).
-  terminals: [{ tx: 68, ty: 21, name: 'Bicis · Ciclismo', catalog: 'decathlon-bicis' }],
+  terminals: [
+    { tx: 68, ty: 21, name: 'Bicis · Ciclismo', catalog: 'decathlon-bicis' },
+    // DEC-03 · la caja de la barra del Bistro: para llevar (sentado a una mesa, te toman nota).
+    { tx: 73, ty: 45, name: 'Barra · Bistro café sport', catalog: 'bistro-decathlon' },
+  ],
   // DEC-06 · los probadores del jugador: los mismos puntos de los clientes, delante de cada cabina.
   fittings: FITTING_ROOMS.map((f, i) => ({ point: `${P}_FITTING_${TWO(i)}`, store: 'decathlon', name: fittingName(f) })),
   inspects: SECTORS.map((s): InspectDef => ({ tx: s.look.tx, ty: s.look.ty, name: s.name, lines: s.look.lines })),
@@ -538,6 +581,17 @@ export const DECATHLON_STORE: LocationDef = {
     [`${P}_WKS_TECH_2`]: p(71, 36, 'work', 'up'),
     [`${P}_WKS_CLIENT_01`]: p(64, 39, 'interact', 'up'),
     [`${P}_WKS_CLIENT_02`]: p(68, 39, 'interact', 'up'),
+    // DEC-03 · el Bistro: barista tras la caja, el pase al extremo de la barra, la cola que baja por la derecha, los
+    // camareros entre las mesas, los asientos y los dos taburetes del descanso del personal.
+    [`${P}_CAF_BARISTA`]: p(73, 44, 'work', 'down'),
+    [`${P}_CAF_PASS`]: p(71, 45, 'interact', 'right'),
+    [`${P}_CAF_COUNTER`]: p(73, 46, 'interact', 'up'),
+    [`${P}_CAF_QUEUE_01`]: p(74, 46, 'wait', 'left'),
+    [`${P}_CAF_QUEUE_02`]: p(74, 47, 'wait', 'up'),
+    [`${P}_CAF_WAITER_01`]: p(71, 47, 'work', 'left'),
+    [`${P}_CAF_WAITER_02`]: p(71, 48, 'work', 'left'),
+    ...CAF_SEATS,
+    ...CAF_BREAK,
   },
 };
 export { WORKSHOP_RECT };
@@ -576,6 +630,20 @@ const TILL_STAFF: readonly StaffRole[] = STAFFED.map((c, i): StaffRole => ({
   ...(c.open?.hours ? { hours: c.open.hours } : {}),
 }));
 
+/**
+ * DEC-03 · el Bistro café sport abre con la tienda (9–21, data/places.ts) en dos turnos sin solaparse (un puesto, una
+ * persona): barista en la barra y camarero en sala, de 9 a 15 y de 15 a 21. Y dos del chaleco que bajan a su descanso a
+ * la mesa alta, a media mañana y a media tarde (cada cual con su cara: no es nadie que esté a la vez en su sección).
+ */
+const CAFE_STAFF: readonly StaffRole[] = [
+  { service: 'bartender', label: 'Bistro · barra', line: 'El batido de avena es lo que más sale después de la pista de pádel.', look: 'bistro_barista', points: [`${P}_CAF_BARISTA`], hours: [9, 15] },
+  { service: 'bartender', label: 'Bistro · barra', line: 'Por la tarde, más bocadillo que café.', look: 'bistro_barista_2', points: [`${P}_CAF_BARISTA`], hours: [15, 21] },
+  { service: 'waiter', label: 'Bistro · sala', line: 'Siéntate donde quieras, ahora te atiendo.', look: 'bistro_waiter', points: [`${P}_CAF_WAITER_`], serves: [`${P}_CAF_TABLE_`], hours: [9, 15] },
+  { service: 'waiter', label: 'Bistro · sala', line: 'Siéntate y te tomo nota.', look: 'bistro_waiter_2', points: [`${P}_CAF_WAITER_`], serves: [`${P}_CAF_TABLE_`], hours: [15, 21] },
+  { service: 'shop-worker', label: 'En su descanso', line: 'Diez minutos de café y vuelvo a mi sección.', look: 'decathlon_employee_15', points: [`${P}_CAF_BREAK_01`], offers: 'decathlon-tienda', hours: [11, 11.5] },
+  { service: 'shop-worker', label: 'En su descanso', line: 'Es mi descanso. Si buscas algo, pregunta en el punto de información.', look: 'decathlon_employee_16', points: [`${P}_CAF_BREAK_02`], offers: 'decathlon-tienda', hours: [17.5, 18] },
+];
+
 export const DECATHLON_PROFILE: PopulationProfile = {
   place: 'decathlon-tienda',
   bands: [[9, 11, 'LOW'], [11, 14, 'MEDIUM'], [14, 17, 'LOW'], [17, 21, 'HIGH']],
@@ -599,7 +667,10 @@ export const DECATHLON_PROFILE: PopulationProfile = {
     { service: 'shop-worker', label: 'Taller · recepción', line: 'Diagnóstico gratis: déjala en la explanada y me dices.', look: 'decathlon_employee_14', points: [`${P}_WKS_DESK`], offers: 'decathlon-taller', days: WORKSHOP_DAYS, hours: WORKSHOP_HOURS },
     { service: 'shop-worker', label: 'Taller · mecánico', line: 'Un momento, que tengo esta en el soporte.', look: 'decathlon_employee_12', points: [`${P}_WKS_TECH_1`], offers: 'decathlon-taller', days: WORKSHOP_DAYS, hours: WORKSHOP_HOURS },
     { service: 'shop-worker', label: 'Taller · mecánica', line: 'Esta cadena ya estaba pidiendo el relevo.', look: 'decathlon_employee_13', points: [`${P}_WKS_TECH_2`], offers: 'decathlon-taller', days: WORKSHOP_DAYS, hours: WORKSHOP_HOURS },
+    ...CAFE_STAFF,
   ],
+  // DEC-03 · el servicio de mesa del Bistro café sport: la barista prepara, el pase al extremo de la barra.
+  tableService: { menu: 'bistro-decathlon', pass: `${P}_CAF_PASS`, kitchen: `${P}_CAF_BARISTA` },
   visitors: [
     laneCustomer('Venía a por calcetines y me llevo una tienda de campaña.', 2, { party: [1, 3] }),
     laneCustomer('¿Esto lo tenéis en otro color?', 1),
@@ -607,6 +678,19 @@ export const DECATHLON_PROFILE: PopulationProfile = {
     {
       role: 'customer', label: 'Cliente del taller', line: 'Vengo a por la bici, que me han avisado al móvil.', weight: 1, hours: WORKSHOP_HOURS,
       plan: [{ state: 'BROWSE', points: [`${P}_WKS_CLIENT_`], minutes: [2, 5] }],
+    },
+    // DEC-03 · el Bistro: quien se sienta a tomar algo (le toman nota en la mesa), a veces después de mirar, y quien
+    // pide para llevar en la barra y se va.
+    {
+      role: 'customer', label: 'Cliente del bistro', line: 'Un café y sigo mirando, que aún me queda media tienda.', weight: 1, party: [1, 2], hours: [9, 20.5],
+      plan: [
+        { state: 'BROWSE', points: [`${P}_BROWSE_`], minutes: [2, 5], chance: 0.4 },
+        { state: 'DRINK', points: [`${P}_CAF_TABLE_`], minutes: [20, 40] },
+      ],
+    },
+    {
+      role: 'takeaway', label: 'Cliente con prisa', line: 'Para llevar, que tengo el coche en la explanada.', weight: 0.6, hours: [9, 20.5],
+      plan: [{ state: 'ORDER', points: [`${P}_CAF_COUNTER`, `${P}_CAF_QUEUE_`], minutes: [1, 3] }],
     },
     {
       role: 'shopper', label: 'Cliente', line: 'Me lo pruebo, que con estas tallas nunca se sabe.', weight: 1,

@@ -583,6 +583,21 @@ for (const pr of loc.props) {
   if (def.overhead || def.flat) continue;
   for (let x = pr.tx; x < pr.tx + (def.tilesWide ?? 1); x++) assert.ok(!inRect(exitAisle, x, pr.ty), `${pr.kind} en el pasillo de salida (${x}, ${pr.ty})`);
 }
+// DEC-03 · el Bistro: desde la puerta se llega al pase, a la barra, a la cola, a la barista y al sitio de quien atiende
+// cada mesa (un sitio encerrado dejaba al camarero parado a medio camino y la mesa sin atender); y el paso de la puerta,
+// x 67, libre de la cafetería.
+{
+  const pt = (id: string): TilePoint => loc.points![id];
+  const bistro = ['DECAT_CAF_PASS', 'DECAT_CAF_COUNTER', 'DECAT_CAF_QUEUE_01', 'DECAT_CAF_QUEUE_02', 'DECAT_CAF_BARISTA', 'DECAT_CAF_WAITER_01', 'DECAT_CAF_WAITER_02'];
+  for (const id of bistro) assert.ok(tilePath(loc, entry, pt(id)) && tilePath(loc, pt(id), entry), `${id}: sin ruta con la puerta`);
+  assert.equal(loc.tables?.length, 3, 'el Bistro tiene tres mesas');
+  for (const t of loc.tables!) {
+    assert.ok(tilePath(loc, pt('DECAT_CAF_PASS'), t.service), `${t.id}: quien atiende no llega desde el pase a (${t.service.tx}, ${t.service.ty})`);
+    for (const s of t.seats) assert.ok(Math.abs(pt(s).tx - t.service.tx) + Math.abs(pt(s).ty - t.service.ty) <= 2, `${t.id}: ${s} lejos de quien atiende`);
+  }
+  for (let y = 44; y < DECATHLON_H - 1; y++) assert.ok(isWalkable(loc, 67, y), `el paso de la puerta, cerrado en (67, ${y})`);
+  assert.equal(DECATHLON_PROFILE.tableService?.menu, 'bistro-decathlon');
+}
 // Debajo del pasillo de cajas sólo hay nave en la franja de cajas (x 41..74).
 for (let y = 44; y < DECATHLON_H - 2; y++) for (let x = 1; x < DECATHLON_W - 1; x++) assert.equal(loc.ground[y][x] === 'W', x < 41, `(${x}, ${y}): la franja de cajas no es x 41..74`);
 // (j) El autopago es decorado hasta DEC-04: ni punto, ni personal, ni nada con E en su sitio.

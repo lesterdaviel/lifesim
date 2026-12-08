@@ -1422,6 +1422,107 @@ function drawWksSign(ctx: Ctx): void {
   }
 }
 
+// ------------------------------------------------------------- DEC-03 · Bistro café sport (caf.jpeg)
+
+const CAF_WOOD = '#c99a62';
+const CAF_WOOD_DARK = '#9c7044';
+const CAF_STEEL = '#b4b8bc';
+
+/** Listones verticales de madera clara (el frente de la cafetería de la foto): `w` × `h` px desde (x, y). */
+function slats(ctx: Ctx, x: number, y: number, w: number, h: number): void {
+  px(ctx, CAF_WOOD, x, y, w, h);
+  for (let i = x + 1; i < x + w; i += 3) px(ctx, CAF_WOOD_DARK, i, y, 1, h);
+  for (let i = x; i < x + w; i += 3) px(ctx, shade(CAF_WOOD, 0.15), i, y, 1, 1);
+}
+
+/**
+ * Módulo del mostrador, 1 × 2: frente de listones de madera y tapa gris. 0, la cafetera de dos grupos con sus tazas;
+ * 1, la caja con la pantalla y el datáfono (aquí se pide para llevar); 2, la vitrina de cristal con bollería y bocadillos.
+ */
+function drawCafCounter(ctx: Ctx, v: number): void {
+  px(ctx, 'rgba(0,0,0,0.25)', 0, 30, TILE, 2);
+  slats(ctx, 0, 15, TILE, 15);
+  px(ctx, '#8a8e94', 0, 13, TILE, 2);
+  px(ctx, '#d8dadc', 0, 11, TILE, 2);
+  px(ctx, '#eef0f2', 0, 11, TILE, 1);
+  if (v === 0) {
+    px(ctx, CAF_STEEL, 2, 3, 12, 8);
+    px(ctx, '#e4e6e8', 2, 3, 12, 1);
+    px(ctx, FIT_BLACK, 3, 8, 3, 2);
+    px(ctx, FIT_BLACK, 9, 8, 3, 2);
+    px(ctx, '#d42a2f', 7, 5, 2, 1);
+    for (const x of [3, 6, 10]) px(ctx, PALETTE.white, x, 1, 2, 2);
+  } else if (v === 1) {
+    px(ctx, FIT_BLACK, 4, 3, 8, 6);
+    px(ctx, '#3a7a6a', 5, 4, 6, 4);
+    px(ctx, '#4a4e56', 7, 9, 2, 2);
+    px(ctx, FIT_BLACK, 12, 8, 3, 3);
+    px(ctx, '#2fb87a', 13, 9, 1, 1);
+  } else {
+    px(ctx, '#9fc4d0', 1, 3, 14, 8);
+    px(ctx, '#d8eef4', 1, 3, 14, 1);
+    const food = ['#d8a24a', '#e8c070', '#c07a3a', '#e8d6a8', '#d8a24a'];
+    food.forEach((c, i) => px(ctx, c, 2 + i * 3 - (i % 2), i % 2 ? 8 : 5, 2, 2));
+  }
+}
+
+/** El rótulo colgado de la fachada de madera, 3 × 2: tablón de listones con «Bistro café sport» en negro. */
+function drawCafSign(ctx: Ctx): void {
+  const w = TILE * 3;
+  px(ctx, '#5a5f66', 10, 0, 1, 6);
+  px(ctx, '#5a5f66', 37, 0, 1, 6);
+  slats(ctx, 3, 6, w - 6, 16);
+  px(ctx, CAF_WOOD_DARK, 3, 21, w - 6, 1);
+  textLine(ctx, 7, 12, 12, 2, FIT_BLACK);
+  textLine(ctx, 21, 12, 8, 5, FIT_BLACK);
+  textLine(ctx, 31, 12, 10, 3, FIT_BLACK);
+  px(ctx, FIT_BLACK, 7, 11, 1, 3);
+}
+
+/** Panel de listones que cierra la barra por la izquierda, 1 × 2, con la tele negra apagada arriba (caf.jpeg). */
+function drawCafPanel(ctx: Ctx): void {
+  px(ctx, 'rgba(0,0,0,0.25)', 0, 30, TILE, 2);
+  slats(ctx, 1, 1, 14, 29);
+  px(ctx, FIT_BLACK, 2, 5, 12, 7);
+  px(ctx, '#2a2d33', 3, 6, 10, 5);
+}
+
+/** Mesa redonda blanca de pie central (caf.jpeg): tablero visto desde arriba y la base. */
+function drawCafTable(ctx: Ctx): void {
+  px(ctx, 'rgba(0,0,0,0.2)', 4, 13, 8, 2);
+  px(ctx, '#c8ccd0', 7, 8, 2, 6);
+  px(ctx, '#c8ccd0', 5, 13, 6, 1);
+  px(ctx, '#d8dadc', 3, 3, 10, 6);
+  px(ctx, '#f6f7f8', 2, 4, 12, 4);
+  px(ctx, '#f6f7f8', 4, 2, 8, 6);
+  px(ctx, '#2fb87a', 7, 4, 2, 2);
+}
+
+/** Mesa alta de tapa de madera y patas blancas, 1 × 2 (caf.jpeg, junto a las jardineras). */
+function drawCafHighTable(ctx: Ctx): void {
+  px(ctx, 'rgba(0,0,0,0.2)', 2, 30, 12, 2);
+  px(ctx, '#e6e8ea', 3, 14, 2, 16);
+  px(ctx, '#e6e8ea', 11, 14, 2, 16);
+  px(ctx, '#c8ccd0', 3, 24, 10, 1);
+  px(ctx, CAF_WOOD, 1, 10, 14, 4);
+  px(ctx, shade(CAF_WOOD, 0.15), 1, 10, 14, 1);
+  px(ctx, CAF_WOOD_DARK, 1, 13, 14, 1);
+}
+
+/** El muro azul de policarbonato de la entrada, 2 × 2 (caf.jpeg): «¡Bienvenidos!» y el círculo verde de «Recogida de pedidos». */
+function drawCafWelcome(ctx: Ctx): void {
+  const w = TILE * 2;
+  px(ctx, 'rgba(0,0,0,0.25)', 1, 30, w - 2, 2);
+  px(ctx, '#2f7ae0', 0, 1, w, 30);
+  px(ctx, '#1c3fae', 2, 3, w - 4, 26);
+  for (let x = 4; x < w - 2; x += 5) px(ctx, '#2a52c4', x, 3, 2, 26);
+  textLine(ctx, 4, 9, 14, 2, PALETTE.white);
+  px(ctx, '#7fd67a', 22, 6, 6, 6);
+  px(ctx, '#1c3fae', 24, 7, 2, 3);
+  textLine(ctx, 20, 15, 9, 4, PALETTE.white);
+  textLine(ctx, 20, 18, 8, 6, PALETTE.white);
+}
+
 // ------------------------------------------------------------- la nave por fuera (Alpha-09)
 
 /** Letras de 5 × 7 del rótulo de la fachada: sólo las de la palabra. */
@@ -1599,4 +1700,10 @@ export function buildStoreTextures(scene: Phaser.Scene): void {
   for (let v = 0; v < 2; v++) make(scene, `prop-wks-bike-rack-${v}`, TILE * 3, TILE * 2, (ctx) => drawWksBikeRack(ctx, v));
   make(scene, 'prop-wks-recycle', TILE * 2, TILE * 2, drawWksRecycle);
   make(scene, 'prop-wks-sign', TILE * 3, TILE * 2, drawWksSign);
+  for (let v = 0; v < 3; v++) make(scene, `prop-caf-counter-${v}`, TILE, TILE * 2, (ctx) => drawCafCounter(ctx, v));
+  make(scene, 'prop-caf-sign', TILE * 3, TILE * 2, drawCafSign);
+  make(scene, 'prop-caf-panel', TILE, TILE * 2, drawCafPanel);
+  make(scene, 'prop-caf-table', TILE, TILE, drawCafTable);
+  make(scene, 'prop-caf-high-table', TILE, TILE * 2, drawCafHighTable);
+  make(scene, 'prop-caf-welcome', TILE * 2, TILE * 2, drawCafWelcome);
 }

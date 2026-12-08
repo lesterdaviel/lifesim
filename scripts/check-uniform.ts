@@ -40,7 +40,11 @@ assert.ok(new Set(looks.map((l) => l.skin)).size >= 4, 'poca variedad de piel');
 
 // 4 · Todo el personal de la tienda con chaleco, cada cual el suyo; la clientela no lleva uniforme.
 const staffLooks = DECATHLON_PROFILE.staff.map((s) => s.look);
-assert.ok(staffLooks.every((l) => l?.startsWith('decathlon_employee')), 'hay personal sin chaleco');
+// DEC-03: la barra y la sala del Bistro café sport son la cafetería (polo verde propio), no personal de la tienda; sólo
+// ellos, con su etiqueta «Bistro», van sin chaleco. Los del chaleco que bajan a su descanso siguen siendo de la tienda.
+const bistro = (s: (typeof DECATHLON_PROFILE.staff)[number]): boolean => !!s.look?.startsWith('bistro_') && !!s.label?.startsWith('Bistro');
+assert.ok(DECATHLON_PROFILE.staff.every((s) => bistro(s) || s.look?.startsWith('decathlon_employee')), 'hay personal sin chaleco');
+assert.ok(DECATHLON_PROFILE.staff.filter(bistro).every((s) => s.service === 'bartender' || s.service === 'waiter'), 'el Bistro sólo pone barra y sala');
 assert.equal(new Set(staffLooks).size, staffLooks.length, 'dos empleados con el mismo aspecto');
 assert.ok(DECATHLON_PROFILE.visitors.every((v) => !String((v as { look?: string }).look ?? '').startsWith('decathlon')), 'clientela con chaleco');
 

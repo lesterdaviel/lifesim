@@ -461,6 +461,17 @@ export const PROPS: Readonly<Record<PropKind, PropDef>> = {
   'wks-bike-rack': { key: 'prop-wks-bike-rack', tilesHigh: 2, tilesWide: 3, variants: 2 },
   'wks-recycle': { key: 'prop-wks-recycle', tilesHigh: 2, tilesWide: 2 },
   'wks-sign': { key: 'prop-wks-sign', tilesHigh: 2, tilesWide: 3, overhead: true },
+  // DEC-03 · Bistro café sport (caf.jpeg): mostrador de listones (0 cafetera, 1 caja, 2 vitrina), rótulo colgado, panel
+  // de madera con la tele, mesa redonda blanca, mesa alta, sillas y taburete menta, y el muro azul de «¡Bienvenidos!».
+  'caf-counter': { key: 'prop-caf-counter', tilesHigh: 2, variants: 3, defaultVariant: 0 },
+  'caf-sign': { key: 'prop-caf-sign', tilesHigh: 2, tilesWide: 3, overhead: true },
+  'caf-panel': { key: 'prop-caf-panel', tilesHigh: 2 },
+  'caf-table': { key: 'prop-caf-table', tilesHigh: 1 },
+  'caf-high-table': { key: 'prop-caf-high-table', tilesHigh: 2 },
+  'caf-chair-left': { key: 'prop-caf-chair-left', tilesHigh: 2, mount: true },
+  'caf-chair-right': { key: 'prop-caf-chair-right', tilesHigh: 2, mount: true },
+  'caf-stool': { key: 'prop-caf-stool', tilesHigh: 1, mount: true },
+  'caf-welcome': { key: 'prop-caf-welcome', tilesHigh: 2, tilesWide: 2 },
   // HOSP-01 · Hospital General (data/hospitalVenues.ts, world/HospitalArt): sólo la fila base de cada mueble choca.
   'hosp-bed': { key: 'prop-hosp-bed', tilesHigh: 2, shadow: [12, 3] },
   'er-bed': { key: 'prop-er-bed', tilesHigh: 2, shadow: [12, 3] },

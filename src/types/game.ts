@@ -279,6 +279,16 @@ export type PropKind =
   | 'wks-bike-rack'
   | 'wks-recycle'
   | 'wks-sign'
+  // DEC-03 · Bistro café sport, la cafetería de Decathlon (design/Decathlon/caf.jpeg, world/StoreArt y SeatArt).
+  | 'caf-counter'
+  | 'caf-sign'
+  | 'caf-panel'
+  | 'caf-table'
+  | 'caf-high-table'
+  | 'caf-chair-left'
+  | 'caf-chair-right'
+  | 'caf-stool'
+  | 'caf-welcome'
   // Hospital General de Vallesco (data/hospitalVenues.ts, world/HospitalArt.ts). 'dept-sign' ya es de Decathlon: el
   // rótulo de servicio del hospital es 'hosp-sign'. La ambulancia es decorado: sólo choca su fila base.
   | 'hosp-bed'

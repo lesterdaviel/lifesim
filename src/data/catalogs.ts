@@ -59,6 +59,12 @@ export const CATALOGS: readonly Catalog[] = [
     products: [item('coffee', 'Café con leche', 1.8), item('croissant', 'Cruasán', 1.6), item('pastry', 'Napolitana de chocolate', 1.9), item('bread', 'Barra de pan', 1.1), item('water', 'Agua', 1.2), item('sandwich', 'Sándwich', 3.5)],
   },
   {
+    // DEC-03 · la barra del Bistro café sport (Decathlon): para llevar, en vaso o envuelto.
+    id: 'bistro-decathlon',
+    greeting: 'Para llevar: ¿qué te pongo?',
+    products: [item('coffee', 'Café con leche (para llevar)', 1.7), item('croissant', 'Croissant', 1.7), item('sandwich', 'Bocadillo de pavo y queso', 4.5), item('juice', 'Zumo de naranja', 2.6), item('water', 'Agua', 1.1), item('energy-drink', 'Bebida isotónica', 1.8)],
+  },
+  {
     // La caja del súper: más barato que la máquina, y lo único que trae para cocinar.
     id: 'supermarket-till',
     greeting: 'Buenas. ¿Bolsa?',

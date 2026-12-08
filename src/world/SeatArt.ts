@@ -48,7 +48,7 @@ function drawChairUpFront(ctx: Ctx): void {
  * Silla de perfil (quien se sienta mira al este): el asiento bajo el muslo y el
  * respaldo al oeste, detrás de la espalda. Mirando al oeste es la misma en espejo. 1x2.
  */
-function drawChairSide(ctx: Ctx, left: boolean): void {
+function drawChairSide(ctx: Ctx, left: boolean, [WOOD, WOOD_LIT, WOOD_DARK]: readonly string[] = [PALETTE.wood, PALETTE.woodLit, PALETTE.woodDark]): void {
   if (left) {
     ctx.save();
     ctx.translate(TILE, 0);
@@ -94,6 +94,22 @@ function drawStool(ctx: Ctx): void {
   px(ctx, '#6e2f2c', 4, 2, 8, 3);
   px(ctx, '#8a4440', 4, 2, 8, 1);
   px(ctx, '#4f2220', 5, 5, 6, 1);
+}
+
+/** Verde menta de las sillas y taburetes del Bistro café sport (design/Decathlon/caf.jpeg): medio, luz y sombra. */
+const MINT = ['#8fd6c0', '#b8eadb', '#5aa894'] as const;
+
+/** Taburete alto metálico menta (caf.jpeg): asiento cuadrado, patas abiertas y el travesaño de los pies. */
+function drawMintStool(ctx: Ctx): void {
+  const [m, lit, dark] = MINT;
+  px(ctx, dark, 3, 5, 1, 11);
+  px(ctx, dark, 12, 5, 1, 11);
+  px(ctx, m, 5, 5, 1, 9);
+  px(ctx, m, 10, 5, 1, 9);
+  px(ctx, m, 3, 11, 10, 1);
+  px(ctx, m, 3, 2, 10, 3);
+  px(ctx, lit, 3, 2, 10, 1);
+  px(ctx, dark, 3, 5, 10, 1);
 }
 
 /** Banco que mira al norte: el asiento y las patas; el respaldo va en su capa de delante. */
@@ -146,6 +162,10 @@ export function buildSeatTextures(scene: Phaser.Scene): void {
   make(scene, 'prop-chair-right', TILE, TILE * 2, (ctx) => drawChairSide(ctx, false));
   make(scene, 'prop-chair-left', TILE, TILE * 2, (ctx) => drawChairSide(ctx, true));
   make(scene, 'prop-stool', TILE, TILE, drawStool);
+  // DEC-03 · las sillas de plástico menta y el taburete alto del Bistro café sport.
+  make(scene, 'prop-caf-chair-right', TILE, TILE * 2, (ctx) => drawChairSide(ctx, false, MINT));
+  make(scene, 'prop-caf-chair-left', TILE, TILE * 2, (ctx) => drawChairSide(ctx, true, MINT));
+  make(scene, 'prop-caf-stool', TILE, TILE, drawMintStool);
   make(scene, 'prop-bench-up', TILE, TILE, drawBenchUp);
   make(scene, 'prop-bench-up-front', TILE, TILE, drawBenchUpFront);
 }

@@ -498,8 +498,43 @@ const LONJA: ServiceMenu = {
   },
 };
 
+/** DEC-03 · Bistro café sport, la cafetería del Decathlon (design/Decathlon/caf.jpeg): café, algo de recuperar y de comer. */
+const BISTRO_DECATHLON: ServiceMenu = {
+  id: 'bistro-decathlon',
+  title: 'Bistro café sport',
+  venue: 'cafe',
+  categories: [
+    { id: 'cafes', title: 'Cafés' },
+    { id: 'bebidas', title: 'Bebidas y batidos' },
+    { id: 'comer', title: 'Para comer' },
+  ],
+  items: [
+    { id: 'cafe-solo', name: 'Café solo', price: 1.3, kind: 'drink', category: 'cafes', prep: 2, duration: 6, energy: 5, dish: 'coffee' },
+    { id: 'cafe-leche', name: 'Café con leche', price: 1.7, kind: 'drink', category: 'cafes', prep: 2, duration: 10, energy: 5, dish: 'coffee' },
+    { id: 'te', name: 'Té o infusión', price: 1.6, kind: 'drink', category: 'cafes', prep: 3, duration: 12, energy: 3, dish: 'tea' },
+    { id: 'zumo', name: 'Zumo de naranja', price: 2.6, kind: 'drink', category: 'bebidas', prep: 3, duration: 8, energy: 5, dish: 'juice' },
+    { id: 'batido', name: 'Batido de plátano y avena', price: 3.2, kind: 'drink', category: 'bebidas', prep: 3, duration: 10, energy: 8, dish: 'juice' },
+    { id: 'isotonica', name: 'Bebida isotónica', price: 1.8, kind: 'drink', category: 'bebidas', prep: 1, duration: 6, energy: 4, dish: 'soda' },
+    { id: 'agua', name: 'Agua', price: 1.1, kind: 'drink', category: 'bebidas', prep: 1, duration: 6, energy: 2, dish: 'water' },
+    { id: 'tostada', name: 'Tostada con tomate', price: 2.4, kind: 'food', category: 'comer', prep: 4, duration: 10, energy: 9, dish: 'toast', hours: [9, 13] },
+    { id: 'croissant', name: 'Croissant', price: 1.7, kind: 'food', category: 'comer', prep: 2, duration: 8, energy: 7, dish: 'pastry' },
+    { id: 'bocadillo', name: 'Bocadillo de pavo y queso', price: 4.5, kind: 'food', category: 'comer', prep: 5, duration: 15, energy: 14, dish: 'sandwich' },
+    { id: 'bizcocho', name: 'Bizcocho de zanahoria', price: 2.8, kind: 'food', category: 'comer', prep: 2, duration: 10, energy: 9, dish: 'cake' },
+  ],
+  lines: {
+    greet: ['Hola, ¿qué te pongo? Tenemos batidos para después de entrenar.', '¿Qué vas a tomar?', 'Buenas. ¿Un café mientras miras?'],
+    again: ['¿Algo más?', '¿Otro café?', '¿Te pongo algo de comer?'],
+    confirm: ['Marchando.', 'Enseguida.', 'Ahora te lo saco.'],
+    serve: ['Aquí tienes.', 'Que aproveche.'],
+    bill: ['La cuenta, cuando quieras.', 'Te la dejo aquí.'],
+    thanks: ['¡Gracias! Que vaya bien la compra.', 'Gracias, hasta otra.'],
+    later: ['Sin prisa, vuelvo en un momento.', 'Vale, luego paso.'],
+  },
+  more: [{ label: 'Pedir otra bebida', category: 'bebidas' }, { label: 'Pedir algo de comer', category: 'comer' }, { label: 'Ver carta' }],
+};
+
 /** Las cartas de los locales de comida de la ciudad salen de sus arquetipos (data/foodVenues.ts), no se escriben a mano. */
-export const MENUS: readonly ServiceMenu[] = [CASA_TOMAS, PAUSA, LA_CEPA, CASA_MAR, MOLINILLO, CAFE_RIO, BAR_RIBERA, ALMA, AURELIA, MARQUES, LONJA, ...FOOD_VENUE_MENUS];
+export const MENUS: readonly ServiceMenu[] = [CASA_TOMAS, PAUSA, LA_CEPA, CASA_MAR, MOLINILLO, CAFE_RIO, BAR_RIBERA, ALMA, AURELIA, MARQUES, LONJA, BISTRO_DECATHLON, ...FOOD_VENUE_MENUS];
 
 export function getMenu(id: string): ServiceMenu {
   const menu = MENUS.find((m) => m.id === id);
