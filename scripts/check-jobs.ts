@@ -8,7 +8,7 @@ import { LOCATIONS } from '../src/data/locations.ts';
 import { GUIDE, ONBOARD_TEXT, TOUR } from '../src/data/tour.ts';
 import {
   applicationCheck, applicationResult, clockInBlocker, decline, hire, hireBlocker, nextShift, offerText, parseJob, promote, promotionBlocker, promotionReady, quit, REHIRE_DAYS, settle,
-  scheduled, shiftClash, situationFor, statusOf, work, type JobProgress, openShift, finishShift, TIRED_BELOW,
+  scheduled, shiftClash, situationFor, statusOf, work, type JobProgress, openShift, finishShift, TIRED_BELOW, casualBlocker,
 } from '../src/systems/Jobs.ts';
 import { absMinute } from '../src/systems/Handoff.ts';
 import { weekIndex } from '../src/systems/Calendar.ts';
@@ -342,6 +342,25 @@ assert.ok(new Set([3, 5, 8, 10].map((d) => situationFor(hire(job, 1), d).id)).si
   const legacyDone = finishShift(legacyOpen, t(3, 16))!;
   assert.deepEqual(legacyDone.progress, work(h, now, mid, undefined, -1).progress, 'sin energía: el cierre de siempre');
   assert.equal(finishShift(back, t(3, 16))!.progress.shifts[3].score, legacyDone.progress.shifts[3].score - 1);
+}
+
+// BAL-30 · el turno suelto: uno al día (antes cabían dos, 12 h) y, con contrato, sólo en los días sin turno (antes,
+// nunca). Lo que paga el suelto es el ledger: el mismo sitio que mira casualBlocker, así que no se cobra dos veces.
+{
+  const label = getActivity(job.casual!).name.replace(/ \(.*\)$/, '');
+  const paid = (day: number) => [{ movementId: 'm', day, hour: 8, minute: 0, label, amount: 54, type: 'income' as const, source: 'wallet' }];
+  // Sin contrato: libre; hecho hoy, cerrado hasta mañana; ayer no cuenta; un cobro de otra cosa tampoco.
+  assert.equal(casualBlocker(null, t(4, 9), 360, []), null, 'sin contrato ni suelto hoy: se puede');
+  assert.match(casualBlocker(null, t(4, 14), 360, paid(4)) ?? '', /ya has hecho un turno suelto/, 'dos el mismo día');
+  assert.equal(casualBlocker(null, t(5, 9), 360, paid(4)), null, 'el de ayer no cierra el de hoy');
+  assert.equal(casualBlocker(null, t(4, 9), 360, [{ ...paid(4)[0], label: 'Sueldo · Decathlon' }]), null, 'otro cobro no cuenta como suelto');
+  // Con contrato (lunes, miércoles y viernes de 10 a 16): el día de turno lo pisa; el día libre se puede.
+  const c = hire(job, 1);
+  const workDay = [...Array(14).keys()].map((i) => i + 2).find((d) => scheduled(c, d))!;
+  const freeDay = [...Array(14).keys()].map((i) => i + 2).find((d) => !scheduled(c, d) && weekIndex(d) <= 5)!;
+  assert.ok(casualBlocker(c, t(workDay, 9), 360, []), 'con contrato, el día de turno no cabe un suelto');
+  assert.equal(casualBlocker(c, t(freeDay, 9), 360, []), null, 'con contrato, el día libre sí');
+  assert.equal(casualBlocker(c, t(freeDay, 9), 360, []), shiftClash(c, t(freeDay, 9), 360), 'la regla del contrato es la de shiftClash, sin otra');
 }
 
 console.log(`empleo: ${job.employer} · ${job.levels.map((l) => `${l.title} ${l.wage}€`).join(' → ')} · ${job.situations.length} situaciones · oficina ${getJob('atalaya').employer} · ok`);

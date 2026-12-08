@@ -58,7 +58,10 @@ export interface JobDef {
    * data/interiors.ts). Lo usan todas las pistas (guía, Kevin, Oportunidades, móvil); antes decían «junto a las cajas».
    */
   ask: string;
-  /** El turno suelto del sitio (data/activities.ts): sigue abierto sin contrato y se cierra con él. Sin él, sólo con contrato. */
+  /**
+   * El turno suelto del sitio (data/activities.ts), uno al día: sin contrato, cualquier día de su horario; con contrato,
+   * sólo en los días sin turno (BAL-30, systems/Jobs.casualBlocker). Sin él, sólo con contrato.
+   */
   casual?: string;
   /** La opción para leer la oferta en el fichaje. */
   offerLabel?: string;

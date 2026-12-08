@@ -16,7 +16,7 @@ import { getJob, JOB_FALLBACK, JOBS, jobAt, type JobChoice, type JobDef } from '
 import { ATTENTION } from '../data/customerService';
 import { pickCase } from '../systems/CustomerService';
 import { GRADE_LABEL } from '../ui/AttentionPanel';
-import { answerRestock, applicationCheck, applicationResult, clockInBlocker, decline, hire, hireBlocker, levelOf, levelSummary, missedNotice, nextRestock, nextShift, offerText, openShift, pickRestock, promote, promotionBlocker, promotionReady, quit, shiftClash, situationFor, work, type JobProgress } from '../systems/Jobs';
+import { answerRestock, applicationCheck, applicationResult, clockInBlocker, decline, hire, hireBlocker, levelOf, levelSummary, missedNotice, nextRestock, nextShift, offerText, openShift, pickRestock, promote, promotionBlocker, promotionReady, quit, casualBlocker, situationFor, work, type JobProgress } from '../systems/Jobs';
 import { formatDate, formatDateShort } from '../systems/Calendar';
 import type { MenuOption } from '../ui/Menu';
 import { getOffer, type OfferId, type ServiceOffer } from '../data/services';
@@ -664,7 +664,8 @@ export class Menus {
     }
     if (job) entries.push(...this.jobEntries(job, contract, again));
     for (const a of place.activities.map(getActivity)) {
-      const casualShut = contract && a.id === job?.casual ? 'Con contrato, aquí se trabaja en tus turnos.' : a.id === job?.casual ? shiftClash(state.job ?? null, this.now(), a.minutes) : null;
+      // BAL-30: uno al día y, con contrato, en los días sin turno (Jobs.casualBlocker).
+      const casualShut = a.id === job?.casual ? casualBlocker(state.job ?? null, this.now(), a.minutes, state.ledger) : null;
       entries.push({
         option: { label: a.name, detail: a.effects.money ? `+${euros(a.effects.money)}` : '', disabled: casualShut ?? blocker(a, ctx) ?? undefined },
         run: () => this.run(place.name, a, () => again()),
@@ -708,8 +709,8 @@ export class Menus {
     // El turno suelto, sin contrato (data/jobs.ts `casual`): antes en el menú de la parada, ahora aquí, en el fichaje.
     if (job.casual) {
       const casual = getActivity(job.casual);
-      // Con contrato aquí, se trabaja en los turnos; con contrato en otro sitio, no si pisa uno de sus turnos (LV-03).
-      const shut = contract ? 'Con contrato, aquí se trabaja en tus turnos.' : shiftClash(state.job ?? null, this.now(), casual.minutes);
+      // BAL-30: uno al día; con contrato (aquí u otro sitio), sólo si no pisa uno de sus turnos (LV-03, Jobs.casualBlocker).
+      const shut = casualBlocker(state.job ?? null, this.now(), casual.minutes, state.ledger);
       entries.push({
         option: { label: casual.name, detail: casual.effects.money ? `+${euros(casual.effects.money)}` : '', disabled: shut ?? blocker(casual, this.activityContext()) ?? undefined },
         run: () => this.run(name, casual, () => again()),

@@ -1,6 +1,8 @@
 // Sin Phaser: lo usan Menus, el móvil, SaveSystem y scripts/check-jobs.ts.
 import { getJob, JOBS, type JobChoice, type JobDef, type JobLevel, type JobSituation } from '../data/jobs.ts';
 import { getSkill } from '../data/study.ts';
+import { getActivity } from '../data/activities.ts';
+import type { Movement } from './Household.ts';
 import { WEEKDAY_LABEL, weekdayOf, weekIndex } from './Calendar.ts';
 import { euros } from './Commerce.ts';
 import { bonusAfterTension, type TensionBand } from './Wellbeing.ts';
@@ -179,6 +181,22 @@ export const applicationResult = (checks: readonly ApplicationItem[]): boolean =
 
 /** Margen de descanso entre algo que se hace y un turno del contrato (LV-03). */
 export const SHIFT_REST_MIN = 30;
+
+/** Cómo apunta el ledger el cobro de un turno suelto: el nombre de la actividad sin «(6 h)» (scenes/Menus.run). */
+const CASUAL_LABELS = new Set(JOBS.flatMap((j) => (j.casual ? [getActivity(j.casual).name.replace(/ \(.*\)$/, '')] : [])));
+
+/**
+ * BAL-30 · por qué no se puede hacer ahora un turno suelto, o null. Dos reglas, sobre lo que ya existe:
+ * - uno al día: con dos (8:00 y 14:00) salían 12 h y €108 diarios, seis días a la semana; trabajar cada hora ganaba a todo.
+ * - con contrato, sí en los días sin turno (shiftClash ya impide pisar uno): antes se cerraba del todo y el nivel 0 quedaba
+ *   en 18 h y €180 a la semana, sin forma de rehacer una mala semana (BALANCE-LV10: −€59 al mes). Se cobra a su tarifa
+ *   de suelto, menor que la del contrato: no regala nada.
+ */
+export function casualBlocker(p: JobProgress | null, now: number, minutes: number, ledger: readonly Movement[] = []): string | null {
+  const today = dayOf(now);
+  if (ledger.some((m) => m.day === today && m.amount > 0 && CASUAL_LABELS.has(m.label))) return 'Hoy ya has hecho un turno suelto: vuelve mañana.';
+  return shiftClash(p, now, minutes);
+}
 
 /**
  * Si hacer algo de `minutes` desde `now` pisa un turno del contrato (con SHIFT_REST_MIN de margen a cada lado), por
