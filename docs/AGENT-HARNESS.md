@@ -325,6 +325,26 @@ Formato: hallazgo · dónde (`ruta:símbolo`) · prueba (comando→resultado) ·
 - Límites: una pasada por escenario (ruido de la máquina); el throttling de CPU no es un móvil real (la GPU no se emula); sin traza de DevTools con árbol de llamadas. Lo que queda al atardecer es `paintLightmap` (16,5 ms a 4x) y los picos de `street.update` (hasta 35–50 ms a 4x, aislados): no se tocan sin una traza que lo atribuya y sin bajar la calidad.
 - Invalida si: cambian `Lighting.update`/`relight`/`paintLightmap`, `config/budgets.ts` o la población de la calle.
 
+**H-017 · INTEG-01: validación de integración tras los tickets de estabilización; sin P0 ni P1** (2026-12-08, base `0cc48b0`)
+- Automático:
+  - `node scripts/run-checks.mjs` → OK 178/178 (324 s).
+  - e2e con SwiftShader (`--only=boot-move,needs,metro,bus,work-tasks,doors,sara-tarde,save,works-save-load,mobile,needs-mobile,work-tasks-mobile,sara-tarde-mobile,doors-mobile`) → 10 PASS, 4 FAIL (`save`, `works-save-load`, `doors`, `doors-mobile`).
+  - Los 4 con `--gpu` (RX 6600) → 4 FAIL.
+  - Ejecución: `.autodev/e2e/2026-12-08T03-55-58-966Z/` y `…04-09-39-192Z/`.
+- Recorrido encadenado (sonda de navegador, no versionada; perfil aislado):
+  - Una sola partida, 9 paradas por día: casa 7:00 → calle → andén de Vallesco → Decathlon 9:50 y 14:00 → Pausa → Bar Ribera → calle 23:30 → casa.
+  - Tres días: despejado en escritorio con calidad high; tormenta; 390×844 táctil con calidad low.
+  - Invariantes tras cada parada, 0 incumplidas: valores finitos en rango; llegada al sitio pedido; sin menú, diálogo ni reloj parados al llegar; una tecla mueve al jugador; personajes con nombre visibles en el mismo sitio que `lifesim.world.now()`; 0 errores de JS.
+  - Pausa → Guardar → recarga → Continuar → día, hora, sitio, dinero, hambre, salud, inventario y trabajo idénticos.
+- Clasificación (ninguno lo han introducido los tickets de estabilización; firmas iguales a las de antes):
+  - **P2** · recruce `cafe→district→cafe` en 1 de 81 transiciones (`doors --gpu`) y en la 21.ª (`doors-mobile --gpu`). Misma firma que H-008 (2026-11-30: 81 transiciones, 1 recruce). Sigue abierto si es del juego o de la latencia de CDP.
+  - **P3** · con SwiftShader, la llegada a `district` tarda `maxTickGap` ~5,6 s y supera los 5 s de control (H-008: 5,4–6,7 s). Con GPU, 676 ms.
+  - **P3** · `works-save-load --gpu`: «esperando la obra cerrada con sus vallas». Es el s2 pendiente de H-008; causa sin atribuir.
+  - **P3** · `save`: «hora distinta» +2 y +4 min con tolerancia ±1. El juego guarda la hora más reciente, que es lo correcto; la prueba depende del tiempo real entre la lectura, F5 y Continuar (el reloj va a ~2 min de juego por segundo). Su historial pasa siempre en el límite (+1).
+  - **P3 / diseño** · la energía no baja con el paso del tiempo, sólo con acciones (con hambre 0 baja la salud). Ya era así antes (HEALTH-02).
+- Manual, NO VERIFICADO: una partida jugada a mano de principio a fin con un solo jugador; las cuatro FAIL en un móvil real; la estética de las capturas.
+- Invalida si: cambian el antidoble de llegada de `WorldScene`, `Works.ts`, el reloj o el caso `save` de `e2e.mjs`.
+
 **Regresiones conocidas: pendientes de verificar, no son arreglos confirmados**
 - **R-01 · NPC que camina sobre el fondo negro o las vías del metro. REPRODUCIDO, INTERMITENTE.** `npm run test:e2e -- --only=npc-tracks` en el andén de Vallesco, 3 ciclos de tren por ejecución. De 2 ejecuciones, 1 PASS y 1 **FAIL**. En el FAIL, un pasajero quedó en la vía en la fase BOARDING/BOARDING (`y=78`, borde `80`), con `onTrackAfterPhysics: 1` y `diag: invasion 1, guard 1`. Es decir, la guarda lo devolvió, pero llegó a pisar la vía tras un paso de física. Artefactos en `.autodev/e2e/2026-11-26T01-25-08-489Z/npc-tracks/`. SHA `1b148e4`, 2026-11-26. No se ha corregido: es gameplay fuera de esta misión. Ticket: **`QA-09.md`**. Alcance: solo vallesco-station. Invalida si cambian `PassengerAI.ts`, `MetroSystem.ts` o `data/zones.ts`.
   - 2026-12-07 (METRO-STAB-01): **no reproducido**. `npc-tracks` dio 2 PASS (3 ciclos cada uno, nadie en la vía y diag a cero). Hay una hipótesis descartada al leer el código: `PassengerAI.recover` no puede dar un destino por debajo de `edgeY`, porque `Walker.path` sólo se asigna en `walk()` y los destinos nuevos sólo entran por `PassengerAI.go`, que los sube al borde. Quedan candidatas fuera del alcance de ese ticket: `MetroSystem.place` y el orden en que `watchStuck` corre antes de la física. Para cerrar este hallazgo hace falta reproducirlo con más ciclos (`window.__qa03Cycles`) o una captura.
