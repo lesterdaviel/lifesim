@@ -7,7 +7,7 @@ import { formatDateShort } from './Calendar.ts';
 import { euros } from './Commerce.ts';
 import { billOf, owed, total, unpaid, type HouseholdState, type Movement, type Obligation } from './Household.ts';
 import { moveBlocker, type HousingState } from './Housing.ts';
-import { hireBlocker, levelOf, scheduled, type JobProgress } from './Jobs.ts';
+import { hireBlocker, isWage, levelOf, scheduled, type JobProgress } from './Jobs.ts';
 import { applyDelta, noteSocialMemory, type SocialProfile } from './Social.ts';
 
 /**
@@ -269,7 +269,7 @@ export function incomeOutlook(h: HouseholdState, money: number, job: JobProgress
   const available = cents(money - owed(h));
   const e = every(SHARED);
   const periodFrom = h.since + Math.max(0, Math.floor((today - h.since) / e)) * e;
-  const collected = cents(ledger.filter((m) => m.type === 'income' && m.amount > 0 && m.day >= periodFrom && m.day <= today).reduce((s, m) => s + m.amount, 0));
+  const collected = cents(ledger.filter((m) => (m.type === 'income' || isWage(m)) && m.amount > 0 && m.day >= periodFrom && m.day <= today).reduce((s, m) => s + m.amount, 0));
   const next = unpaid(h).find((o) => o.due >= today);
   const until = next ? next.due : periodFrom + e - 1;
   let shifts = 0;

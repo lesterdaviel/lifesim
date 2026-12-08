@@ -363,4 +363,11 @@ assert.ok(new Set([3, 5, 8, 10].map((d) => situationFor(hire(job, 1), d).id)).si
   assert.equal(casualBlocker(c, t(freeDay, 9), 360, []), shiftClash(c, t(freeDay, 9), 360), 'la regla del contrato es la de shiftClash, sin otra');
 }
 
+// ONBOARD-02 · un sueldo es el de un turno con contrato o un turno suelto (Cuentas: «Cobrado esta semana»).
+{
+  const { isWage } = await import('../src/systems/Jobs.ts');
+  assert.ok(isWage({ label: 'Turno suelto de reposición', amount: 54 }) && isWage({ label: `Sueldo · ${job.employer}`, amount: 60 }));
+  assert.ok(!isWage({ label: 'Alquiler', amount: -45 }) && !isWage({ label: 'Turno suelto de reposición', amount: -54 }) && !isWage({ label: 'Nati te devuelve el préstamo', amount: 36 }));
+}
+
 console.log(`empleo: ${job.employer} · ${job.levels.map((l) => `${l.title} ${l.wage}€`).join(' → ')} · ${job.situations.length} situaciones · oficina ${getJob('atalaya').employer} · ok`);

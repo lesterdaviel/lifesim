@@ -183,7 +183,10 @@ export const applicationResult = (checks: readonly ApplicationItem[]): boolean =
 export const SHIFT_REST_MIN = 30;
 
 /** Cómo apunta el ledger el cobro de un turno suelto: el nombre de la actividad sin «(6 h)» (scenes/Menus.run). */
-const CASUAL_LABELS = new Set(JOBS.flatMap((j) => (j.casual ? [getActivity(j.casual).name.replace(/ \(.*\)$/, '')] : [])));
+export const CASUAL_LABELS: ReadonlySet<string> = new Set(JOBS.flatMap((j) => (j.casual ? [getActivity(j.casual).name.replace(/ \(.*\)$/, '')] : [])));
+
+/** Un sueldo en el ledger: el de un turno con contrato («Sueldo · …», Menus.clockIn y GameState) o un turno suelto. */
+export const isWage = (m: { label: string; amount: number }): boolean => m.amount > 0 && (m.label.startsWith('Sueldo · ') || CASUAL_LABELS.has(m.label));
 
 /**
  * BAL-30 · por qué no se puede hacer ahora un turno suelto, o null. Dos reglas, sobre lo que ya existe:

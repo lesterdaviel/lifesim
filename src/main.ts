@@ -414,7 +414,8 @@ const reviewAgenda = (): void => {
   const step = tour?.milestones.find((m) => m.id === tour.next);
   const tip = opening && guided && free ? ` · Guía: ${opening}` : step ? ` · Guía: ${step.hint}` : '';
   if (delivery) services.hud.setNext(`Reparto: ${delivery}.${tip}`, 'ok');
-  else if (!next) services.hud.setNext(idea ? `Libre · Puedes: ${idea.title}. Más en el móvil (P) → Hoy.${tip}` : `Libre. Ideas y guía: móvil (P) → Hoy.${tip}`, 'ok');
+  // ONBOARD-02: con la pista de la guía, la idea libre sobra (decía lo mismo: el HUD llegaba a nueve líneas).
+  else if (!next) services.hud.setNext(tip ? `Libre${tip}` : idea ? `Libre · Puedes: ${idea.title}. Más en el móvil (P) → Hoy.` : 'Libre. Ideas y guía: móvil (P) → Hoy.', 'ok');
   else {
     // Con hora y sitio, el HUD dice la salida y la categoría (corto); el texto del viaje se lee en Hoy.
     const timed = !!next.where && !next.deadline;

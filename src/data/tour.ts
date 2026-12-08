@@ -128,6 +128,8 @@ export const GUIDE: readonly GuideMilestoneDef[] = [
       talk: 'Habla (E) con alguien con nombre de tu calle hasta que se presente.',
       here: '{nombre} está {donde}: háblale (E) hasta que se presente.',
       walking: '{nombre} va por la calle ahora: búscala y háblale (E).',
+      // ONBOARD-02: con destino conocido (su rutina), adónde va; «búscala» a secas no decía dónde.
+      walkingTo: '{nombre} va por la calle hacia {destino}: alcánzala por el camino y háblale (E).',
       // {dentro}: «en casa» si todas lo están; «dentro» si alguna está en un sitio que no es su casa.
       home: 'Ahora no hay nadie a la vista ({quienes}, {dentro}). {luego}',
       later: '{cuando}, {nombre} suele estar {donde}: ve allí y háblale (E).',
@@ -141,7 +143,8 @@ export const GUIDE: readonly GuideMilestoneDef[] = [
     text: 'Un café o un plan, propuesto por ti o por la otra persona. Hace falta algo de trato.',
     steps: ['Proponer un plan', 'Recibir una invitación', 'Que se acepte', 'Ir a la quedada'],
     hints: {
-      trust: 'Aún no hay trato para invitar: sigue charlando con tu vecino (con más amistad sale «Invitar a un café»).',
+      // {quien}: con quien más trato hay (systems/Agenda); sin nadie, «tu vecino».
+      trust: 'Aún no hay trato para invitar: sigue charlando con {quien} (con más amistad sale «Invitar a un café»).',
       propose: 'Invita a un café en persona (E) o propónselo por Mensajes (P).',
       wait: 'Espera la respuesta en Mensajes (P).',
       attend: 'Ve a la quedada a su hora: la tienes en la app Hoy.',

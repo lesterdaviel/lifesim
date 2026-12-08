@@ -203,3 +203,74 @@ test('parseAgenda: guide va y vuelve; un mode inválido se descarta', () => {
   assert.equal(parseAgenda({ ...a, guide: { mode: 'otro', chosenAt: 1, baseRides: 1 } }).guide, undefined);
   assert.deepEqual(parseAgenda({ ...a, guide: { mode: 'guided', chosenAt: 'x', baseRides: -3 } }).guide, { mode: 'guided', chosenAt: 0, baseRides: 0 });
 });
+
+// ONBOARD-02 · pistas derivadas del estado real (primeros 30 minutos de una partida nueva).
+test('ONBOARD-02 trabajo: sin tarjeta, primero la tarjeta; con saldo, directo; sin saldo, recarga', () => {
+  const none = hintOf({ now: 12 * 60 }, 2);
+  assert.ok(none.startsWith('Entra en la boca de metro y saca la tarjeta') && none.includes('; luego, ve a Decathlon'), none);
+  assert.ok(hintOf({ now: 12 * 60, cards: { [GUIDE_CARD]: 8 } }, 2).startsWith('Ve a Decathlon'), 'con tarjeta, directo');
+  assert.ok(hintOf({ now: 12 * 60, cards: { [GUIDE_CARD]: 1 } }, 2).startsWith('A la tarjeta no le llega'), 'sin saldo para un viaje, recarga');
+  assert.ok(hintOf({ now: 12 * 60, money: 5 }, 2).startsWith('Ve a Decathlon'), 'sin dinero para la tarjeta, la pista de siempre');
+  assert.ok(hintOf({ now: 23 * 60 }, 2).includes('mañana a las 09:00'), 'cerrado, la apertura (que ya habla de la tarjeta)');
+});
+
+test('ONBOARD-02 vecino: a quien se va antes de que llegues no se la manda; se dice dónde estará', () => {
+  const gone = { ...SARA, at: 'en Gimnasio Forja', area: 'Barrio Vallesco', until: '20:05', stays: false, late: true };
+  const later = { ...SARA, at: 'en Plaza de la Fuente', when: 'Hacia las 20:30' };
+  const h = hintOf({ people: [gone], later }, 0);
+  assert.ok(!h.includes('Gimnasio') && h.startsWith('Hacia las 20:30, Sara suele estar en Plaza de la Fuente'), h);
+  assert.ok(hintOf({ people: [{ ...gone, late: undefined }] }, 0).includes('Gimnasio Forja'), 'a tiempo, se la nombra');
+  assert.ok(hintOf({ people: [gone, { ...SARA, name: 'Amaia', at: 'en Restaurante' }] }, 0).startsWith('Amaia está en Restaurante'), 'otra a tiempo gana');
+});
+
+test('ONBOARD-02 vecino, con rutinas y viaje de verdad: desde Polígono Norte no se manda a quien se va en minutos', async () => {
+  const { createInitialState } = await import('../src/systems/SaveSystem.ts');
+  const { guideInputOf } = await import('../src/systems/Agenda.ts');
+  const { findPoint } = await import('../src/systems/Navigation.ts');
+  const base = createInitialState();
+  const at = (loc: string, point: string, h: number, m: number) => {
+    const p = findPoint(point)!;
+    return { ...base, day: 1, hour: h, minute: m, locationId: loc, position: { x: p.tx * 16 + 8, y: p.ty * 16 + 8 } };
+  };
+  // Día 1, 20:04: Sara sale del gimnasio a las ~20:05 (data/characters.ts).
+  const far = guideInputOf(at('poligono-norte', 'PN_METRO_ENTRANCE', 20, 4));
+  const near = guideInputOf(at('district', 'GYM_ENTRANCE', 20, 4));
+  const sara = (i: GuideInput) => i.people!.find((p) => p.name === 'Sara')!;
+  if (!sara(near).until) return; // la rutina cambió: el caso ya no aplica (el test puro de arriba sigue mandando)
+  assert.match(sara(near).until!, /^20:(0[5-9]|10)$/, `«hasta las…» con 5 min de precisión (antes, ahora + 15): ${sara(near).until}`);
+  assert.ok(sara(far).late && !sara(near).late, `desde lejos, tarde; al lado, a tiempo: ${JSON.stringify([sara(far), sara(near)])}`);
+  const hint = guideProgress(far).milestones[0].hint;
+  assert.ok(!hint.includes('Gimnasio'), hint);
+});
+
+test('ONBOARD-02 vecino andando: con destino, adónde va; sin él, la pista de siempre', () => {
+  const walking = { name: 'Amaia', at: 'de camino a algún sitio', home: false, reachable: true, moving: true };
+  assert.equal(hintOf({ people: [{ ...walking, to: 'Metro · Vallesco' }] }, 0), 'Amaia va por la calle hacia Metro · Vallesco: alcánzala por el camino y háblale (E).');
+  assert.ok(hintOf({ people: [walking] }, 0).startsWith('Amaia va por la calle ahora'), 'sin destino, como antes');
+});
+
+test('ONBOARD-02 vecino que vuelve a casa: no se la manda a perseguir; dice cuándo y dónde estará', async () => {
+  const { createInitialState } = await import('../src/systems/SaveSystem.ts');
+  const { guideInputOf } = await import('../src/systems/Agenda.ts');
+  const { whereNow, opportunityInput } = await import('../src/systems/Opportunities.ts');
+  const base = createInitialState();
+  // Un minuto del día 2 en que Sara va andando a su casa (su rutina de verdad).
+  let s: typeof base | undefined;
+  for (let m = 15 * 60; m < 24 * 60 && !s; m += 5) {
+    const cand = { ...base, day: 2, hour: Math.floor(m / 60), minute: m % 60 };
+    const r = whereNow('sara', opportunityInput(cand, 1440 + m));
+    if (r && r.w.moving && r.w.stop.point === r.def.home) s = cand;
+  }
+  if (!s) return; // la rutina cambió: no hay ese tramo
+  const sara = guideInputOf(s).people!.find((p) => p.name === 'Sara')!;
+  assert.ok(sara.home && !sara.reachable, JSON.stringify(sara));
+  const hint = guideProgress(guideInputOf(s)).milestones[0].hint;
+  assert.ok(!hint.includes('alcánzala') || !hint.startsWith('Sara'), hint);
+});
+
+test('ONBOARD-02 social sin trato: nombra con quien más trato hay; sin nadie, «tu vecino»', () => {
+  const met = (f: number) => ({ ...createSocialProfile(), encounters: 2, friendship: f });
+  assert.ok(hintOf({ social: { ada: met(4), sara: met(9) } }, 3).includes('sigue charlando con Sara'), hintOf({ social: { ada: met(4), sara: met(9) } }, 3));
+  assert.ok(hintOf({}, 3).includes('sigue charlando con tu vecino'));
+  assert.ok(!/\{\w+\}/.test(hintOf({ social: { ada: met(4) } }, 3)));
+});

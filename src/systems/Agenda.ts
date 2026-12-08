@@ -3,7 +3,6 @@ import { TILE } from '../config/constants.ts';
 import { AGENDA } from '../config/agenda.ts';
 import { HOUR_BANDS } from '../config/metro.ts';
 import { getJob, JOBS } from '../data/jobs.ts';
-import { getActivity } from '../data/activities.ts';
 import { GUIDE, GUIDE_CARD, TRANSPORT_CARD, type GuideId, type GuideMilestoneDef } from '../data/tour.ts';
 import type { DiaryEntry } from './Diary.ts';
 import { BILLS } from '../data/household.ts';
@@ -15,7 +14,7 @@ import { GATHERINGS, attendedTo, nextOccurrence, occurrenceOn, type ParishState 
 import type { GameStateData, TilePoint } from '../types/game.ts';
 import { allLocations, getLocation, hasLocation } from './LocationSystem.ts';
 import { findPoint, tilePath } from './Navigation.ts';
-import { isOpen, nextOpening, placeForInterior, placeInfo } from './Places.ts';
+import { isOpen, nextOpening, placeForInterior, placeInfo, placeOfPoint } from './Places.ts';
 import { nowAt, opportunityInput, whereNow } from './Opportunities.ts';
 import { districtAt, travel } from './World.ts';
 import { DISTRICT_IDENTITIES } from '../data/districtIdentity.ts';
@@ -24,7 +23,7 @@ import { formatDateShort, WEEKDAY_LABEL, weekdayOf, weekIndex } from './Calendar
 import { euros } from './Commerce.ts';
 import { ONBOARD, ONBOARD_TEXT, type OnboardId } from '../data/tour.ts';
 import type { Movement } from './Household.ts';
-import { levelOf, nextShift, settle, type JobProgress } from './Jobs.ts';
+import { CASUAL_LABELS, isWage, levelOf, nextShift, settle, type JobProgress } from './Jobs.ts';
 import { lessonStatus, nextSession, gigStatus, knowledge, levelName, type StudyState } from './Study.ts';
 import { goalById, goalView, unpaid, total, type HouseholdState } from './Household.ts';
 import { PLAN_KINDS, placeName, planStart, type PhoneState, type SocialPlan } from './Phone.ts';
@@ -141,7 +140,9 @@ export interface GuideInput {
  * GPI-01 · `stays`: sigue en el mismo sitio dentro de una hora (su rutina; si el local cierra, se va y no cuenta);
  * `area`: el barrio, sólo si no es el del jugador; `until`: la hora («21:45») a la que se va, si es dentro de esa hora.
  */
-export interface GuidePerson { name: string; at: string; home: boolean; reachable: boolean; moving: boolean; stays?: boolean; area?: string; until?: string }
+export interface GuidePerson { name: string; at: string; home: boolean; reachable: boolean; moving: boolean; stays?: boolean; area?: string; until?: string; late?: boolean; to?: string }
+// ONBOARD-02 · `late`: con el viaje estimado desde donde estás (estimateTrip), llegarías cuando ya se ha ido. No se elige.
+// `to`: andando, el sitio al que va (su rutina), si tiene nombre.
 
 export interface GuideMilestone {
   id: GuideId;
@@ -172,7 +173,6 @@ const metSomeone = (social: SocialState, stories: StoryState): boolean => Object
 const GUIDE_SHOP = ((desk) => (desk ? placeForInterior(desk.id) : undefined))(allLocations().find((l) => l.workplace === JOBS[0].id));
 
 /** Los nombres de los turnos sueltos tal como los apunta el ledger (scenes/Menus: nombre sin el «(6 h)»). */
-const CASUAL_LABELS = new Set(JOBS.flatMap((j) => (j.casual ? [getActivity(j.casual).name.replace(/ \(.*\)$/, '')] : [])));
 
 const fill = (s: string, falta = 0): string => s.replace('{falta}', `€${falta.toFixed(2).replace('.', ',').replace(',00', '')}`);
 
@@ -190,13 +190,15 @@ export function guideProgress(input: GuideInput): GuideProgress {
   // Primero quien está parada en el mapa; si no, quien anda por la calle. Dentro de un sitio (su casa o no) no se alcanza.
   // GPI-01 · entre las paradas, quien seguirá ahí dentro de una hora y en tu barrio: antes la pista saltaba de una a otra
   // cada pocos minutos y mandaba a la Pausa cuando faltaba nada para cerrar.
-  const still = people.filter((p) => p.reachable && !p.moving);
+  const still = people.filter((p) => p.reachable && !p.moving && !p.late);
   const outside = still.find((p) => p.stays && !p.area) ?? still.find((p) => p.stays) ?? still.find((p) => !p.area) ?? still[0]
-    ?? people.find((p) => p.reachable && !p.area) ?? people.find((p) => p.reachable);
+    ?? people.find((p) => p.reachable && p.moving && !p.area) ?? people.find((p) => p.reachable && p.moving);
   const where = (p: GuidePerson): string => `${p.at}${p.area ? ` (${p.area})` : ''}${p.until ? ` hasta las ${p.until}` : ''}`;
   const later = input.later ? v.later.replace('{cuando}', input.later.when).replace('{nombre}', input.later.name).replace('{donde}', where(input.later)) : v.back;
   const vecinoHint = !people.length ? v.talk
-    : outside ? (outside.moving ? v.walking : v.here).replace('{nombre}', outside.name).replace('{donde}', where(outside))
+    : outside ? (outside.moving ? (outside.to ? v.walkingTo.replace('{destino}', outside.to) : v.walking) : v.here).replace('{nombre}', outside.name).replace('{donde}', where(outside))
+      // ONBOARD-02: hay alguien a la vista, pero no llegas a tiempo: dónde estará cuando llegues, no «no hay nadie».
+      : people.some((p) => p.late) && input.later ? later
       : v.home.replace('{quienes}', people.map((p) => p.name).join(', ').replace(/, ([^,]*)$/, ' y $1'))
         .replace('{dentro}', people.every((p) => p.home) ? 'en casa' : 'dentro').replace('{luego}', later);
   const vecino = make('vecino', [met], vecinoHint);
@@ -219,7 +221,11 @@ export function guideProgress(input: GuideInput): GuideProgress {
   const clock = input.now === undefined ? undefined : { day: dayOfAbs(input.now), hour: Math.floor((input.now % DAY) / 60), minute: input.now % 60 };
   const opens = clock && GUIDE_SHOP && !isOpen(GUIDE_SHOP, clock.day, clock.hour, clock.minute) ? nextOpening(GUIDE_SHOP, clock.day, clock.hour, clock.minute) : null;
   const when = opens && `${opens.day === clock!.day ? '' : opens.day === clock!.day + 1 ? 'mañana ' : `el ${WEEKDAY_LABEL[weekdayOf(opens.day)]} `}a las ${hhmm(Math.round(opens.hour * 60))}`;
-  const trabajo = make('trabajo', [worked], when ? w.closed.replace('{cuando}', when) : w.ask);
+  // ONBOARD-02 · al trabajo se va en metro: sin tarjeta, o sin saldo para un viaje, eso primero (si no, en los tornos
+  // no se pasa y la pista no lo decía). Sin dinero para la tarjeta, la pista de siempre (el turno suelto está allí).
+  const toJob = !card && input.money + 1e-9 >= price ? m.card : empty ? m.topup : '';
+  const ask = toJob ? `${toJob.replace(/\.$/, '')}; luego, ${w.ask[0].toLowerCase()}${w.ask.slice(1)}` : w.ask;
+  const trabajo = make('trabajo', [worked], when ? w.closed.replace('{cuando}', when) : ask);
 
   // 4 · Social: cada paso por separado. «Ir» = plan de su historia cumplido o quedada en casa a la que se fue.
   // No se filtra por chosenAt: una partida nueva elige al empezar (no hay hechos de antes) y, al retomarla en una
@@ -236,7 +242,9 @@ export function guideProgress(input: GuideInput): GuideProgress {
     || !!input.diary?.some((e) => e.type === 'gathering' && e.data?.outcome !== 'plantón');
   const s = def('social').hints;
   const contact = Object.values(input.social).some((p) => p.contactExchanged || p.friendship >= 15);
-  const socialHint = accepted ? s.attend : proposed || received ? s.wait : contact ? s.propose : s.trust;
+  // ONBOARD-02: con quien más trato hay (de los que tienen historia), por su nombre; «tu vecino» no decía con quién.
+  const closest = Object.entries(input.social).filter(([npc, p]) => p.encounters > 0 && INTRO_NPCS.includes(npc)).sort(([, a], [, b]) => b.friendship - a.friendship)[0]?.[0];
+  const socialHint = accepted ? s.attend : proposed || received ? s.wait : contact ? s.propose : s.trust.replace('{quien}', closest ? getNpc(closest).name : 'tu vecino');
   const social = make('social', [proposed, received, accepted, attended], socialHint);
   // Completo = propuesta o invitación, aceptada y a la que se fue.
   social.done = (proposed || received) && accepted && attended;
@@ -244,6 +252,8 @@ export function guideProgress(input: GuideInput): GuideProgress {
   const milestones = [vecino, metro, trabajo, social];
   return { milestones, next: milestones.find((x) => !x.done)?.id };
 }
+
+const LEAVE_STEPS = Array.from({ length: 12 }, (_, i) => (i + 1) * 5);
 
 /** Lo que lee guideProgress, sacado de una foto de la partida (ui/Phone Hoy y el HUD de main.ts). */
 export function guideInputOf(s: GameStateData): GuideInput {
@@ -254,7 +264,8 @@ export function guideInputOf(s: GameStateData): GuideInput {
   if (!metSomeone(social, stories)) {
     const oi = opportunityInput(s, now);
     const mine = districtAt(s.locationId);
-    const look = (t: number): GuidePerson[] => INTRO_NPCS.map((npc) => {
+    const from: Position = { location: s.locationId, x: s.position.x, y: s.position.y };
+    const look = (t: number, trip = false): GuidePerson[] => INTRO_NPCS.map((npc) => {
       const input = { ...oi, now: t };
       const r = whereNow(npc, input);
       const there = (dt: number): boolean => {
@@ -263,20 +274,29 @@ export function guideInputOf(s: GameStateData): GuideInput {
       };
       const district = r && districtAt(r.w.location);
       const area = district && district !== mine ? DISTRICT_IDENTITIES[district]?.name : undefined;
-      // Parada a la vista: hasta cuándo sigue ahí (cada cuarto de hora, una hora); sin salida en esa hora, se queda.
-      const leaves = r && !r.w.moving && !r.w.inside ? [15, 30, 45, 60].find((dt) => !there(dt)) : undefined;
+      const still = !!r && !r.w.moving && !r.w.inside;
+      // Parada a la vista: hasta cuándo sigue ahí (cada 5 min, una hora); sin salida en esa hora, se queda.
+      // ONBOARD-02: antes, cada cuarto de hora, y «hasta las…» corría con el reloj (siempre ahora + 15) si se iba ya.
+      const leaves = still ? LEAVE_STEPS.find((dt) => !there(dt)) : undefined;
+      // ONBOARD-02: el viaje desde donde estás; si llegas cuando ya se ha ido, `late` (no se manda allí).
+      const spot = trip && still && leaves !== undefined ? findPoint(r.w.stop.point) : undefined;
+      const eta = spot ? estimateTrip(from, { name: '', location: spot.location, tile: { tx: spot.tx, ty: spot.ty } }, { now: t }).totalMin : null;
+      // ONBOARD-02: quien va andando a su casa no es a quien buscar («alcánzala» la mandaba a una puerta que se cierra).
+      const homeward = !!r?.w.moving && r.w.stop.point === r.def.home;
       return {
-        name: getNpc(npc).name, at: nowAt(npc, input), home: !!r && r.w.inside && r.w.stop.point === r.def.home,
-        reachable: !!r && !r.w.inside, moving: !!r?.w.moving,
-        ...(r && !r.w.moving && !r.w.inside ? { stays: leaves === undefined } : {}),
+        name: getNpc(npc).name, at: nowAt(npc, input), home: (!!r && r.w.inside && r.w.stop.point === r.def.home) || homeward,
+        reachable: !!r && !r.w.inside && !homeward, moving: !!r?.w.moving,
+        ...(still ? { stays: leaves === undefined } : {}),
         ...(leaves !== undefined ? { until: hhmm(t + leaves) } : {}),
         ...(area ? { area } : {}),
+        ...(eta !== null && leaves !== undefined && eta >= leaves ? { late: true } : {}),
+        ...(r?.w.moving && placeOfPoint(r.w.stop.point) ? { to: placeOfPoint(r.w.stop.point)!.name } : {}),
       };
     });
-    people = look(now);
+    people = look(now, true);
     // ponytail: hasta 48 medias horas × INTRO_NPCS × 5 rutinas (GPI-01: «hasta las…»), sólo con nadie a la vista y el hito
     // sin hacer; medido 1,4 ms en el peor caso (0,03 ms de día). Cachear por media hora si pesa en el HUD.
-    for (let t = Math.floor(now / 30) * 30 + 30; !people.some((p) => p.reachable) && !later && t <= now + DAY; t += 30) {
+    for (let t = Math.floor(now / 30) * 30 + 30; !people.some((p) => p.reachable && !p.late) && !later && t <= now + DAY; t += 30) {
       const p = look(t).find((x) => x.reachable && !x.moving);
       if (p) later = { ...p, when: `${dayOfAbs(t) === s.day ? 'Hacia' : 'Mañana hacia'} las ${hhmm(t)}` };
     }
@@ -316,7 +336,7 @@ export const onboardStage = (marks: Readonly<Record<string, string>> | undefined
 
 /** Un sueldo cobrado de verdad: el de un turno con contrato (GameState.closeShift, Menus.clockIn) o un turno suelto. */
 export const earnedWage = (ledger: readonly Pick<Movement, 'label' | 'amount'>[]): boolean =>
-  ledger.some((l) => l.amount > 0 && (l.label.startsWith('Sueldo · ') || CASUAL_LABELS.has(l.label)));
+  ledger.some(isWage);
 
 export interface OnboardGoal { id: OnboardId; title: string; done: boolean; hint: string }
 export interface OnboardProgress { goals: OnboardGoal[]; next?: OnboardId; complete: boolean }
@@ -853,7 +873,8 @@ export function departureText(c: Commitment, est: TripEstimate, now: number): st
   if (est.totalMin === null) return '';
   if (marginLabel(c, now, { minutes: est.totalMin, text: est.text, marginMin: est.marginMin }) === 'ya no llegas') return 'ya no llegas';
   if (est.departAt === null) return est.category ?? '';
-  const depart = est.departAt <= now ? 'sal ya' : `sal ${hhmm(est.departAt)}`;
+  // ONBOARD-02: otro día, con el día («sal el jueves 17:40»): «sal 17:40» a secas se leía como hoy, aun ya pasada.
+  const depart = est.departAt <= now ? 'sal ya' : dayOfAbs(est.departAt) === dayOfAbs(now) ? `sal ${hhmm(est.departAt)}` : `sal ${whenText(est.departAt, now)}`;
   return est.category ? `${depart} · ${est.category}` : depart;
 }
 

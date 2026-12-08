@@ -240,6 +240,11 @@ test('sin tarjeta no hay estimación de metro ni salida recomendada, pero sí vi
   // Control positivo: el formato exacto. Si cambia, este caso falla.
   const con = estimateTrip(STREET, CENTRO, { now: now0, start: now0 + T + M + 10 });
   assert.equal(departureText(cita(now0 + T + M + 10), con, now0), 'sal 10:10 · con margen');
+  // ONBOARD-02: otro día, con el día delante (antes, «sal 10:10» a secas, que se leía como hoy).
+  const later2 = estimateTrip(STREET, CENTRO, { now: now0, start: now0 + 2 * 1440 + T + M + 10 });
+  assert.match(departureText(cita(now0 + 2 * 1440 + T + M + 10), later2, now0), /^sal el \S+ 10:10 · con margen$/u);
+  const tomorrow = estimateTrip(STREET, CENTRO, { now: now0, start: now0 + 1440 + T + M + 10 });
+  assert.equal(departureText(cita(now0 + 1440 + T + M + 10), tomorrow, now0), 'sal mañana 10:10 · con margen');
   // Justo: aún se llega, pero sin holgura. Por construcción, su salida recomendada ya ha pasado: «sal ya».
   const justo = estimateTrip(STREET, CENTRO, { now: now0, start: now0 + T + 1 });
   assert.equal(justo.category, 'justo');

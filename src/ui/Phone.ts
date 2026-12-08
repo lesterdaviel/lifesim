@@ -609,7 +609,8 @@ export class PhoneScreen {
     if (opening && chosen) {
       for (const goal of opening.goals) {
         const li = el('li', `phone__row${goal.done ? ' is-done' : goal.id === opening.next && chosen.mode === 'guided' ? ' is-unread' : ''}`);
-        li.append(rowText(goal.title, goal.done ? 'Hecho.' : chosen.mode === 'guided' ? goal.hint : 'Pendiente.'), el('span', 'phone__row-meta', goal.done ? '✓ Hecho' : 'Pendiente'));
+        // ONBOARD-02: el estado ya va a la derecha; debajo, sólo la pista (con guía y sin hacer). Antes: «Pendiente. Pendiente».
+        li.append(rowText(goal.title, !goal.done && chosen.mode === 'guided' ? goal.hint : ''), el('span', 'phone__row-meta', goal.done ? '✓ Hecho' : 'Pendiente'));
         guide.append(li);
       }
     } else if (chosen) {

@@ -2577,6 +2577,19 @@ body.has-touch .dialogue__choices li {
   z-index: 1;
 }
 
+/* ONBOARD-02: y «Continuar» siempre a la vista abajo (a 1440×900 quedaba 48 px por debajo de la pantalla y había que
+   bajar para encontrarlo). Fondo opaco del panel para que las filas pasen por debajo sin mezclarse. */
+.creator .title__menu {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-inline: -20px;
+  padding: 8px 20px;
+  background: rgb(23, 26, 36);
+  /* Bajo la fila queda el relleno del panel: que las filas no asomen por ahí al bajar. */
+  box-shadow: 0 32px 0 rgb(23, 26, 36);
+}
+
 /* Al llegar a una fila con el teclado o el lector, que no quede debajo de la vista previa (alto ≈ ancho / 3). */
 .creator__row,
 .creator__name {
