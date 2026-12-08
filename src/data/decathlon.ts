@@ -24,7 +24,7 @@ import { WORKSHOP } from '../systems/BikeWorkshop.ts';
  *
  * Quien trabaja aquí lleva el chaleco azul (data/npcs.ts, `decathlon_employee*`): cada cual con su pelo, su piel y su
  * camiseta debajo. El jugador con contrato se lo pone en su turno (data/jobs.ts `uniform`, systems/Jobs.onShift) y
- * ficha en la taquilla del personal, junto a las cajas.
+ * ficha en la sala de personal, a la derecha de la entrada (el spot «Fichaje», más abajo).
  */
 const P = 'DECAT';
 

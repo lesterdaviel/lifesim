@@ -47,7 +47,7 @@ export const OPPORTUNITIES: readonly OpportunityDef[] = [
     id: 'empleo',
     when: [{ job: 'none' }],
     title: 'Trabajo en {empleador}',
-    text: 'Buscan personal en {parada} (metro L2): el cartel está junto a las cajas. Turnos {turno}. Sin contrato, el turno suelto también paga.',
+    text: 'Buscan personal en {parada} (metro L2): pregunta {donde}. Turnos {turno}. Sin contrato, el turno suelto también paga.',
     via: 'metro',
   },
   {

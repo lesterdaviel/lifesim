@@ -5,6 +5,7 @@ import { getJob, JOB_FALLBACK, JOBS } from '../src/data/jobs.ts';
 import { getActivity } from '../src/data/activities.ts';
 import { STOPS } from '../src/data/transit.ts';
 import { LOCATIONS } from '../src/data/locations.ts';
+import { GUIDE, ONBOARD_TEXT, TOUR } from '../src/data/tour.ts';
 import {
   applicationCheck, applicationResult, clockInBlocker, decline, hire, hireBlocker, nextShift, offerText, parseJob, promote, promotionBlocker, promotionReady, quit, REHIRE_DAYS, settle,
   scheduled, shiftClash, situationFor, statusOf, work, type JobProgress,
@@ -31,6 +32,15 @@ for (const j of JOBS) {
   assert.ok(j.situations.length >= 3, `${j.id}: al menos tres situaciones`);
   for (const l of j.levels) assert.ok(l.days.length < 7 && l.start * 60 - j.early >= 0 && l.start + l.hours <= 24, `${j.id}/${l.id}: días libres y turno dentro del día`);
   for (const s of j.situations) assert.ok(s.choices.length >= 2 && s.choices.every((c) => Math.abs(c.score) <= 1), `${j.id}/${s.id}: consecuencias proporcionadas`);
+}
+
+// GPI-01 · las pistas mandan a donde está el fichaje (`ask`), no a las cajas: allí la caja sólo vende y el jugador
+// guiado no encontraba el turno suelto.
+{
+  const work = GUIDE.find((g) => g.id === 'trabajo')!;
+  const hints = [work.hints.ask, work.hints.closed, ONBOARD_TEXT.nudge, TOUR.find((s) => s.title === 'Trabajo')!.text];
+  for (const h of hints) assert.ok(h.includes(JOBS[0].ask), `pista sin el sitio del fichaje: «${h}»`);
+  for (const h of [...hints, JOBS[0].posting]) assert.ok(!/junto a las cajas|cartel de la entrada/.test(h), `pista a un sitio sin oferta: «${h}»`);
 }
 
 // --------------------------------------------- partida nueva: primera semana

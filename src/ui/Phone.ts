@@ -679,7 +679,7 @@ export class PhoneScreen {
     if (!p || p.status !== 'active') {
       const job = p ? getJob(p.job) : JOBS[0];
       const why = !p ? 'Sin contrato.' : p.status === 'fired' ? `Te despidieron de ${job.employer}.` : `Dejaste ${job.employer}.`;
-      const offer = hireBlocker(job, p, dayOf(now)) ?? `En ${job.employer} (L2) buscan personal: el cartel está junto a las cajas.`;
+      const offer = hireBlocker(job, p, dayOf(now)) ?? `En ${job.employer} (L2) buscan personal: pregunta ${job.ask}.`;
       this.screenEl.replaceChildren(el('p', 'phone__empty', `${why} ${offer} Mientras, se pueden hacer turnos sueltos.`));
       return;
     }
