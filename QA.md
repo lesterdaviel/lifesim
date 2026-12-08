@@ -305,3 +305,15 @@ para toda la población ambiental y validación visual exhaustiva de 103–106.
 Último cambio: destino de recado cerrado → ruta a casa. Siguiente comprobación:
 repetir trabajo → súper → guardar/recargar con una copia histórica real aislada.
 Sin push, despliegue ni publicación.
+
+## Prueba externa · protocolo y estado (2026-12-09)
+
+Protocolo para 5–10 voluntarios en `PRUEBA-EXTERNA.md` (sin participantes todavía: todo lo que depende de personas
+queda NO VERIFICADO). Prioridad P0–P3 = S0–S3 de este registro. Código probado: `b014014` (rama `vid-12-guia`).
+
+| Id | Gravedad | Hallazgo | Estado |
+| --- | --- | --- | --- |
+| BUG-010 | S2 | Con la rutina «sana» de HEALTH-02 (tres comidas de +40, 8 h de trabajo, 8 h de sueño), el hambre baja 6 por hora (−144 al día) y cae a crítica (< 10) unas 7 h diarias. Desde el cambio de hambre y sueño (`4ccfd34`), eso baja el tope de energía a 60 y el sueldo al 90 %. Sonda de 30 días: 2 comidas al día, 408 h de hambre crítica; 3 comidas, 208 h; 4 comidas, 0 h; la salud se queda en 100 en los tres casos | Abierto, decisión de balance pendiente (ritmo del hambre, lo que da una comida o penalizar solo con el hambre a 0). No bloquea: se sale comiendo |
+
+Sin S0/S1 abiertos conocidos. Evidencia propia: `run-checks` 179/179, build y e2e `save`, `mobile`, `boot-move` y
+`needs-mobile`, todos en PASS. Sin publicar.
