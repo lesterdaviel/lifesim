@@ -130,6 +130,22 @@ document.addEventListener('keydown', () => qa.leakedKeys++);
       assert.equal(await page.evaluate(() => window.pauseQA.leakedKeys), 0);
     });
 
+    // UI-STAB-01: con un clic en el fondo el foco cae en <body>; antes Esc, Tab y las flechas ya no llegaban al panel y la
+    // pausa sólo se cerraba con el ratón.
+    await run('con el foco fuera del panel, Esc cierra y Tab vuelve al panel sin filtrar teclas', async (page) => {
+      await page.locator('#pause-button').click();
+      await page.mouse.click(4, 4);
+      await page.evaluate(() => document.activeElement?.blur());
+      assert.equal(await page.evaluate(() => document.activeElement === document.body), true, 'el foco no ha salido del panel');
+      await page.keyboard.press('Tab');
+      assert.equal(await focusedAction(page), 'resume', 'Tab no vuelve al panel');
+      await page.evaluate(() => document.activeElement?.blur());
+      await page.keyboard.press('Escape');
+      assert.equal(await page.locator('#pause').isHidden(), true, 'Esc no cierra la pausa con el foco fuera');
+      assert.equal(await page.evaluate(() => window.pauseQA.paused), false);
+      assert.equal(await page.evaluate(() => window.pauseQA.leakedKeys), 0, 'una tecla llegó al juego');
+    });
+
     await run('la apertura desde el juego también devuelve el foco original', async (page) => {
       await page.locator('#canvas-control').focus();
       await page.evaluate(() => { window.pauseQA.menu.show(); window.pauseQA.menu.show(); });

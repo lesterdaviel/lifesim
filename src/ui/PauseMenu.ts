@@ -35,8 +35,11 @@ export class PauseMenu {
       const action = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-action]')?.dataset.action;
       if (action) this.act(action);
     });
-    // Las teclas se quedan aquí: ni Esc, ni E, ni las flechas llegan a Phaser mientras está abierta.
-    root.addEventListener('keydown', (e) => {
+    // Las teclas se quedan aquí: ni Esc, ni E, ni las flechas llegan a Phaser mientras está abierta. UI-STAB-01: en el
+    // documento y en captura, no sólo en el panel: con un clic en el fondo el foco cae en <body> y Esc, Tab y las
+    // flechas ya no llegaban al panel, así que la pausa no se cerraba con el teclado.
+    document.addEventListener('keydown', (e) => {
+      if (!this.open) return;
       e.stopPropagation();
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -49,7 +52,7 @@ export class PauseMenu {
       const direction = e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey) ? -1 : 1;
       const next = at < 0 ? (direction > 0 ? 0 : buttons.length - 1) : (at + direction + buttons.length) % buttons.length;
       buttons[next]?.focus();
-    });
+    }, true);
   }
 
   get isOpen(): boolean {

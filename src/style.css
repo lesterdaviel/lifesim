@@ -1378,6 +1378,18 @@ body.has-touch #match-board {
     white-space: normal;
     text-align: center;
   }
+
+  /* UI-STAB-01 · el diálogo, igual: subido por encima de los botones caía en mitad de la pantalla y tapaba al jugador y a
+     quien le habla (la cámara los centra). Abajo, entre el joystick y «Volver»; si crece, se desplaza dentro. */
+  body.has-touch #dialogue {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: min(560px, 54vw);
+  }
+
+  body.has-touch .dialogue__panel {
+    max-height: calc(100vh - 96px);
+    overflow-y: auto;
+  }
 }
 
 body.has-touch #announce {
@@ -1759,6 +1771,12 @@ body.has-touch .dialogue__choices li {
 
 /* En Hoy el detalle es lo importante (sitio, viaje, cuánto falta): se lee entero, en varias líneas. */
 .phone__screen[data-app="today"] .phone__row-text span {
+  white-space: normal;
+  line-height: 1.35;
+}
+
+/* UI-STAB-01 · una fila apagada no se puede tocar para leer más: su motivo («sólo con un contrato activo»), entero. */
+.phone__row.is-soon .phone__row-text span {
   white-space: normal;
   line-height: 1.35;
 }
