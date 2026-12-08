@@ -92,7 +92,7 @@ const MEAL_NOTE = 'comida';
 export function mealBlocker(profile: SocialProfile, w: Wallet, day: number): string | null {
   if (profile.encounters < 1) return 'Aún no os conocéis lo bastante para regalarle nada.';
   if (!w.inventory[MEAL]) return 'No llevas ningún plato casero. Se cocinan en la cocina de casa.';
-  if (profile.memories.some((m) => m.day === day && m.note?.startsWith(MEAL_NOTE))) return 'Hoy ya habéis comido juntos. Mejor otro día.';
+  if (profile.mealDay === day || profile.memories.some((m) => m.day === day && m.note?.startsWith(MEAL_NOTE))) return 'Hoy ya habéis comido juntos. Mejor otro día.';
   return null;
 }
 
@@ -114,5 +114,5 @@ export function shareMeal(profile: SocialProfile, w: Wallet, at: SocialMoment): 
   const lines = both
     ? ['Sacas dos platos caseros y coméis juntos en la mesa.', '«¿Esto lo has hecho tú? Está buenísimo. Me tienes que pasar la receta.»']
     : ['Sólo te queda un plato casero: se lo das entero.', '«¿Y tú? ¿Seguro?» Lo prueba y sonríe. «Gracias. Está buenísimo.»'];
-  return { ok: true, message: lines[0], profile: next, wallet: spend(w, MEAL, both ? 2 : 1), energy: both ? (getItem(MEAL).energy ?? 0) : 0, lines };
+  return { ok: true, message: lines[0], profile: { ...next, mealDay: at.day }, wallet: spend(w, MEAL, both ? 2 : 1), energy: both ? (getItem(MEAL).energy ?? 0) : 0, lines };
 }

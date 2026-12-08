@@ -785,11 +785,14 @@ export function socialMemoryReference(
         ? 'No quiero volver a terminar como la última vez.'
         : 'Me alegro de que dejáramos atrás aquella discusión.';
 
+    // Como COMPLIMENT/INVITATION: neutral no se menciona; negativo no se cuenta como si hubiera ido bien.
     case 'PROMISE':
-      return 'No me he olvidado de lo que prometimos.';
+      if (memory.outcome === 'positive') return 'No me he olvidado de lo que prometimos.';
+      return memory.outcome === 'negative' ? 'Lo que quedó pendiente aún me escuece un poco.' : undefined;
 
     case 'SHARED_EVENT':
-      return 'Lo del otro día fue bastante memorable.';
+      if (memory.outcome === 'positive') return 'Lo del otro día fue bastante memorable.';
+      return memory.outcome === 'negative' ? 'Lo del otro día no salió como esperábamos.' : undefined;
   }
 }
 

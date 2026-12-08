@@ -12,7 +12,9 @@ import { CHARACTERS } from '../src/data/characters.ts';
 import { routineFor } from '../src/systems/Characters.ts';
 import { createInitialState, SaveSystem, type SaveStorage } from '../src/systems/SaveSystem.ts';
 import { MemoryStorage, slotSave } from '../src/systems/SaveSlots.ts';
-import { chatRelationLevel, createSocialProfile, namedRelationLevel, relationshipState } from '../src/systems/Social.ts';
+import { chatRelationLevel, createSocialProfile, namedRelationLevel, noteSocialMemory, parseSocialProfile, relationshipState } from '../src/systems/Social.ts';
+import { MEAL, mealBlocker, shareMeal } from '../src/systems/Gifts.ts';
+import { socialMemoryReference } from '../src/systems/SocialDialogue.ts';
 import { startHousehold } from '../src/systems/Household.ts';
 import {
   createStory, beatAfterTalk, presentBeat, chooseBeat, applyEffect, dayStart, watchPlan, minuteOf, cancelStoryPlan,
@@ -564,5 +566,37 @@ for (const def of Object.values(STORIES)) {
 }
 assert.ok(generalIds.length > 0, 'h) ningún arco de STORIES tiene reconciliar y arreglo-pasar: la sección no prueba nada');
 assert.ok(favorHellos > 0, 'h) ningún saludo de favor en STORIES: la prueba de sensibilidad no prueba nada');
+
+// SOCIAL-STAB-01 · i) la comida compartida es una al día aunque los recuerdos se recorten a 40 (mealDay, como giftDay),
+// y la referencia a un recuerdo PROMISE/SHARED_EVENT no contradice su resultado.
+{
+  const at = { day: 3, hour: 14, minute: 0 };
+  const wallet = { money: 0, inventory: { [MEAL]: 4 }, cards: {} };
+  const met = { ...createSocialProfile(), encounters: 1 };
+  const first = shareMeal(met, wallet, at);
+  assert.ok(first.ok, 'i) el primer plato del día no se comparte');
+  let p = first.profile;
+  for (let k = 0; k < 40; k++) p = noteSocialMemory(p, { kind: 'COMPLIMENT', ...at, outcome: 'positive', note: `charla ${k}` });
+  assert.ok(!p.memories.some(m => m.note?.startsWith('comida')), 'i) el recuerdo de la comida debía haberse recortado');
+  assert.ok(mealBlocker(p, first.wallet, at.day), 'i) tras 40 recuerdos el mismo día, mealBlocker deja comer otra vez');
+  const again = shareMeal(p, first.wallet, at);
+  assert.equal(again.ok, false, 'i) segundo plato el mismo día aceptado');
+  assert.deepEqual([again.profile.friendship, again.profile.trust, again.profile.mood], [p.friendship, p.trust, p.mood], 'i) el segundo plato cambia el perfil');
+  assert.ok(shareMeal(p, first.wallet, { ...at, day: at.day + 1 }).ok, 'i) al día siguiente no se puede volver a comer');
+  const back = parseSocialProfile(JSON.parse(JSON.stringify(p)));
+  assert.equal(back.mealDay, at.day, 'i) mealDay no sobrevive a guardar y cargar');
+  assert.ok(mealBlocker(back, first.wallet, at.day), 'i) tras cargar se puede comer otra vez el mismo día');
+  assert.equal(noteSocialMemory(p, { kind: 'COMPLIMENT', ...at, outcome: 'positive' }).mealDay, at.day, 'i) cloneProfile pierde mealDay');
+  const legacy = noteSocialMemory(met, { kind: 'SHARED_EVENT', ...at, outcome: 'positive', note: 'comida: plato casero' });
+  assert.equal(legacy.mealDay, undefined);
+  assert.ok(mealBlocker(legacy, wallet, at.day), 'i) un perfil sin mealDay con el recuerdo «comida» del día deja comer otra vez');
+
+  const said = (kind: 'PROMISE' | 'SHARED_EVENT', outcome: 'positive' | 'negative'): string | undefined =>
+    socialMemoryReference(noteSocialMemory(met, { kind, ...at, outcome, note: 'prueba' }), at.day + 2, () => 0);
+  assert.equal(said('PROMISE', 'positive'), 'No me he olvidado de lo que prometimos.', 'i) PROMISE positivo cambió de frase');
+  assert.equal(said('SHARED_EVENT', 'positive'), 'Lo del otro día fue bastante memorable.', 'i) SHARED_EVENT positivo cambió de frase');
+  assert.notEqual(said('PROMISE', 'negative'), 'No me he olvidado de lo que prometimos.', 'i) PROMISE negativo dice la frase positiva');
+  assert.notEqual(said('SHARED_EVENT', 'negative'), 'Lo del otro día fue bastante memorable.', 'i) SHARED_EVENT negativo dice la frase positiva');
+}
 
 console.log(`memoria social OK: favor recordado en flags (saludo y opener tras 45 sucesos y tras guardar), sin falso favor, plantón único en historia y consecuencias, arreglo cancelado (lluvia, ánimo, jugador) que se retoma y sólo repara acudiendo, confianza por plan una vez y diseños sólo en CLOSE_FRIEND, ranuras separadas; h) general: ${generalIds.length} defs (${generalIds.join(', ')}), ${favorHellos} saludos de favor`);

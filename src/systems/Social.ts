@@ -136,6 +136,8 @@ export interface SocialProfile
    * últimas: con 40 charlas el mismo día el recuerdo del regalo se perdía y se podía dar otro (AUD-006).
    */
   giftDay?: number;
+  /** Día de la última comida compartida (systems/Gifts shareMeal): mismo motivo que `giftDay`. */
+  mealDay?: number;
 
   memories: SocialMemory[];
 }
@@ -605,6 +607,9 @@ export function parseSocialProfile(
   // Una partida anterior no lo trae: el límite del día lo sigue dando el recuerdo del regalo.
   if (typeof value.giftDay === 'number' && Number.isInteger(value.giftDay) && value.giftDay >= 1) {
     profile.giftDay = value.giftDay;
+  }
+  if (typeof value.mealDay === 'number' && Number.isInteger(value.mealDay) && value.mealDay >= 1) {
+    profile.mealDay = value.mealDay;
   }
 
   return profile;
@@ -2055,6 +2060,7 @@ export function cloneProfile(
         : undefined,
 
     ...(profile.giftDay !== undefined ? { giftDay: profile.giftDay } : {}),
+    ...(profile.mealDay !== undefined ? { mealDay: profile.mealDay } : {}),
 
     memories:
       profile.memories.map(
