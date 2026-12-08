@@ -22,14 +22,16 @@ export const HEALTH = {
   injuryChance: 0.1,
   injuryCap: 60,
   /**
-   * SLEEP-01 · Ayuno prolongado: pasadas `fastGrace` min desde la última comida (el hambre ya está a 0), −1 por cada
-   * `starvationEvery` min, dormido o despierto. Una comida al día no llega (A12, rutina sedentaria); dos días sin comer
-   * dejan ~66 (débil). En los mismos minutos no se suma el agotamiento.
+   * BUG-010 · Ayuno: con el hambre a 0 durante más de `zeroGrace` min seguidos (Needs.zeroSince), −1 por cada
+   * `starvationEvery` min, dormido o despierto. En los mismos minutos no se suma el agotamiento. Comer lo corta.
    */
-  fastGrace: 24 * 60,
-  starvationEvery: 45,
-  /** LIFE-02 + SLEEP-01 · con el hambre por debajo de esto (crítica) el cuerpo rinde menos: el mínimo con los de la salud. */
-  hungerCritical: 10,
+  zeroGrace: 12 * 60,
+  starvationEvery: 60,
+  /**
+   * BUG-010 · por debajo de `hungerLow` el cuerpo rinde menos, en proporción, hasta `starving` con el hambre a 0. Se toma
+   * el mínimo con los modificadores de la salud: nunca se multiplican.
+   */
+  hungerLow: 20,
   starving: { speed: 0.9, salary: 0.9, energyMax: 60 },
   /**
    * SLEEP-01 · La cama (sueño largo) pide necesidad: energía por debajo de `needEnergy` o `needAwake` min despierto desde
@@ -52,9 +54,9 @@ export interface HealthState {
   lastProcessedHealthDay: number;
   /** Día del último +2 por sueño reparador. */
   lastRecoveryDay: number;
-  /** SLEEP-01 · minuto absoluto de la última comida; sin dato, empieza a contar en el primer avance del reloj. */
-  lastMealAt?: number;
-  /** SLEEP-01 · resto de ayuno (< starvationEvery) aún sin descontar. */
+  /** BUG-010 · hoy ya ha restado el ayuno: el cierre del día no cobra además el «no comió». */
+  starvedToday?: boolean;
+  /** BUG-010 · resto de ayuno (< starvationEvery) aún sin descontar; comer lo pone a 0. */
   starvedMinutes?: number;
   /** SLEEP-01 · minuto absoluto en que acabó el último sueño en la cama; sin dato, como si hiciera mucho. */
   lastSleepEnd?: number;
@@ -103,7 +105,7 @@ export function parseHealth(raw: unknown, day: number): HealthState {
     exhaustedAwakeMinutes: Math.max(0, finite(r.exhaustedAwakeMinutes, 0)),
     lastProcessedHealthDay: finite(r.lastProcessedHealthDay, base.lastProcessedHealthDay),
     lastRecoveryDay: finite(r.lastRecoveryDay, 0),
-    ...(Number.isFinite(r.lastMealAt) ? { lastMealAt: r.lastMealAt as number } : {}),
+    ...(r.starvedToday === true ? { starvedToday: true } : {}),
     ...(finite(r.starvedMinutes, 0) > 0 ? { starvedMinutes: Math.min(HEALTH.starvationEvery - 1, finite(r.starvedMinutes, 0)) } : {}),
     ...(Number.isFinite(r.lastSleepEnd) ? { lastSleepEnd: r.lastSleepEnd as number } : {}),
   };
@@ -116,15 +118,20 @@ export function healthStatus(value: number): HealthStatus {
   return 'unconscious';
 }
 
-/** SLEEP-01 · `starving` (hambre crítica): el mínimo de cada modificador con los del ayuno; nunca se multiplican. */
-export function healthModifiers(value: number, starving = false): { speed: number; salary: number; energyMax: number } {
+/**
+ * BUG-010 · `hunger` (0–100): por debajo de HEALTH.hungerLow, en proporción hasta HEALTH.starving con el hambre a 0.
+ * El mínimo de cada modificador con los de la salud; nunca se multiplican.
+ */
+export function healthModifiers(value: number, hunger = 100): { speed: number; salary: number; energyMax: number } {
   const s = healthStatus(value);
-  const f = starving ? HEALTH.starving : { speed: 1, salary: 1, energyMax: 100 };
+  const k = Math.min(1, Math.max(0, (HEALTH.hungerLow - hunger) / HEALTH.hungerLow));
+  const h = HEALTH.starving;
+  const f = { speed: 1 - (1 - h.speed) * k, salary: 1 - (1 - h.salary) * k, energyMax: Math.round(100 - (100 - h.energyMax) * k) };
   return { speed: Math.min(HEALTH.speed[s], f.speed), salary: Math.min(HEALTH.salary[s], f.salary), energyMax: Math.min(HEALTH.energyMax[s], f.energyMax) };
 }
 
-/** El sueldo real de un turno con el modificador de la salud (y del hambre crítica), a céntimos. */
-export const payWithHealth = (money: number, value: number, starving = false): number => Math.round(money * healthModifiers(value, starving).salary * 100) / 100;
+/** El sueldo real de un turno con el modificador de la salud (y del hambre), a céntimos. */
+export const payWithHealth = (money: number, value: number, hunger = 100): number => Math.round(money * healthModifiers(value, hunger).salary * 100) / 100;
 
 export function setHealth(state: HealthState, value: number): HealthChange {
   const next = clampValue(finite(value, state.value));
@@ -147,37 +154,46 @@ export function processElapsed(state: HealthState, minutes: number, opts: { ener
   return applyDamage({ ...state, exhaustedAwakeMinutes: total - hits * HEALTH.exhaustionEvery }, hits);
 }
 
-/** Cierra el día `day` una vez: −1 si durmió poco, −1 si no comió (tope −2) y reinicia los contadores. Repetido, nada. */
+/**
+ * Cierra el día `day` una vez: −1 si durmió poco, −1 si no comió (tope −2) y reinicia los contadores. Repetido, nada.
+ * BUG-010 · si ese día ya restó el ayuno (hambre a 0), el «no comió» no se cobra otra vez.
+ */
 export function processDay(state: HealthState, day: number): HealthChange {
   if (day <= state.lastProcessedHealthDay) return { state, prev: state.value, next: state.value };
-  const loss = Math.min(2, (state.sleepMinutesToday < HEALTH.sleepGood ? 1 : 0) + (state.hasEatenToday ? 0 : 1));
+  const loss = Math.min(2, (state.sleepMinutesToday < HEALTH.sleepGood ? 1 : 0) + (state.hasEatenToday || state.starvedToday ? 0 : 1));
   return applyDamage(resetDay({ ...state, lastProcessedHealthDay: day }), loss);
 }
 
 /** Contadores del día a cero (el cierre, o el primer día que no penaliza). */
-export const resetDay = (state: HealthState): HealthState => ({ ...state, sleepMinutesToday: 0, hasEatenToday: false });
+export const resetDay = (state: HealthState): HealthState => {
+  const { starvedToday: _day, ...rest } = state;
+  return { ...rest, sleepMinutesToday: 0, hasEatenToday: false };
+};
 
 /**
  * El reloj de `from` a `to` (minutos absolutos; el día d va de (d−1)·1440 a d·1440): parte el intervalo en cada medianoche
  * y cierra cada día una vez, también en saltos de varios días. Dormido, el sueño cuenta para el día en que se empezó.
  */
-export function settleHealth(state: HealthState, from: number, to: number, opts: { energyZero: boolean; asleep: boolean }): HealthChange {
+export function settleHealth(
+  state: HealthState, from: number, to: number, opts: { energyZero: boolean; asleep: boolean; hungerZeroSince?: number },
+): HealthChange {
   const prev = state.value;
   if (!(to > from)) return { state, prev, next: prev };
-  // SLEEP-01 · ayuno: desde `fast` (última comida + fastGrace) cada minuto cuenta, dormido o no; sin comida apuntada, desde ahora.
-  const fast = (state.lastMealAt ?? from) + HEALTH.fastGrace;
-  let s: HealthState = state.lastMealAt === undefined ? { ...state, lastMealAt: from } : state;
-  const starved = Math.max(0, to - Math.max(from, fast));
-  if (starved > 0) {
-    const total = (s.starvedMinutes ?? 0) + starved;
-    const hits = Math.floor(total / HEALTH.starvationEvery);
-    s = applyDamage({ ...s, starvedMinutes: total - hits * HEALTH.starvationEvery }, hits).state;
-  }
+  // BUG-010 · ayuno: con el hambre a 0 desde `hungerZeroSince`, pasado zeroGrace cada minuto cuenta, dormido o no.
+  const fast = opts.hungerZeroSince === undefined ? Infinity : opts.hungerZeroSince + HEALTH.zeroGrace;
+  let s: HealthState = opts.hungerZeroSince === undefined && state.starvedMinutes ? { ...state, starvedMinutes: 0 } : state;
   // Dormido: todo el sueño al día en que empezó (una noche de 23:00 a 07:00 son 480 min de ese día); sin agotamiento.
   if (opts.asleep) s = processElapsed(s, to - from, opts).state;
   for (let t = from; t < to; ) {
     const midnight = (Math.floor(t / 1440) + 1) * 1440;
     const end = Math.min(to, midnight);
+    // El ayuno por tramos de día: lo que resta cuenta para el «no comió» de ese día (processDay).
+    const starved = Math.max(0, end - Math.max(t, fast));
+    if (starved > 0) {
+      const total = (s.starvedMinutes ?? 0) + starved;
+      const hits = Math.floor(total / HEALTH.starvationEvery);
+      s = applyDamage({ ...s, starvedMinutes: total - hits * HEALTH.starvationEvery, ...(hits > 0 ? { starvedToday: true } : {}) }, hits).state;
+    }
     // Sin duplicar: los minutos de ayuno no agotan además (el agotamiento cuenta sólo hasta `fast`).
     if (!opts.asleep) s = processElapsed(s, Math.min(end, Math.max(t, fast)) - t, opts).state;
     if (end === midnight) {
@@ -191,11 +207,10 @@ export function settleHealth(state: HealthState, from: number, to: number, opts:
 }
 
 /** Comida real (puntos de hambre > 0). Comprar o beber sin puntos no cuenta. */
-export function onFoodConsumed(state: HealthState, points: number, at?: number): HealthState {
+export function onFoodConsumed(state: HealthState, points: number): HealthState {
   if (!(points > 0)) return state;
-  // SLEEP-01 · comer corta el ayuno (y su resto); `at` es el minuto absoluto.
-  const meal = at === undefined ? {} : { lastMealAt: at, starvedMinutes: 0 };
-  return state.hasEatenToday && at === undefined ? state : { ...state, hasEatenToday: true, ...meal };
+  // BUG-010 · comer corta el ayuno: su resto a 0 (Needs.eat quita zeroSince).
+  return state.hasEatenToday && !state.starvedMinutes ? state : { ...state, hasEatenToday: true, ...(state.starvedMinutes ? { starvedMinutes: 0 } : {}) };
 }
 
 /**

@@ -7,6 +7,7 @@ import { createInitialState, SaveSystem, type SaveStorage } from '../src/systems
 import {
   addMood, addMoodEvent, eat, foodHunger, HUNGER_START, MEAL_HUNGER, MOOD_START, needWarnings, parseNeeds, settleNeeds, SNACK_HUNGER, startNeeds,
   type NeedsState,
+  HUNGER_EVERY_MIN,
 } from '../src/systems/Needs.ts';
 import { getItem } from '../src/data/items.ts';
 import { getActivity } from '../src/data/activities.ts';
@@ -41,14 +42,14 @@ const at = (hunger: number, minute = 0): NeedsState => ({ ...startNeeds(minute, 
   assert.deepEqual(needWarnings(parseNeeds(undefined, 0, 10), 10).warn, ['tired'], 'una partida antigua (sin needs) cansada no avisa al cargar');
 }
 
-// b · −6/h, sólo minutos enteros pasados, sin doble descuento
+// b · −5/h (BUG-010; antes −6/h), sólo tramos enteros de 12 min, sin doble descuento
 {
   const n0 = startNeeds(0, 100);
   const h1 = settleNeeds(n0, 60);
-  assert.equal(h1.hunger, 74, '80 → +60 min → 74');
+  assert.equal(h1.hunger, 75, '80 → +60 min → 75');
   assert.equal(settleNeeds(h1, 60), h1, 'repetir el mismo minuto vuelve a descontar');
-  assert.equal(settleNeeds(n0, 8 * 60).hunger, 32, '8 h de sueño = −48');
-  assert.equal(settleNeeds(settleNeeds(n0, 5), 10).hunger, 79, 'trocear el tiempo pierde o duplica minutos');
+  assert.equal(settleNeeds(n0, 8 * 60).hunger, 40, '8 h de sueño = −40');
+  assert.equal(settleNeeds(settleNeeds(n0, 7), 12).hunger, 79, 'trocear el tiempo pierde o duplica minutos');
   assert.equal(settleNeeds(h1, 30), h1, 'minutos hacia atrás cambian el hambre');
   assert.equal(settleNeeds(h1, Number.NaN), h1, 'NaN cambia el hambre');
   assert.equal(settleNeeds(at(3), 1440).hunger, 0, 'baja de 0');
@@ -74,10 +75,10 @@ const at = (hunger: number, minute = 0): NeedsState => ({ ...startNeeds(minute, 
 // d · avisos: una vez por cruce, rearmado al volver por encima
 {
   let n = at(31);
-  let r = needWarnings(settleNeeds(n, 10), 100);
+  let r = needWarnings(settleNeeds(n, 12), 100);
   assert.equal(r.state.hunger, 30);
   assert.deepEqual(r.warn, [], 'avisa en 30 (sólo por debajo)');
-  r = needWarnings(settleNeeds(r.state, 20), 100);
+  r = needWarnings(settleNeeds(r.state, 24), 100);
   assert.deepEqual(r.warn, ['hunger']);
   n = r.state;
   r = needWarnings(settleNeeds(n, 60), 100);
@@ -137,7 +138,7 @@ const at = (hunger: number, minute = 0): NeedsState => ({ ...startNeeds(minute, 
   }
   // El sello y la clave viajan con el guardado: recargar no descuenta otra vez ni repite el evento.
   const live = addMood(settleNeeds(startNeeds(minute - 60, 100), minute), 4, 'ev');
-  assert.equal(live.hunger, 74);
+  assert.equal(live.hunger, 75);
   const c = memory();
   assert.ok(c.save.save({ ...(old as ReturnType<typeof createInitialState>), needs: live }));
   const back = c.save.load()!.needs!;
@@ -164,12 +165,12 @@ const at = (hunger: number, minute = 0): NeedsState => ({ ...startNeeds(minute, 
   };
   const base = { ...startNeeds(0, 100), hunger: 40, mood: 50 };
 
-  // Nevera: 1 unidad, 20 min (−2 por reloj), +40; orden ITEMS determinista (chips antes que groceries).
+  // Nevera: 1 unidad, 20 min (−1 por reloj a −5/h), +40; orden ITEMS determinista (chips antes que groceries).
   const f = runAt(base, 'fridge-meal', 0, { groceries: 1, chips: 2, water: 3 });
   assert.equal(f.blocked, null);
   assert.equal(f.minute, 20);
   assert.deepEqual(f.inventory, { groceries: 1, chips: 1, water: 3 }, 'la nevera no gasta exactamente 1 unidad de comida');
-  assert.equal(f.n.hunger, 40 - 2 + 40);
+  assert.equal(f.n.hunger, 40 - 1 + 40);
   assert.equal(bagFood({ groceries: 1 }), 'groceries', 'un ingrediente vale');
   // Nevera sin alimento (vacía o sólo bebidas): blocker y nada cambia.
   for (const inv of [{}, { water: 2, coffee: 1 }, { 'shower-gel': 1 }]) {
@@ -180,12 +181,12 @@ const at = (hunger: number, minute = 0): NeedsState => ({ ...startNeeds(minute, 
     assert.deepEqual(e.inventory, inv);
   }
 
-  // Sofá: 30 min, +8 energía, +3 mood, −3 hambre por reloj.
+  // Sofá: 30 min, +8 energía, +3 mood, −2 hambre por reloj (−5/h).
   const s = runAt(base, 'sofa-rest', 0);
   assert.equal(s.minute, 30);
   assert.equal(s.energy, 8);
   assert.equal(s.n.mood, 53);
-  assert.equal(s.n.hunger, 37);
+  assert.equal(s.n.hunger, 38);
 
   // Ducha (y con gel): 15 min, +5 mood; dos duchas distintas cuentan, la misma acción (misma clave) no.
   const sh = runAt(base, 'shower', 0);
@@ -296,6 +297,24 @@ const at = (hunger: number, minute = 0): NeedsState => ({ ...startNeeds(minute, 
   timers.shift()!();
   assert.equal(text.textContent, 'Próxima estación: Vallesco.', `el aviso de hambre sale tras comer: ${text.textContent}`);
   delete g.window;
+}
+
+// BUG-010 · zeroSince: el minuto exacto en que el hambre toca 0, aunque un salto lo pase de largo; comer lo quita; viaja
+// con el guardado y no se inventa sin el hambre a 0.
+{
+  const n = at(10, 0);
+  assert.equal(settleNeeds(n, 60).zeroSince, undefined, 'con hambre aún no hay ayuno');
+  const z = settleNeeds(n, 10 * 60);
+  assert.equal(z.hunger, 0);
+  assert.equal(z.zeroSince, 10 * HUNGER_EVERY_MIN, 'el salto apunta otro minuto que el del 0');
+  assert.equal(settleNeeds(settleNeeds(n, 3 * 60), 10 * 60).zeroSince, z.zeroSince, 'trocear cambia el minuto del 0');
+  assert.equal(settleNeeds(z, 20 * 60).zeroSince, z.zeroSince, 'seguir a 0 mueve el minuto');
+  assert.equal(eat(z, MEAL_HUNGER).zeroSince, undefined, 'comer no corta el ayuno');
+  assert.equal(eat(z, 0).zeroSince, z.zeroSince, 'beber sin puntos corta el ayuno');
+  const raw = JSON.parse(JSON.stringify(z));
+  assert.equal(parseNeeds(raw, 20 * 60, 100).zeroSince, z.zeroSince, 'el guardado pierde zeroSince');
+  assert.equal(parseNeeds({ ...raw, hunger: 30 }, 20 * 60, 100).zeroSince, undefined, 'zeroSince sin el hambre a 0');
+  assert.equal(parseNeeds(raw, 60, 100).zeroSince, 60, 'zeroSince por delante del minuto cargado');
 }
 
 console.log('check-needs: OK');

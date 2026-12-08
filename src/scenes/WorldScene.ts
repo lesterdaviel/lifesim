@@ -1644,7 +1644,7 @@ export class WorldScene extends Phaser.Scene {
 
     // MAP-08: fuera, el chaparrón, la tormenta o la niebla frenan el paso; bajo techo, nada.
     const paceState = this.services.state;
-    this.player.weatherPace = (getLocation(paceState.locationId).kind === 'exterior' ? weatherEffects(weatherAt(paceState.day, paceState.hour + paceState.minute / 60)).walkPace : 1) * injuryPace(paceState.injury, paceState.absMinute()) * healthModifiers(paceState.healthValue, paceState.starving).speed;
+    this.player.weatherPace = (getLocation(paceState.locationId).kind === 'exterior' ? weatherEffects(weatherAt(paceState.day, paceState.hour + paceState.minute / 60)).walkPace : 1) * injuryPace(paceState.injury, paceState.absMinute()) * healthModifiers(paceState.healthValue, paceState.hunger).speed;
     // Teclas y joystick, al mismo movimiento: las teclas por su lado y el stick, analógico. En bici, la física de systems/Cycling.
     if (paceState.ride.phase !== 'ON_FOOT') this.rideFrame(delta);
     else {

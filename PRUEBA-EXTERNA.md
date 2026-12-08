@@ -171,11 +171,10 @@ Prioridad, la misma escala de `QA.md`:
 | Cero P0/P1 conocidos sin resolver | `QA.md`: ninguna fila P0/P1 abierta | **PASS en pruebas propias.** La última declaración de `QA.md` dice «Sin S0/S1 abiertos conocidos», y desde entonces no consta ningún S0/S1 nuevo (registro de esta entrega en `QA.md`). Con personas: NO VERIFICADO |
 | Ninguna pérdida de guardado reproducida | `check-save-torture`, `check-persistence`, `check-save-slots`, `check-title-save` (en `npm run check`); e2e `save`, `works-save-load`; tarea T5 con personas | **PASS en pruebas propias** (§8). Con personas: NO VERIFICADO |
 | Recorrido de dos horas | `GPI-01.md`: 0–60 y 60–120 min jugados con el piloto hasta «Quedar con alguien» | **PASS con el piloto** (pruebas propias, no personas). Con personas: NO VERIFICADO |
-| Simulación de 30 días sin estados críticos en escenarios verificados | Economía: `simulate-budget` (28 días) y `simulate-metro-days 28`, en `npm run check`. Salud y hambre: la rutina sana de HEALTH-02 llevada a 30 días | **FAIL.** La salud queda en 100 en los 30 días, pero con tres comidas al día el hambre cae a crítica unas 7 h diarias (BUG-010 en `QA.md`). La economía cubre 28 días, no 30 |
+| Simulación de 30 días sin estados críticos en escenarios verificados | Economía: `simulate-budget` (28 días) y `simulate-metro-days 28`, en `npm run check`. Salud y hambre: la rutina sana de HEALTH-02 llevada a 30 días | **PASS en pruebas propias** desde la corrección de BUG-010: con tres comidas al día, en 30 días el hambre no baja de 20 y la salud se queda en 100. Comer menos se nota de forma gradual (dos comidas: salud 100, pero horas rindiendo menos; una: 44 a los 30 días). La economía la cubre `simulate-budget` (28 días). Con personas: NO VERIFICADO |
 | Móvil y escritorio comprobados | e2e de escritorio y táctil 390×844; con personas, al menos 2 y 2 | **PASS en emulación** (§8). Teléfono físico y GPU real: NO VERIFICADO |
 
-La prueba externa solo se da por superada con los cinco umbrales en PASS **con participantes** y BUG-010 resuelto
-o aceptado como decisión de diseño.
+La prueba externa solo se da por superada con los cinco umbrales en PASS **con participantes**.
 
 ## 8. Evidencia propia de esta entrega (no son participantes)
 
@@ -185,7 +184,7 @@ o aceptado como decisión de diseño.
 | Build | `npm run build` | PASS, exit 0 |
 | e2e de escritorio | `npm run test:e2e -- --only=save,mobile,boot-move` | PASS 3/3: `boot-move` 27,8 s; `save` 44,5 s; `mobile` 25,6 s |
 | e2e táctil con la Bolsa | `npm run test:e2e -- --only=needs-mobile` | PASS (34,5 s) |
-| 30 días de rutina | Sonda con `Health`/`Needs` (orden de `GameState.setClock`), rutina A12 de HEALTH-02 | 2 comidas al día: 408 h de hambre crítica. 3 comidas: 208 h. 4 comidas: 0 h. Salud 100 en los tres casos |
+| 30 días de rutina | Sonda con `Health`/`Needs` (orden de `GameState.setClock`), rutina A12 de HEALTH-02 | Antes de BUG-010: 3 comidas al día, 208 h de hambre crítica. Después: 3 comidas, 0 h con el hambre por debajo de 20 y salud 100. 24/48/72 h en `check-health` S5 |
 
 ## 9. Instrucciones para el propietario
 
@@ -206,7 +205,7 @@ o aceptado como decisión de diseño.
 
 | Prioridad | Qué | Siguiente paso |
 |---|---|---|
-| P2 | BUG-010: con tres comidas al día, horas diarias de hambre crítica (tope de energía 60, sueldo al 90 %) | Decisión de balance: el hambre baja 6 por hora y una comida sube 40. Opciones: bajar el ritmo a 5 por hora, que la comida suba 50, o aplicar la penalización solo con el hambre a 0. Después, la sonda de 30 días como prueba |
+| — | BUG-010: corregido (ver `QA.md`) | Que los participantes digan si comer tres veces al día les resulta natural (tarea T4) |
 | — | Prueba con personas (todo §7) | NO VERIFICADO hasta ejecutar §9 |
 | — | Teléfono físico y GPU real | NO VERIFICADO |
 | — | Referencias 87 y ALPHA-02 | No están en el repo; que el propietario indique dónde están |
