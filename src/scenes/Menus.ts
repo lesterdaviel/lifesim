@@ -534,15 +534,23 @@ export class Menus {
         return;
       }
       const result = consume(state.wallet, ids[i]);
+      let effect = '';
       if (result.ok) {
+        const before = { hunger: state.hunger, energy: Math.round(state.energy) };
         state.wallet = result.wallet;
         // VID-13: lo que se recupera, según la etapa (sólo lo positivo).
         state.energy += scaleRecovery(result.energy ?? 0, state.lifeStage.age);
         // LIFE-02: en la misma transición que resta la unidad (comida +40, tentempié +15, bebida 0).
         state.eat(foodHunger(getItem(ids[i])));
         this.host.persist();
+        // FEEDBACK: lo que ha cambiado de verdad (con topes), junto a la frase del producto; antes sólo «Todavía caliente».
+        const fx = [
+          state.hunger !== before.hunger ? `Hambre ${before.hunger} → ${state.hunger}` : '',
+          Math.round(state.energy) !== before.energy ? `⚡ ${before.energy} → ${Math.round(state.energy)}` : '',
+        ].filter(Boolean);
+        if (fx.length) effect = ` ${fx.join(' · ')}.`;
       }
-      this.openBag(result.message, i);
+      this.openBag(`${result.message}${effect}`, i);
     }, undefined, note, selected ?? Math.max(0, options.findIndex((o) => !o.disabled)));
   }
 
