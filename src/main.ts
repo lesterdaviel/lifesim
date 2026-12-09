@@ -305,7 +305,7 @@ const onboardNudge = (): void => {
  * Fija lo hecho (monótono), da el aviso del primer cobro y la pista del trabajo al salir de casa. Devuelve la pista
  * del siguiente objetivo mientras el tramo está abierto; undefined si no hay tramo (partida de antes) o ya acabó.
  */
-const onboardReview = (hints: boolean): string | undefined => {
+const onboardReview = (hints: boolean): { title: string; hint: string } | undefined => {
   const marks = state.agenda.marks;
   const stage = onboardStage(marks);
   if (!stage) return undefined;
@@ -319,7 +319,7 @@ const onboardReview = (hints: boolean): string | undefined => {
   if (hints && !getLocation(state.locationId).home) onboardNudge();
   const p = onboardProgress(guideInputOf(state.snapshot));
   addMarks(onboardMarks(state.agenda.marks, p));
-  return p.complete ? undefined : p.goals.find((g) => g.id === p.next)?.hint;
+  return p.complete ? undefined : p.goals.find((g) => g.id === p.next);
 };
 
 // ONBOARD-01 · 45 s reales sin moverse, con los controles libres (sin diálogo, menú, móvil ni mapa) y la guía puesta:
@@ -412,9 +412,13 @@ const reviewAgenda = (): void => {
   const opening = onboardReview(guided && free);
   const tour = guided && free && !opening ? guideProgress(guideInputOf(s)) : null;
   const step = tour?.milestones.find((m) => m.id === tour.next);
-  const tip = opening && guided && free ? ` · Guía: ${opening}` : step ? ` · Guía: ${step.hint}` : '';
+  const tip = opening && guided && free ? ` · Guía: ${opening.hint}` : step ? ` · Guía: ${step.hint}` : '';
+  // GPI-01 · móvil: el objetivo activo, siempre a la vista (con un diálogo o menú abierto, se queda el que había).
+  if (!guided) services.hud.setGoal('');
+  else if (free) services.hud.setGoal(opening ? `Guía · ${opening.title}` : step ? `Guía · ${step.title}` : '');
   if (delivery) services.hud.setNext(`Reparto: ${delivery}.${tip}`, 'ok');
-  else if (!next) services.hud.setNext(idea ? `Libre · Puedes: ${idea.title}. Más en el móvil (P) → Hoy.${tip}` : `Libre. Ideas y guía: móvil (P) → Hoy.${tip}`, 'ok');
+  // ONBOARD-02: con la pista de la guía, la idea libre sobra (decía lo mismo: el HUD llegaba a nueve líneas).
+  else if (!next) services.hud.setNext(tip ? `Libre${tip}` : idea ? `Libre · Puedes: ${idea.title}. Más en el móvil (P) → Hoy.` : 'Libre. Ideas y guía: móvil (P) → Hoy.', 'ok');
   else {
     // Con hora y sitio, el HUD dice la salida y la categoría (corto); el texto del viaje se lee en Hoy.
     const timed = !!next.where && !next.deadline;

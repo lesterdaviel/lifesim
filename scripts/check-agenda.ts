@@ -240,6 +240,11 @@ test('sin tarjeta no hay estimación de metro ni salida recomendada, pero sí vi
   // Control positivo: el formato exacto. Si cambia, este caso falla.
   const con = estimateTrip(STREET, CENTRO, { now: now0, start: now0 + T + M + 10 });
   assert.equal(departureText(cita(now0 + T + M + 10), con, now0), 'sal 10:10 · con margen');
+  // ONBOARD-02: otro día, con el día delante (antes, «sal 10:10» a secas, que se leía como hoy).
+  const later2 = estimateTrip(STREET, CENTRO, { now: now0, start: now0 + 2 * 1440 + T + M + 10 });
+  assert.match(departureText(cita(now0 + 2 * 1440 + T + M + 10), later2, now0), /^sal el \S+ 10:10 · con margen$/u);
+  const tomorrow = estimateTrip(STREET, CENTRO, { now: now0, start: now0 + 1440 + T + M + 10 });
+  assert.equal(departureText(cita(now0 + 1440 + T + M + 10), tomorrow, now0), 'sal mañana 10:10 · con margen');
   // Justo: aún se llega, pero sin holgura. Por construcción, su salida recomendada ya ha pasado: «sal ya».
   const justo = estimateTrip(STREET, CENTRO, { now: now0, start: now0 + T + 1 });
   assert.equal(justo.category, 'justo');
@@ -459,5 +464,24 @@ for (const d of days) {
     }
   }
   console.log(`check-agenda: sin estimación en el barrido: ${[...seen].join(' | ') || 'ninguno'}`);
+}
+// GPI-01 · ya dentro del sitio de la quedada (el Pausa): «ya estás aquí», ni «sal ya» ni «tarde»; y una quedada para
+// hablar lo dice en el título.
+{
+  const p = findPoint('CAFE_TABLE_05')!;
+  const inside = { location: p.location, x: p.tx * TILE + 8, y: (p.ty + 1) * TILE + 8 };
+  const now0 = (3 - 1) * 1440 + 19 * 60 + 3;
+  const est = estimateTrip(inside, { name: 'el Pausa', location: p.location, tile: { tx: p.tx, ty: p.ty } }, { now: now0, start: now0 - 3 });
+  assert.equal(est.text, 'ya estás aquí', est.text);
+  assert.equal(departureText({ key: 'v', kind: 'visit', title: 'Quedada con Sara', start: now0 - 3, close: now0 + 27, where: null }, est, now0), 'ya estás aquí');
+  const { STORIES } = await import('../src/data/saraStory.ts');
+  const { createStory } = await import('../src/systems/Story.ts');
+  const { createPhone } = await import('../src/systems/Phone.ts');
+  const { startHousehold } = await import('../src/systems/Household.ts');
+  const { emptyStudy } = await import('../src/systems/Study.ts');
+  const talkPlan = Object.entries(STORIES.sara.plans).find(([, d]) => d.talk)!;
+  const stories = { sara: { ...createStory(STORIES.sara), plan: { id: talkPlan[0], day: 3, status: 'pending' as const } } };
+  const vis = commitments({ now: (3 - 1) * 1440 + 8 * 60, job: null, study: emptyStudy(), household: startHousehold(1), phone: createPhone(), stories, tickets: [] }).find((c) => c.kind === 'visit')!;
+  assert.ok(vis.title.includes('háblale al llegar'), vis.title);
 }
 console.log('check-agenda: ok');

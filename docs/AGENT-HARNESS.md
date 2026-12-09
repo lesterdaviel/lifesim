@@ -345,6 +345,41 @@ Formato: hallazgo · dónde (`ruta:símbolo`) · prueba (comando→resultado) ·
 - Manual, NO VERIFICADO: una partida jugada a mano de principio a fin con un solo jugador; las cuatro FAIL en un móvil real; la estética de las capturas.
 - Invalida si: cambian el antidoble de llegada de `WorldScene`, `Works.ts`, el reloj o el caso `save` de `e2e.mjs`.
 
+**H-018 · CHAIN-01: tres cadenas causales; se conectan dos enlaces que faltaban y la tercera ya estaba completa** (2026-12-08, base `b0a4133`, /autodev BALANCED)
+- **C3 · plan → asistencia o plantón → respuesta → reconciliación: COMPLETA, sin cambios.**
+  - El plantón lo aplica `Story.dayStart`/`missPlan`: confianza, ánimo, flag `*_conflict` y evento `planton`.
+  - La respuesta: `Consequences` (aviso `planton` en «Gente», caduca a los 10 días) y las líneas de conflicto de cada historia.
+  - La recuperación: beats `reconciliar`/`arreglo-pasar` en `data/*Story.ts`.
+  - La lluvia cancela sin culpa.
+  - El guardado lo cubre `check-consequences` (perdón → reparando, venir → resuelta, caducidad, ida y vuelta).
+- **C1 · descanso → turno → evaluación: faltaba energía → rendimiento** (antes sólo existía la puerta `minEnergy`).
+  - Ahora `Jobs.work(..., energy?)` resta 1 al turno si se ficha con energía por debajo de `TIRED_BELOW` = 50 (y por encima de `minEnergy`), y el encargado dice una línea de cansancio.
+  - El sueldo no cambia, así que no se duplica con `Health.healthModifiers` ni con `Wellbeing.bonusAfterTension`.
+  - El turno con tareas guarda `open.energy` opcional (`parseOpen` tolerante; sin bump de guardado).
+  - Lo que sigue: turno bueno, racha, ascenso y consecuencia `work` (ya existían).
+  - Coste de oportunidad: gastar energía el mismo día antes de fichar, por ejemplo con una pelea o un turno suelto.
+  - Recuperación: dormir o comer antes, o compensar con una buena elección (+1).
+- **C2 · gasto/ahorro → obligación o proyecto → alternativa: faltaba que el proyecto de la bici viera la deuda de la casa.**
+  - Ahora `LifeProjects.deriveProgress`/`projectView` usan el dinero libre (money − `Household.owed`, igual que `goalView.free`; nunca negativo).
+  - Con deuda, la pista nombra lo que se debe y propone pagar antes en Cuentas. La compra no se bloquea.
+  - `Phone` (Proyectos) le pasa `owed`.
+- Pruebas: pares de escenarios con el mismo estado y la misma semilla que sólo cambian en la decisión, más guardar/cargar y el resultado.
+  - `check-jobs` (bloque CHAIN-01a), con energía 90 frente a 30:
+    - nota del turno: bueno frente a no bueno;
+    - sueldo idéntico;
+    - la elección +1 cuenta como turno bueno incluso cansado;
+    - en el umbral exacto no se resta;
+    - sin energía, el resultado es idéntico al anterior;
+    - ida y vuelta de `open.energy`, y un guardado antiguo sin ese campo carga igual.
+  - `check-life-projects` (bloque 11): el mismo dinero con y sin deuda; la cifra coincide con `goalView.free`; deuda mayor que el dinero → 0; sin deuda, idéntico.
+  - Mutaciones de los builders: quitar el −1 → `check-jobs` exit 1; ignorar `owed` → `check-life-projects` exit 1. Las dos se restauraron.
+  - Re-ejecutados por el orquestador: `check-jobs` y `check-life-projects`, exit 0.
+  - Builders: `check-works`, `check-work-tasks`, `check-atencion-cliente`, `check-bienestar`, `check-consequences`, `check-household`, `check-roommate`, `check-phone`, `check-regression`, `check-save-torture`, `check-save-slots` y `npm run build`, todos exit 0.
+  - Evaluator: PASS.
+- NO VERIFICADO: la línea de cansancio y el texto de la bici con deuda vistos en el navegador o en el móvil.
+- Aviso posible, no hecho (fuera de alcance): entre 30 y 49 de energía, el jugador no se entera hasta que el encargado lo dice al cerrar el turno.
+- Invalida si: cambian `Jobs.work`/`openShift`/`parseOpen`, `TIRED_BELOW`, `LifeProjects.deriveProgress`/`projectView` o `Household.owed`/`goalView`.
+
 **Regresiones conocidas: pendientes de verificar, no son arreglos confirmados**
 - **R-01 · NPC que camina sobre el fondo negro o las vías del metro. REPRODUCIDO, INTERMITENTE.** `npm run test:e2e -- --only=npc-tracks` en el andén de Vallesco, 3 ciclos de tren por ejecución. De 2 ejecuciones, 1 PASS y 1 **FAIL**. En el FAIL, un pasajero quedó en la vía en la fase BOARDING/BOARDING (`y=78`, borde `80`), con `onTrackAfterPhysics: 1` y `diag: invasion 1, guard 1`. Es decir, la guarda lo devolvió, pero llegó a pisar la vía tras un paso de física. Artefactos en `.autodev/e2e/2026-11-26T01-25-08-489Z/npc-tracks/`. SHA `1b148e4`, 2026-11-26. No se ha corregido: es gameplay fuera de esta misión. Ticket: **`QA-09.md`**. Alcance: solo vallesco-station. Invalida si cambian `PassengerAI.ts`, `MetroSystem.ts` o `data/zones.ts`.
   - 2026-12-07 (METRO-STAB-01): **no reproducido**. `npc-tracks` dio 2 PASS (3 ciclos cada uno, nadie en la vía y diag a cero). Hay una hipótesis descartada al leer el código: `PassengerAI.recover` no puede dar un destino por debajo de `edgeY`, porque `Walker.path` sólo se asigna en `walk()` y los destinos nuevos sólo entran por `PassengerAI.go`, que los sube al borde. Quedan candidatas fuera del alcance de ese ticket: `MetroSystem.place` y el orden en que `watchStuck` corre antes de la física. Para cerrar este hallazgo hace falta reproducirlo con más ciclos (`window.__qa03Cycles`) o una captura.

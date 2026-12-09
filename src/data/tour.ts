@@ -47,7 +47,7 @@ function jobStep(): TourStep {
   const days = lvl.days.map((d) => WEEKDAY_SHORT[WEEK[d]]).join(', ');
   return {
     title: 'Trabajo',
-    text: `En ${job.employer} (en metro, parada ${stop?.name.split(' · ')[0] ?? 'de la línea'}) buscan personal: pregunta junto a las cajas. Los turnos son ${days} de ${two(lvl.start)}:00 a ${two(lvl.start + lvl.hours)}:00, por ${euros(lvl.wage)}. Sin contrato, se pueden hacer turnos sueltos.`,
+    text: `En ${job.employer} (en metro, parada ${stop?.name.split(' · ')[0] ?? 'de la línea'}) buscan personal: pregunta ${job.ask}. Los turnos son ${days} de ${two(lvl.start)}:00 a ${two(lvl.start + lvl.hours)}:00, por ${euros(lvl.wage)}. Sin contrato, se pueden hacer turnos sueltos.`,
   };
 }
 
@@ -111,9 +111,9 @@ function jobMilestone(): GuideMilestoneDef {
     text: `En ${where} buscan personal. Puedes pedir el puesto, decir que no a la oferta o hacer un turno suelto.`,
     steps: ['Pedir un puesto, firmarlo o hacer un turno suelto'],
     hints: {
-      ask: `Ve a ${where} y pregunta junto a las cajas.`,
+      ask: `Ve a ${where} y pregunta ${job.ask}.`,
       // {cuando}: «a las 09:00», «mañana a las 09:00»… del horario del local (systems/Places.nextOpening).
-      closed: `${job.employer.split(' ')[0]} abre {cuando}; mientras, saca la tarjeta o habla con tus vecinos, y luego ve a ${where} y pregunta junto a las cajas.`,
+      closed: `${job.employer.split(' ')[0]} abre {cuando}; mientras, saca la tarjeta o habla con tus vecinos, y luego ve a ${where} y pregunta ${job.ask}.`,
     },
   };
 }
@@ -128,6 +128,8 @@ export const GUIDE: readonly GuideMilestoneDef[] = [
       talk: 'Habla (E) con alguien con nombre de tu calle hasta que se presente.',
       here: '{nombre} está {donde}: háblale (E) hasta que se presente.',
       walking: '{nombre} va por la calle ahora: búscala y háblale (E).',
+      // ONBOARD-02: con destino conocido (su rutina), adónde va; «búscala» a secas no decía dónde.
+      walkingTo: '{nombre} va por la calle hacia {destino}: alcánzala por el camino y háblale (E).',
       // {dentro}: «en casa» si todas lo están; «dentro» si alguna está en un sitio que no es su casa.
       home: 'Ahora no hay nadie a la vista ({quienes}, {dentro}). {luego}',
       later: '{cuando}, {nombre} suele estar {donde}: ve allí y háblale (E).',
@@ -141,7 +143,8 @@ export const GUIDE: readonly GuideMilestoneDef[] = [
     text: 'Un café o un plan, propuesto por ti o por la otra persona. Hace falta algo de trato.',
     steps: ['Proponer un plan', 'Recibir una invitación', 'Que se acepte', 'Ir a la quedada'],
     hints: {
-      trust: 'Aún no hay trato para invitar: sigue charlando con tu vecino (con más amistad sale «Invitar a un café»).',
+      // {quien}: con quien más trato hay (systems/Agenda); sin nadie, «tu vecino».
+      trust: 'Aún no hay trato para invitar: sigue charlando con {quien} (con más amistad sale «Invitar a un café»).',
       propose: 'Invita a un café en persona (E) o propónselo por Mensajes (P).',
       wait: 'Espera la respuesta en Mensajes (P).',
       attend: 'Ve a la quedada a su hora: la tienes en la app Hoy.',
@@ -172,7 +175,7 @@ export const ONBOARD_TEXT = {
   /** Mensaje del casero, una vez, con el primer alquiler (main.ts syncHousehold). */
   landlord: 'El alquiler son {importe}, vence el día {dia} ({fecha}). Se paga en el móvil (P) → Cuentas. Tus primeros objetivos, en el móvil → Hoy.',
   /** La pista de Kevin (data/roommate.ts: os conocéis de antes), una vez por partida. */
-  nudge: `¿Buscas curro? En ${JOBS[0].employer} buscan gente: hay turnos sueltos en el cartel de la entrada. En metro, desde Vallesco.`,
+  nudge: `¿Buscas curro? En ${JOBS[0].employer} buscan gente: hay turnos sueltos; pregunta ${JOBS[0].ask}. En metro, desde Vallesco.`,
   /** Al primer cobro real, una vez. */
   paid: 'Ya has cobrado. Puedes ahorrar para el alquiler o darte un pequeño capricho.',
   /** Con margen: el café sólo si después sigue llegando para el alquiler pendiente. `{cafe}` = nombre y precio. */

@@ -406,6 +406,34 @@ assert.ok(tills >= 19, `sólo ${tills} mostradores atendidos: ¿ha cambiado cóm
   assert.ok(faced > 200, `muy pocas puertas o cajas de frente (${faced})`);
 }
 
+// GPI-01 · Casa Tomás jugado (ONBOARD-02): de pie ante la puerta pero con el centro 0,03 tiles a la izquierda de su
+// columna, mirando abajo, la E daba al camarero que espera en la casilla de al lado (luego a la máquina o a un comensal).
+// Mirándola, en la fila de delante y desviado ≤ ¾ de tile, gana la puerta; de lado o un tile más allá, no se fuerza nada.
+{
+  const loc = allLocations().find((l) => l.points?.RESTAURANT_ENTRANCE)!;
+  const step = loc.points!.RESTAURANT_ENTRANCE;
+  const door = candidatesOf(loc).find((c) => c.kind === 'portal' && Math.floor(c.x / TILE) === step.tx && Math.floor(c.y / TILE) === step.ty + 1)!;
+  assert.ok(door, 'sin la puerta del restaurante');
+  const waiter = loc.points!.RESTAURANT_TERRACE_WAITER;
+  assert.ok(waiter, 'sin el camarero de la terraza');
+  const people: Candidate[] = [
+    { id: 'camarero', kind: 'npc', ...centre(waiter) },
+    { id: 'comensal', kind: 'npc', ...centre({ tx: step.tx - 2, ty: step.ty }) },
+  ];
+  const all = [...candidatesOf(loc), ...people];
+  const at = (tx: number, ty: number) => ({ x: tx * TILE, y: ty * TILE - 8 });
+  const pick = (me: { x: number; y: number }, facing: Facing) => {
+    const tile = { tx: Math.floor(me.x / TILE), ty: Math.floor((me.y + 8) / TILE) };
+    return pickTarget(me, all, { facing, ahead: tileAhead(tile, facing), blocked: (x) => wallBetween(loc, me, x) })?.id;
+  };
+  // Las posiciones de la partida: (28,97; 18,32) y (28,97; 18,6), y el borde opuesto de la casilla.
+  for (const [x, y] of [[step.tx - 0.03, step.ty + 0.32], [step.tx - 0.03, step.ty + 0.6], [step.tx + 0.97, step.ty + 0.5]]) {
+    assert.equal(pick(at(x, y), 'down'), door.id, `en (${x}, ${y}) mirando a la puerta, la E elige ${pick(at(x, y), 'down')}`);
+  }
+  assert.notEqual(pick(at(step.tx - 0.03, step.ty + 0.32), 'left'), door.id, 'mirando al camarero, no se fuerza la puerta');
+  assert.notEqual(pick(at(step.tx - 1.2, step.ty + 0.5), 'down'), door.id, 'un tile y pico a un lado, la puerta no se fuerza');
+}
+
 // Quien atiende se vuelve hacia el jugador por el perfil, como cualquier media vuelta (entities/Character necesita Phaser
 // y no se carga aquí: se mira el código). Antes, la dirección de la charla se ponía después del giro y pasaba de espaldas
 // a de cara en un fotograma; y con un menú abierto el mundo no se pinta, así que la vuelta se quedaba a medias.
@@ -438,6 +466,18 @@ assert.ok(tills >= 19, `sólo ${tills} mostradores atendidos: ¿ha cambiado cóm
       assert.ok(got && got.x === nearest.x && got.y === nearest.y, `apiñados: la E elige a uno a ${got && Math.hypot(got.x - me.x, got.y - me.y).toFixed(2)} px, no al de ${nearest.d.toFixed(2)} px`);
     }
   }
+}
+
+// GPI-01 · quedada para hablar en el Pausa: con un cliente en la silla de al lado (más cerca), mirando a quien espera,
+// la E la elige a ella; mirando al cliente, a él; sin la quedada (no `expected`), gana el más cercano como siempre.
+{
+  const me = { x: 15 * TILE, y: 4 * TILE };
+  const sara: Candidate = { id: 'sara', kind: 'npc', x: me.x - 14, y: me.y + 12, expected: true };
+  const cliente: Candidate = { id: 'cliente', kind: 'npc', x: me.x + 4, y: me.y + 9 };
+  assert.equal(pickTarget(me, [sara, cliente], { facing: 'left' })?.id, 'sara', 'mirando a quien espera, la E da al cliente de al lado');
+  assert.equal(pickTarget(me, [sara, cliente], { facing: 'right' })?.id, 'cliente', 'mirando al otro lado se fuerza a quien espera');
+  assert.equal(pickTarget(me, [{ ...sara, expected: false }, cliente], { facing: 'left' })?.id, 'cliente', 'sin quedada, el más cercano');
+  assert.notEqual(pickTarget(me, [{ ...sara, x: me.x - 3 * TILE }, cliente], { facing: 'left' })?.id, 'sara', 'fuera de alcance no se ofrece');
 }
 
 console.log('\nOK: una sola regla decide qué se ofrece, todo se alcanza, nada a través de paredes, se sale de cualquier charla y el móvil es igual.');

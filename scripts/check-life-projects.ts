@@ -13,6 +13,8 @@ import { consume, euros, purchase, type Wallet } from '../src/systems/Commerce.t
 import { createPhone } from '../src/systems/Phone.ts';
 import { JOBS } from '../src/data/jobs.ts';
 import { hire, promote, promotionReady, quit } from '../src/systems/Jobs.ts';
+import { goalView, owed, startHousehold, sync } from '../src/systems/Household.ts';
+import { GOALS } from '../src/data/household.ts';
 
 function memory(): { store: Map<string, string>; save: SaveSystem } {
   const store = new Map<string, string>();
@@ -324,6 +326,42 @@ assert.equal(SAVE_VERSION, 12); // VID-07 subió el esquema (wellbeing); la migr
   assert.ok(pv.nextStep.includes(def.employer), pv.nextStep);
   assert.ok(pv.blockers.length > 0);
   assert.equal(projectView(promo.items[0], { money: 0, hasItem: () => false }).progressText, 'Sin trabajo');
+}
+
+// 11 · CHAIN-01b: la bici mide el dinero libre (lo que llevas menos lo que debes, Household.owed), no el bruto. Mismo
+// proyecto y mismo dinero; sólo cambia lo debido. Sin deuda, idéntico a antes. La compra no se bloquea: sólo se avisa.
+// Control positivo: si deriveProgress/projectView ignoraran owed, (a) diría «Cómprala» y (c) no daría 0.
+{
+  const reqs = projectCatalog['buy-bike'].requirements;
+  const cost = reqs.cost!;
+  const p = started(emptyLifeProjects(), 'buy-bike', 0, reqs).items[0];
+  const goal = GOALS[0];
+  const h = sync(startHousehold(1), 8).household;
+  const debt = owed(h);
+  assert.ok(debt > 1 && debt < cost, `hay deuda menor que el coste: ${debt}`);
+  const hasItem = (): boolean => false;
+  // (a) mismo dinero (= coste), con deuda: no dice «ya tienes el dinero» y nombra lo debido y la casa.
+  const base = projectView(p, { money: cost, hasItem });
+  const indebted = projectView(p, { money: cost, hasItem, owed: debt });
+  assert.ok(base.nextStep.startsWith('Cómprala'), base.nextStep);
+  assert.ok(!indebted.nextStep.startsWith('Cómprala'), indebted.nextStep);
+  assert.ok(!deriveProgress(p, { money: cost, hasItem, owed: debt }).nextStep.startsWith('Ya tienes el dinero'));
+  assert.ok(indebted.nextStep.includes(euros(debt)) && indebted.nextStep.includes('Cuentas'), indebted.nextStep);
+  assert.ok(indebted.ratio < base.ratio);
+  // (b) A7: ratio y texto salen del mismo libre que Household.goalView.
+  const free = goalView(goal, cost, h, []).free;
+  assert.equal(indebted.progressText, `${euros(free)} de ${euros(cost)} ahorrados`);
+  assert.equal(indebted.ratio, 0.8 * (free / cost));
+  // (c) deuda mayor que el dinero: libre 0, nunca negativo.
+  const broke = projectView(p, { money: 1, hasItem, owed: debt });
+  assert.equal(broke.progressText, `${euros(0)} de ${euros(cost)} ahorrados`);
+  assert.equal(broke.ratio, 0);
+  // (d) sin deuda (ausente o 0): idéntico a hoy.
+  for (const money of [0, 95, cost, cost + 40]) {
+    const before = projectView(p, { money, hasItem });
+    assert.deepEqual(projectView(p, { money, hasItem, owed: 0 }), before);
+    assert.deepEqual(deriveProgress(p, { money, hasItem, owed: 0 }), deriveProgress(p, { money, hasItem }));
+  }
 }
 
 console.log('check-life-projects: OK (parse, migración v6→v7, ida y vuelta, duplicados, cancelar, hitos, idempotencia, compra de la bici, ascenso)');

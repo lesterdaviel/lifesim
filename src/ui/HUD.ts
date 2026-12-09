@@ -33,6 +33,9 @@ export class HUD {
   private kmh: number | null = null;
   /** Lo próximo de la agenda (systems/Agenda), con su sitio y el viaje; vacío si no hay nada. */
   private readonly nextEl: HTMLElement;
+  /** GPI-01 · móvil: el objetivo activo de la guía, siempre a la vista (la pista entera sigue en el desplegable). */
+  private readonly goalEl: HTMLElement;
+  private sync: () => void = () => undefined;
   /** Móvil: botón y desplegable con la tarjeta y lo próximo. */
   private readonly moreBtn: HTMLButtonElement;
   private readonly moreEl: HTMLElement;
@@ -55,6 +58,7 @@ export class HUD {
         <p class="hud__card"></p>
         <p class="hud__next"></p>
       </div>
+      <p class="hud__goal" hidden></p>
       <p class="hud__saved">partida guardada</p>
     `;
 
@@ -79,6 +83,7 @@ export class HUD {
     }, true);
 
     this.nextEl = this.pick(root, '.hud__next');
+    this.goalEl = this.pick(root, '.hud__goal');
     this.clockEl = this.pick(root, '.hud__clock');
     this.weatherEl = this.pick(root, '.hud__weather');
     this.moneyEl = this.pick(root, '.hud__money');
@@ -92,8 +97,11 @@ export class HUD {
     const sync = (): void => {
       const css = document.documentElement.style;
       css.setProperty('--hud-bottom', `${Math.round(root.getBoundingClientRect().bottom)}px`);
+      // GPI-01 · --hud-icons: la placa y los iconos, sin la línea del objetivo (que se pone debajo de ellos).
+      css.setProperty('--hud-icons', `${Math.round(this.iconsBottom())}px`);
       css.setProperty('--top-inset', `${Math.round(this.topInset())}px`);
     };
+    this.sync = sync;
     new ResizeObserver(sync).observe(root);
     window.addEventListener('resize', sync);
     state.on('change', () => this.render());
@@ -176,9 +184,28 @@ export class HUD {
   }
 
   /** Hasta dónde baja (px de CSS desde arriba) lo que tapa la parte de arriba: esta placa y los botones de las esquinas. */
-  topInset(): number {
+  private iconsBottom(): number {
     const corner = ['#map-button', '#phone-button', '#sound-button', '#bag-button'].map((s) => document.querySelector(s));
     return Math.max(0, ...[this.root, ...corner].map((el) => (el instanceof HTMLElement && el.offsetParent ? el.getBoundingClientRect().bottom : 0)));
+  }
+
+  /** Lo más bajo de la placa, los iconos y, en móvil, la línea del objetivo: los avisos van debajo. */
+  topInset(): number {
+    // Fija (position: fixed), offsetParent siempre es null: se mira la caja (sin mostrar, alto 0).
+    const box = this.goalEl.getBoundingClientRect();
+    const goal = box.height > 0 ? box.bottom : 0;
+    return Math.max(this.iconsBottom(), goal);
+  }
+
+  /**
+   * GPI-01 · El objetivo activo de la guía en una línea («Guía · Conocer a alguien del barrio»). Sólo se ve en móvil
+   * (style.css), donde lo próximo y la pista entera van en el desplegable; vacío, se oculta.
+   */
+  setGoal(text: string): void {
+    if (this.goalEl.textContent === text && this.goalEl.hidden === !text) return;
+    this.goalEl.textContent = text;
+    this.goalEl.hidden = !text;
+    this.sync();
   }
 
   /** El reloj parado (menú, mapa, leyendo lo que ha pasado) o corriendo con el móvil abierto: se dice junto a la hora. */

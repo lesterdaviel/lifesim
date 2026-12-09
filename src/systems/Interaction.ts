@@ -71,6 +71,11 @@ export interface Candidate {
   y: number;
   /** Atiende un mostrador (personal que vende o sirve): justo delante, gana como una caja (ver `ahead`). */
   serves?: boolean;
+  /**
+   * GPI-01 · Con quien has quedado para hablar ahora (la franja de su quedada): mirándola y a tu alcance, gana a quien
+   * tenga al lado. En una mesa del Pausa la E daba al cliente de la silla de al lado y la quedada acababa en plantón.
+   */
+  expected?: boolean;
 }
 
 const FORWARD: Readonly<Record<Facing, Vec2>> = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } };
@@ -136,6 +141,19 @@ export interface PickOptions<T extends Candidate> {
 
 const onTile = (c: Candidate, t: { tx: number; ty: number } | undefined): boolean => !!t && Math.floor(c.x / TILE) === t.tx && Math.floor(c.y / TILE) === t.ty;
 
+/**
+ * GPI-01 · Una puerta que tienes de frente aunque estés medio tile a un lado: `ahead` sale del tile del centro del
+ * jugador y, pegado a la raya (x 28,97 ante la puerta de la 29), quedaba en la casilla de al lado y ganaba el camarero
+ * que espera allí. Es la misma regla de `ahead` con holgura de lado: sólo puertas, sólo mirándolas, en la fila (o
+ * columna) de delante y a ≤ ¾ de tile del centro del jugador. De lado, más lejos o sin `ahead`, todo sigue como antes.
+ */
+function doorInFront(c: Candidate, origin: Vec2, facing: Facing | undefined, ahead: { tx: number; ty: number } | undefined): boolean {
+  if (c.kind !== 'portal' || !facing || !ahead) return false;
+  const vertical = FORWARD[facing].x === 0;
+  const sameLine = vertical ? Math.floor(c.y / TILE) === ahead.ty : Math.floor(c.x / TILE) === ahead.tx;
+  return sameLine && Math.abs(vertical ? c.x - origin.x : c.y - origin.y) <= 0.75 * TILE;
+}
+
 /** El tile de delante de quien está en `tile` mirando a `facing`. */
 export const tileAhead = (tile: { tx: number; ty: number }, facing: Facing): { tx: number; ty: number } => ({ tx: tile.tx + FORWARD[facing].x, ty: tile.ty + FORWARD[facing].y });
 
@@ -172,7 +190,7 @@ export function pickTarget<T extends Candidate>(origin: Vec2, items: readonly T[
   const ranked = items
     // Una caja, una puerta o quien atiende en el tile de delante siempre está a mano (es el contiguo): pegado al borde de
     // la propia casilla quedaba a más de `range` y la E elegía lo de la espalda (H-009: la máquina, no Casa Tomás).
-    .filter((c) => (Math.hypot(c.x - origin.x, c.y - origin.y) < INTERACTION.range || (!!c.serves && onTile(c, opts.across)) || ((c.kind === 'terminal' || c.kind === 'portal' || !!c.serves) && onTile(c, opts.ahead))) && (opts.allow?.(c) ?? true) && !(opts.blocked?.(c) ?? false))
+    .filter((c) => (Math.hypot(c.x - origin.x, c.y - origin.y) < INTERACTION.range || (!!c.serves && onTile(c, opts.across)) || ((c.kind === 'terminal' || c.kind === 'portal' || !!c.serves) && onTile(c, opts.ahead)) || doorInFront(c, origin, opts.facing, opts.ahead)) && (opts.allow?.(c) ?? true) && !(opts.blocked?.(c) ?? false))
     .map((c) => {
       const s = score(origin, c, opts.facing);
       return { c, s, band: Math.floor(s / INTERACTION.tie) };
@@ -180,8 +198,12 @@ export function pickTarget<T extends Candidate>(origin: Vec2, items: readonly T[
     .sort(compare);
   if (ranked.length === 0) return null;
   // Una puerta delante gana a la gente igual que una caja: en la casilla de acceso paran comensales y repartidores.
-  const counter = ranked.find((r) => ((r.c.kind === 'terminal' || r.c.kind === 'portal' || r.c.serves) && onTile(r.c, opts.ahead)) || (r.c.serves && onTile(r.c, opts.across)));
+  const counter = ranked.find((r) => ((r.c.kind === 'terminal' || r.c.kind === 'portal' || r.c.serves) && onTile(r.c, opts.ahead)) || (r.c.serves && onTile(r.c, opts.across)))
+    ?? ranked.find((r) => doorInFront(r.c, origin, opts.facing, opts.ahead));
   if (counter) return counter.c;
+  // Mirándola (con la ventaja de delante) y dentro del alcance de siempre: quien te espera para hablar.
+  const due = ranked.find((r) => r.c.expected && r.s < Math.hypot(r.c.x - origin.x, r.c.y - origin.y));
+  if (due) return due.c;
   // Una bici aparcada (al bajarse queda bajo los pies) sólo gana si es lo único o la tienes delante: cede ante
   // cualquier otra cosa a la que mires (un tablón, una barra, una puerta…), también si era la que se ofrecía.
   const faced = (r: (typeof ranked)[number]): boolean => onTile(r.c, opts.ahead) || r.s < Math.hypot(r.c.x - origin.x, r.c.y - origin.y);

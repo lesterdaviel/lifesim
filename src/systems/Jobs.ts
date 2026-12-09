@@ -1,6 +1,8 @@
 // Sin Phaser: lo usan Menus, el móvil, SaveSystem y scripts/check-jobs.ts.
 import { getJob, JOBS, type JobChoice, type JobDef, type JobLevel, type JobSituation } from '../data/jobs.ts';
 import { getSkill } from '../data/study.ts';
+import { getActivity } from '../data/activities.ts';
+import type { Movement } from './Household.ts';
 import { WEEKDAY_LABEL, weekdayOf, weekIndex } from './Calendar.ts';
 import { euros } from './Commerce.ts';
 import { bonusAfterTension, type TensionBand } from './Wellbeing.ts';
@@ -69,12 +71,20 @@ export interface OpenShift {
   choice: JobChoice;
   /** Minutos de más del minijuego de atención (la paciencia), que pasan al cerrar. */
   extra: number;
+  /** CHAIN-01a · energía al fichar (pesa en el rendimiento al cerrar). Ausente en guardados antiguos: sin efecto. */
+  energy?: number;
   tasks: ShiftTasks;
 }
 
 export type ShiftStatus = 'none' | 'upcoming' | 'open' | ShiftResult;
 
 const KEEP = 21;
+/**
+ * CHAIN-01a · bajo esta energía al fichar se rinde peor: −1 al turno (el sueldo no cambia). Entre el mínimo para
+ * fichar más alto (30) y descansado; con el turno gastando ~40, fichar bajo la mitad es ir justo.
+ * ponytail: umbral fijo único, escala por empleo si algún trabajo la pide.
+ */
+export const TIRED_BELOW = 50;
 /** Días sin poder volver a firmar tras un despido. */
 export const REHIRE_DAYS = 7;
 
@@ -171,6 +181,25 @@ export const applicationResult = (checks: readonly ApplicationItem[]): boolean =
 
 /** Margen de descanso entre algo que se hace y un turno del contrato (LV-03). */
 export const SHIFT_REST_MIN = 30;
+
+/** Cómo apunta el ledger el cobro de un turno suelto: el nombre de la actividad sin «(6 h)» (scenes/Menus.run). */
+export const CASUAL_LABELS: ReadonlySet<string> = new Set(JOBS.flatMap((j) => (j.casual ? [getActivity(j.casual).name.replace(/ \(.*\)$/, '')] : [])));
+
+/** Un sueldo en el ledger: el de un turno con contrato («Sueldo · …», Menus.clockIn y GameState) o un turno suelto. */
+export const isWage = (m: { label: string; amount: number }): boolean => m.amount > 0 && (m.label.startsWith('Sueldo · ') || CASUAL_LABELS.has(m.label));
+
+/**
+ * BAL-30 · por qué no se puede hacer ahora un turno suelto, o null. Dos reglas, sobre lo que ya existe:
+ * - uno al día: con dos (8:00 y 14:00) salían 12 h y €108 diarios, seis días a la semana; trabajar cada hora ganaba a todo.
+ * - con contrato, sí en los días sin turno (shiftClash ya impide pisar uno): antes se cerraba del todo y el nivel 0 quedaba
+ *   en 18 h y €180 a la semana, sin forma de rehacer una mala semana (BALANCE-LV10: −€59 al mes). Se cobra a su tarifa
+ *   de suelto, menor que la del contrato: no regala nada.
+ */
+export function casualBlocker(p: JobProgress | null, now: number, minutes: number, ledger: readonly Movement[] = []): string | null {
+  const today = dayOf(now);
+  if (ledger.some((m) => m.day === today && m.amount > 0 && CASUAL_LABELS.has(m.label))) return 'Hoy ya has hecho un turno suelto: vuelve mañana.';
+  return shiftClash(p, now, minutes);
+}
 
 /**
  * Si hacer algo de `minutes` desde `now` pisa un turno del contrato (con SHIFT_REST_MIN de margen a cada lado), por
@@ -275,7 +304,7 @@ export interface ShiftOutcome {
  * llegar tarde (pasado el margen) cobra sólo lo trabajado, sale a la misma hora
  * y no cuenta como turno bueno. No toca el estado: devuelve el resultado.
  */
-export function work(p: JobProgress, now: number, choice: JobChoice, band?: TensionBand, taskScore = 0): ShiftOutcome {
+export function work(p: JobProgress, now: number, choice: JobChoice, band?: TensionBand, taskScore = 0, energy?: number): ShiftOutcome {
   const def = getJob(p.job);
   const lvl = levelOf(p);
   const today = dayOf(now);
@@ -289,7 +318,9 @@ export function work(p: JobProgress, now: number, choice: JobChoice, band?: Tens
   const bonus = tense ? bonusAfterTension(choice.bonus ?? 0, 'tense') : (choice.bonus ?? 0);
   const pay = Math.round((lvl.wage * share + bonus) * 100) / 100;
   // WORK-02: las tareas del turno (reposición y cliente) suman al mismo rendimiento, en el mismo registro.
-  const score = (late ? 0 : 1) + choice.score + taskScore;
+  // CHAIN-01a: fichar cansado (energía conocida y bajo TIRED_BELOW) resta 1; tarde ya no cuenta como bueno.
+  const tired = energy !== undefined && energy < TIRED_BELOW && !late;
+  const score = (late ? 0 : 1) + choice.score + taskScore - (tired ? 1 : 0);
   const good = !late && score >= 1;
 
   const out: JobProgress = structuredClone(p);
@@ -309,6 +340,7 @@ export function work(p: JobProgress, now: number, choice: JobChoice, band?: Tens
   const lines = [choice.line];
   if (late) lines.push(`Llegas ${lateBy} min tarde. ${boss} lo apunta y te paga lo trabajado: ${euros(pay)}.`);
   else lines.push(`${now < w.start ? `Esperas ${waitAt(def)} hasta las ${hh(lvl.start)}. ` : ''}Turno cerrado: te pagan ${euros(pay)}.`);
+  if (tired) lines.push(`${boss} te ve {cansado|cansada|cansade}: hoy se te escapan cosas que otros días no.`);
   if (!good && !late) lines.push(`${boss} no dice nada, pero no lo cuenta como un buen turno.`);
   if (out.strikes < p.strikes) lines.push(`${boss} te da una palmada: «Así sí. Lo del otro día, olvidado».`);
   if (tense) lines.push('Hoy me cuesta concentrarme.');
@@ -324,10 +356,10 @@ export const shiftEnd = (p: JobProgress, day: number): number => window(getJob(p
 export const restockScore = (placed: number): number => (placed >= 3 ? 1 : placed >= 1 ? 0 : -1);
 
 /** Fichar en un empleo con tareas: se abre el turno con la decisión del día (cobro y puntos, al cerrarlo). */
-export function openShift(p: JobProgress, now: number, choice: JobChoice, extra = 0): JobProgress {
+export function openShift(p: JobProgress, now: number, choice: JobChoice, extra = 0, energy?: number): JobProgress {
   const def = getJob(p.job);
   const items = (def.tasks?.restock ?? []).map((r) => r.garment);
-  return { ...structuredClone(p), open: { day: dayOf(now), at: now, choice: { ...choice }, extra, tasks: { restock: { status: 'offered', items, placed: [] }, runner: { done: false, score: 0 } } } };
+  return { ...structuredClone(p), open: { day: dayOf(now), at: now, choice: { ...choice }, extra, ...(energy !== undefined ? { energy } : {}), tasks: { restock: { status: 'offered', items, placed: [] }, runner: { done: false, score: 0 } } } };
 }
 
 /** El siguiente producto por colocar (en el orden de la lista), o undefined con los tres colocados. */
@@ -385,7 +417,7 @@ export function finishShift(p: JobProgress, now: number, band?: TensionBand): (S
   if (!o) return null;
   const restock = restockScore(o.tasks.restock.placed.length);
   const tasks = restock + o.tasks.runner.score;
-  const out = work(p, o.at, o.choice, band, tasks);
+  const out = work(p, o.at, o.choice, band, tasks, o.energy);
   const end = shiftEnd(p, o.day);
   const placed = o.tasks.restock.placed.length;
   out.lines.splice(1, 0, `Reposición: ${placed} de ${o.tasks.restock.items.length} colocados (${restock >= 0 ? '+' : ''}${restock}). Cliente de running: ${o.tasks.runner.done ? `${o.tasks.runner.score >= 0 ? '+' : ''}${o.tasks.runner.score}` : 'sin atender'}.`);
@@ -479,8 +511,10 @@ function parseOpen(v: unknown, def: JobDef): OpenShift | undefined {
   const placed = [...new Set(Array.isArray(r.placed) ? r.placed.filter((g): g is string => typeof g === 'string' && items.includes(g)) : [])];
   const holding = typeof r.holding === 'string' && items.includes(r.holding) && !placed.includes(r.holding) && status === 'active' ? r.holding : undefined;
   const done = ru.done === true;
+  const energy = num(o.energy);
   return {
     day: o.day, at: o.at, choice, extra: int(o.extra) && o.extra > 0 ? o.extra : 0,
+    ...(energy !== undefined && energy >= 0 && energy <= 100 ? { energy } : {}),
     tasks: { restock: { status, items, placed, ...(holding ? { holding } : {}) }, runner: { done, score: done && typeof ru.score === 'number' ? Math.max(-1, Math.min(1, Math.round(ru.score))) : 0 } },
   };
 }

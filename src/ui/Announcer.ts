@@ -8,7 +8,7 @@ export class Announcer {
   private readonly root: HTMLElement;
   private readonly text: HTMLElement;
   private hideTimer: number | undefined;
-  private readonly pending: string[] = [];
+  private readonly pending: { message: string; stillTrue?: () => boolean }[] = [];
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -29,18 +29,20 @@ export class Announcer {
    * LIFE-02 · sin pisar lo que se lee ahora: si hay un anuncio a la vista, sale cuando ese acabe (los avisos de
    * hambre y cansancio). `say` sigue sustituyendo como siempre; lo encolado espera igual.
    */
-  queue(message: string): void {
+  queue(message: string, stillTrue?: () => boolean): void {
     if (!this.root.classList.contains('is-visible')) {
       this.say(message);
       return;
     }
-    if (!this.pending.includes(message)) this.pending.push(message);
+    if (!this.pending.some((p) => p.message === message)) this.pending.push({ message, ...(stillTrue ? { stillTrue } : {}) });
   }
 
   hide(): void {
     window.clearTimeout(this.hideTimer);
     this.root.classList.remove('is-visible');
-    const next = this.pending.shift();
-    if (next !== undefined) this.say(next);
+    // GPI-01 · lo encolado que ya no es verdad no sale: «Tienes hambre» tras comer mientras esperaba su turno.
+    let next = this.pending.shift();
+    while (next && next.stillTrue && !next.stillTrue()) next = this.pending.shift();
+    if (next) this.say(next.message);
   }
 }

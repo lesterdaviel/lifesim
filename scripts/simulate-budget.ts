@@ -14,7 +14,8 @@ import { INITIAL_MONEY } from '../src/config/constants.ts';
 import { getCourse } from '../src/data/study.ts';
 import { UPGRADES } from '../src/data/housing.ts';
 import { buy as buyUpgrade, buyBlocker, fits, rentsOf, startHousing } from '../src/systems/Housing.ts';
-import { levelOf, promote, promotionReady, scheduled } from '../src/systems/Jobs.ts';
+import { casualBlocker, levelOf, promote, promotionReady, REHIRE_DAYS, scheduled, settle } from '../src/systems/Jobs.ts';
+import { blocker as activityBlocker } from '../src/systems/Activities.ts';
 import { statusOf as billStatus } from '../src/systems/Household.ts';
 import { getStore } from '../src/data/retail.ts';
 import { CREDIT } from '../src/data/credit.ts';
@@ -282,4 +283,132 @@ console.log(
   console.log(fails.length
     ? `NO SOSTENIBLE · préstamo tras el ascenso: ${fails.join('; ')}`
     : `préstamo tras el ascenso: OK (cuota €${scenarios[0].installment.toFixed(2)} < neto semanal mínimo €${weeklyNet.toFixed(2)}; intermedio sin casa en 'late')`);
+}
+
+// ------------------------------------------------------------------ BAL-30: tres rutinas, 30 días (simulación acelerada)
+// Mismas funciones que el juego (Jobs.work/settle/hire, Household.sync/pay, Jobs.casualBlocker) y precios de data/.
+// Por día: dormir 8 h (+70 de energía, tope 100), tres platos preparados del súper (+16 cada uno), los turnos del
+// contrato y, si la rutina lo pide y la regla lo deja, un turno suelto a las 8:00. «antes» = regla anterior (con contrato,
+// nunca; sin él, sin tope diario); «después» = casualBlocker (uno al día; con contrato, en los días sin turno).
+// No es una partida jugada: el reloj salta, no hay trayectos a pie ni esperas (BALANCE-LV10 lo trata igual).
+{
+  const c2 = (n: number): number => Math.round(n * 100) / 100;
+  const meal = getCatalog('super-rosales').products.find((x) => x.id === 'ready-meal')!.price;
+  const sandwich = getCatalog('super-rosales').products.find((x) => x.id === 'sandwich')!.price;
+  const casual = getActivity(job.casual!);
+  const dinner = getActivity('restaurant-dinner');
+  type Rule = 'antes' | 'después';
+  interface Routine { name: string; choice: 0 | 1; casualDays: (day: number) => number; absent?: (day: number) => boolean; leisure: boolean; course: boolean }
+  const ROUTINES: Routine[] = [
+    // Ahorro: contrato, mejor respuesta y un suelto en cada día sin turno que la regla deje.
+    { name: 'ahorro', choice: 0, casualDays: () => 1, leisure: false, course: false },
+    // Equilibrada: contrato, respuesta neutra, un suelto los sábados, cena y dos cañas el sábado y el curso la semana 1.
+    { name: 'equilibrada', choice: 1, casualDays: (d) => (weekIndex(d) === 5 ? 1 : 0), leisure: true, course: true },
+    // Mala semana: como la equilibrada, pero falta del día 8 al 14 (enfermedad o ausencia: tres faltas → despido);
+    // después, sueltos de lunes a viernes hasta volver a firmar (REHIRE_DAYS) y la rutina equilibrada.
+    { name: 'recuperación', choice: 1, casualDays: (d) => (weekIndex(d) <= 4 ? 1 : 0), absent: (d) => d >= 8 && d <= 14, leisure: true, course: true },
+  ];
+  // Sin contrato, con la regla anterior se encadenaban dos (8:00 y 14:00): se mide aparte como estrategia dominante.
+  const EXPLOIT: Routine = { name: 'sólo sueltos, dos al día', choice: 1, casualDays: () => 2, leisure: false, course: false };
+
+  const run = (r: Routine, rule: Rule, signed: boolean) => {
+    let cash = START;
+    let energy = 100;
+    let house = startHousehold(1);
+    let contract: ReturnType<typeof hire> | null = signed ? hire(job, 1) : null;
+    const ledger: Parameters<typeof casualBlocker>[3][number][] = [];
+    let hours = 0, casuals = 0, lateDays = 0, lowest = cash, fired = 0, rehired = 0, income = 0, spent = 0;
+    const spend = (amt: number): boolean => {
+      if (cash + 1e-9 < amt) return false;
+      cash = c2(cash - amt);
+      spent += amt;
+      return true;
+    };
+    if (r.course) spend(getCourse('foto-basica').fee);
+    for (let day = 1; day <= 30; day++) {
+      house = sync(house, day).household;
+      energy = Math.min(100, energy + 70);
+      // Con margen, tres platos preparados; justo de dinero, un sándwich (comida completa: cuenta para la salud).
+      if (cash - owed(house) >= 3 * meal + 20) for (let m = 0; m < 3; m++) spend(meal) && (energy = Math.min(100, energy + 16));
+      else if (spend(sandwich)) energy = Math.min(100, energy + 12);
+      if (contract?.status === 'active') {
+        const s = settle(contract, absMinute(day, 0, 0));
+        contract = s.progress;
+        if (s.fired) fired = s.progress.ended ?? day;
+      }
+      const absent = r.absent?.(day) ?? false;
+      if (contract && contract.status !== 'active' && fired && !absent && !rehired && day >= fired + REHIRE_DAYS) {
+        contract = hire(job, day, contract);
+        rehired = day;
+      }
+      const active = contract?.status === 'active' ? contract : null;
+      // Sueltos a primera hora (8:00 y, sin tope, 14:00): la misma regla que el menú del fichaje.
+      for (let k = 0; k < r.casualDays(day) && !absent; k++) {
+        const hour = 8 + 6 * k;
+        const at = absMinute(day, hour, 0);
+        const ruleBlock = rule === 'después' ? casualBlocker(active, at, casual.minutes, ledger) : active ? 'con contrato' : null;
+        if (ruleBlock || activityBlocker(casual, { day, hour, minute: 0, money: cash, energy }) || !spend(2 * fare)) break;
+        const paid = casual.effects.money!;
+        cash = c2(cash + paid);
+        income += paid;
+        energy += casual.effects.energy!;
+        hours += casual.minutes / 60;
+        casuals++;
+        ledger.push({ movementId: `c${day}-${k}`, day, hour, minute: 0, label: casual.name.replace(/ \(.*\)$/, ''), amount: paid, type: 'income', source: 'wallet' } as never);
+      }
+      if (active && scheduled(active, day) && !absent && energy >= job.minEnergy && spend(2 * fare)) {
+        const out = work(active, absMinute(day, levelOf(active).start, 0), situationFor(active, day).choices[r.choice], undefined, 0, energy);
+        contract = out.progress;
+        cash = c2(cash + out.money);
+        income += out.money;
+        energy += out.energy;
+        hours += levelOf(active).hours;
+        if (promotionReady(contract, [])) contract = promote(contract, day);
+      }
+      // Salir sólo si, pagando lo de casa, quedan €40 libres (como en «decisiones razonables»): con lo justo no se sale.
+      const night = dinner.cost! + 2 * cana.cost! + 2 * fare;
+      if (r.leisure && weekIndex(day) === 5 && cash - owed(house) >= night + 40 && spend(night)) energy = Math.min(100, energy + (dinner.effects.energy ?? 0));
+      for (const o of unpaid(house).filter((x) => x.due <= day)) {
+        const res = pay(house, cash, o.bill, o.period, day);
+        if (!res.ok) continue;
+        spent += cash - res.money;
+        house = res.household;
+        cash = res.money;
+      }
+      if (unpaid(house).some((o) => billStatus(o, day) === 'late')) lateDays++;
+      lowest = Math.min(lowest, cash);
+      assert.ok(cash >= 0, `BAL-30 ${r.name} (${rule}), día ${day}: saldo negativo`);
+    }
+    assert.ok(Math.abs(START + income - spent - cash) < 1e-6, `BAL-30 ${r.name} (${rule}): el dinero no cuadra`);
+    // Lo vencido a día 30 (lo del periodo que acaba de empezar aún no toca pagarlo).
+    const overdue = c2(unpaid(house).filter((o) => o.due <= 30).reduce((s, o) => s + o.amount, 0));
+    return { saving: c2(cash - START), lowest: c2(lowest), hours: c2((hours / 30) * 7), casuals, lateDays, owed: overdue, level: contract ? levelOf(contract).title : '—', fired, rehired };
+  };
+
+  type Result = ReturnType<typeof run>;
+  const fmt = (x: Result): string =>
+    `ahorro €${x.saving.toFixed(2)} · mínimo €${x.lowest.toFixed(2)} · ${x.hours} h/semana · ${x.casuals} sueltos · días con casa en 'late' ${x.lateDays} · vencido sin pagar €${x.owed.toFixed(2)} · ${x.level}` +
+    `${x.fired ? ` · despido día ${x.fired}` : ''}${x.rehired ? ` · vuelve a firmar día ${x.rehired}` : ''}`;
+  const results: Record<string, Record<Rule, Result>> = {};
+  for (const r of ROUTINES) {
+    results[r.name] = { antes: run(r, 'antes', true), después: run(r, 'después', true) };
+    assert.deepEqual(run(r, 'después', true), results[r.name].después, `BAL-30 ${r.name}: no determinista`);
+    console.log(`BAL-30 ${r.name}\n  antes:   ${fmt(results[r.name].antes)}\n  después: ${fmt(results[r.name].después)}`);
+  }
+  const exploit = { antes: run(EXPLOIT, 'antes', false), después: run(EXPLOIT, 'después', false) };
+  console.log(`BAL-30 ${EXPLOIT.name} (sin contrato)\n  antes:   ${fmt(exploit.antes)}\n  después: ${fmt(exploit.después)}`);
+  const perHour = (x: Result): string => (x.saving / Math.max(1, (x.hours * 30) / 7)).toFixed(2);
+  console.log(`BAL-30 ahorro por hora trabajada (después): ahorro ${perHour(results.ahorro.después)} · equilibrada ${perHour(results.equilibrada.después)} · sólo sueltos ${perHour(exploit.después)}`);
+
+  // Criterios (después): ninguna rutina razonable deja la casa en 'late' ni deuda al final; la equilibrada ahorra; la
+  // mala semana se rehace en el mes; el ahorro no exige trabajar cada hora (≤ 48 h/semana); dos sueltos al día ya no caben.
+  for (const r of ROUTINES) {
+    const x = results[r.name].después;
+    assert.equal(x.lateDays, 0, `BAL-30 ${r.name}: la casa queda en 'late'`);
+    assert.equal(x.owed, 0, `BAL-30 ${r.name}: termina debiendo €${x.owed}`);
+  }
+  assert.ok(results.equilibrada.después.saving > 0, `BAL-30 equilibrada no ahorra: €${results.equilibrada.después.saving}`);
+  assert.ok(results['recuperación'].después.saving > 0, `BAL-30 recuperación: no se rehace en el mes (€${results['recuperación'].después.saving})`);
+  assert.ok(results.ahorro.después.hours <= 48, `BAL-30 ahorro exige ${results.ahorro.después.hours} h/semana`);
+  assert.ok(exploit.después.hours <= exploit.antes.hours / 2 + 1e-9, 'BAL-30: dos sueltos al día siguen cabiendo');
 }

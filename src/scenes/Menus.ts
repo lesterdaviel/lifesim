@@ -16,14 +16,14 @@ import { getJob, JOB_FALLBACK, JOBS, jobAt, type JobChoice, type JobDef } from '
 import { ATTENTION } from '../data/customerService';
 import { pickCase } from '../systems/CustomerService';
 import { GRADE_LABEL } from '../ui/AttentionPanel';
-import { answerRestock, applicationCheck, applicationResult, clockInBlocker, decline, hire, hireBlocker, levelOf, levelSummary, missedNotice, nextRestock, nextShift, offerText, openShift, pickRestock, promote, promotionBlocker, promotionReady, quit, shiftClash, situationFor, work, type JobProgress } from '../systems/Jobs';
+import { answerRestock, applicationCheck, applicationResult, clockInBlocker, decline, hire, hireBlocker, levelOf, levelSummary, missedNotice, nextRestock, nextShift, offerText, openShift, pickRestock, promote, promotionBlocker, promotionReady, quit, casualBlocker, situationFor, work, type JobProgress } from '../systems/Jobs';
 import { formatDate, formatDateShort } from '../systems/Calendar';
 import type { MenuOption } from '../ui/Menu';
 import { getOffer, type OfferId, type ServiceOffer } from '../data/services';
 import { deskBrief, fileReport, POLICE, reportable } from '../systems/Police';
 import { attend as attendHospital, cancelTurn, requestTurn, statusLine, tick as tickHospital } from '../systems/Hospital';
 import { DOCTOR_LINES } from '../data/hospital';
-import { HEALTH_STATUS_TEXT, HEALTH_TEXT, healthStatus } from '../systems/Health';
+import { HEALTH_STATUS_TEXT, HEALTH_TEXT, healthStatus, sleepGain, type SleepKind } from '../systems/Health';
 import { boardAt, type Board } from '../systems/Boards';
 import { attend as attendGathering, getGathering, hhmm, joinBlocker, lastAttendance, occurrenceOn } from '../systems/Parish';
 import { getNpc } from '../data/npcs';
@@ -534,15 +534,23 @@ export class Menus {
         return;
       }
       const result = consume(state.wallet, ids[i]);
+      let effect = '';
       if (result.ok) {
+        const before = { hunger: state.hunger, energy: Math.round(state.energy) };
         state.wallet = result.wallet;
         // VID-13: lo que se recupera, según la etapa (sólo lo positivo).
         state.energy += scaleRecovery(result.energy ?? 0, state.lifeStage.age);
         // LIFE-02: en la misma transición que resta la unidad (comida +40, tentempié +15, bebida 0).
         state.eat(foodHunger(getItem(ids[i])));
         this.host.persist();
+        // FEEDBACK: lo que ha cambiado de verdad (con topes), junto a la frase del producto; antes sólo «Todavía caliente».
+        const fx = [
+          state.hunger !== before.hunger ? `Hambre ${before.hunger} → ${state.hunger}` : '',
+          Math.round(state.energy) !== before.energy ? `⚡ ${before.energy} → ${Math.round(state.energy)}` : '',
+        ].filter(Boolean);
+        if (fx.length) effect = ` ${fx.join(' · ')}.`;
       }
-      this.openBag(result.message, i);
+      this.openBag(`${result.message}${effect}`, i);
     }, undefined, note, selected ?? Math.max(0, options.findIndex((o) => !o.disabled)));
   }
 
@@ -664,7 +672,8 @@ export class Menus {
     }
     if (job) entries.push(...this.jobEntries(job, contract, again));
     for (const a of place.activities.map(getActivity)) {
-      const casualShut = contract && a.id === job?.casual ? 'Con contrato, aquí se trabaja en tus turnos.' : a.id === job?.casual ? shiftClash(state.job ?? null, this.now(), a.minutes) : null;
+      // BAL-30: uno al día y, con contrato, en los días sin turno (Jobs.casualBlocker).
+      const casualShut = a.id === job?.casual ? casualBlocker(state.job ?? null, this.now(), a.minutes, state.ledger) : null;
       entries.push({
         option: { label: a.name, detail: a.effects.money ? `+${euros(a.effects.money)}` : '', disabled: casualShut ?? blocker(a, ctx) ?? undefined },
         run: () => this.run(place.name, a, () => again()),
@@ -708,8 +717,8 @@ export class Menus {
     // El turno suelto, sin contrato (data/jobs.ts `casual`): antes en el menú de la parada, ahora aquí, en el fichaje.
     if (job.casual) {
       const casual = getActivity(job.casual);
-      // Con contrato aquí, se trabaja en los turnos; con contrato en otro sitio, no si pisa uno de sus turnos (LV-03).
-      const shut = contract ? 'Con contrato, aquí se trabaja en tus turnos.' : shiftClash(state.job ?? null, this.now(), casual.minutes);
+      // BAL-30: uno al día; con contrato (aquí u otro sitio), sólo si no pisa uno de sus turnos (LV-03, Jobs.casualBlocker).
+      const shut = casualBlocker(state.job ?? null, this.now(), casual.minutes, state.ledger);
       entries.push({
         option: { label: casual.name, detail: casual.effects.money ? `+${euros(casual.effects.money)}` : '', disabled: shut ?? blocker(casual, this.activityContext()) ?? undefined },
         run: () => this.run(name, casual, () => again()),
@@ -933,7 +942,7 @@ export class Menus {
     if (blocked) return back(blocked);
     // WORK-02: con tareas, fichar abre el turno (cobro y puntos al cerrarlo); sin ellas, el fichaje de siempre.
     if (job.tasks) {
-      state.setJob(openShift(fresh, this.now(), choice, extraMinutes));
+      state.setJob(openShift(fresh, this.now(), choice, extraMinutes, state.energy));
       this.host.persist();
       menu.close();
       if (note) {
@@ -942,7 +951,7 @@ export class Menus {
       } else this.askRestock(job, back);
       return;
     }
-    const out = work(fresh, this.now(), choice, tensionBand(state.wellbeing));
+    const out = work(fresh, this.now(), choice, tensionBand(state.wellbeing), 0, state.energy);
     menu.close();
     state.setJob(out.progress);
     // VID-07: el turno carga; llegar tarde, más.
@@ -3001,7 +3010,7 @@ export class Menus {
 
   private activityContext(): ActivityContext {
     const { state } = this.services;
-    return { day: state.day, hour: state.hour, minute: state.minute, money: state.money, energy: state.energy, inventory: state.wallet.inventory };
+    return { day: state.day, hour: state.hour, minute: state.minute, money: state.money, energy: state.energy, inventory: state.wallet.inventory, awake: state.awakeMinutes };
   }
 
   // ---------------------------------------------------------- en la mesa
@@ -3291,10 +3300,11 @@ export class Menus {
       state.as(def.name.replace(/ \(.*\)$/, ''), () => {
         state.wallet = r.wallet;
       });
-      // VID-13: lo que se recupera, según la etapa; un coste (negativo) pasa igual.
-      state.energy += scaleRecovery(out.energy, state.lifeStage.age);
       // HEALTH-01: la cama y la siesta avanzan el reloj dormido (suman sueño, no agotan); sólo la cama da el +2.
       const asleep = def.id === 'sleep' || def.id === 'nap';
+      // SLEEP-01: dormir recupera según la necesidad (Health.sleepGain); después, VID-13 escala por la etapa.
+      const gained = asleep ? sleepGain(def.id as SleepKind, out.energy, state.energy, state.awakeMinutes) : out.energy;
+      state.energy += scaleRecovery(gained, state.lifeStage.age);
       state.sleeping = asleep;
       try {
         clock.advanceMinutes(out.minutes);

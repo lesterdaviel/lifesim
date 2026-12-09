@@ -53,7 +53,15 @@ export interface JobDef {
   uniform?: string;
   /** Cómo se descubre la oferta en el sitio. */
   posting: string;
-  /** El turno suelto del sitio (data/activities.ts): sigue abierto sin contrato y se cierra con él. Sin él, sólo con contrato. */
+  /**
+   * GPI-01 · dónde se pregunta por el puesto, tras «pregunta»: el sitio real de su `spot` con `job` (data/decathlon.ts,
+   * data/interiors.ts). Lo usan todas las pistas (guía, Kevin, Oportunidades, móvil); antes decían «junto a las cajas».
+   */
+  ask: string;
+  /**
+   * El turno suelto del sitio (data/activities.ts), uno al día: sin contrato, cualquier día de su horario; con contrato,
+   * sólo en los días sin turno (BAL-30, systems/Jobs.casualBlocker). Sin él, sólo con contrato.
+   */
   casual?: string;
   /** La opción para leer la oferta en el fichaje. */
   offerLabel?: string;
@@ -123,7 +131,8 @@ export const JOBS: readonly JobDef[] = [
     employer: 'Decathlon Polígono Norte',
     manager: 'Marta, la encargada',
     uniform: 'decathlon_employee',
-    posting: 'Junto a las cajas hay un cartel: «SE BUSCA PERSONAL DE SECCIÓN. Pregunta por Marta».',
+    posting: 'En el fichaje hay un cartel: «SE BUSCA PERSONAL DE SECCIÓN. Pregunta por Marta».',
+    ask: 'en el fichaje de la sala de personal, a la derecha según entras',
     offerLabel: 'Leer el cartel de «Se busca personal»',
     desk: 'Tu taquilla, el chaleco colgado y el reloj de fichar.',
     promotionLine: 'Una hora más por turno y la sección a tu cargo, desde mañana.',
@@ -201,6 +210,7 @@ export const JOBS: readonly JobDef[] = [
     place: 'office',
     employer: 'Atalaya Gestión',
     manager: 'Lucía, la jefa de administración',
+    ask: 'en la recepción',
     posting: 'En el mostrador de recepción, una hoja grapada: «ATALAYA GESTIÓN busca auxiliar administrativo. Media jornada, de lunes a viernes. Se pide ofimática básica. Preguntar por Lucía».',
     hireRequires: { skill: 'ofimatica', min: 30, label: 'nociones de ofimática (dos clases del curso de Ofimática y gestión, en el centro de estudios de Vallesco)' },
     offerLabel: 'Leer la hoja de «Auxiliar administrativo»',

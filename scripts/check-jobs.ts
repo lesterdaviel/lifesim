@@ -5,9 +5,10 @@ import { getJob, JOB_FALLBACK, JOBS } from '../src/data/jobs.ts';
 import { getActivity } from '../src/data/activities.ts';
 import { STOPS } from '../src/data/transit.ts';
 import { LOCATIONS } from '../src/data/locations.ts';
+import { GUIDE, ONBOARD_TEXT, TOUR } from '../src/data/tour.ts';
 import {
   applicationCheck, applicationResult, clockInBlocker, decline, hire, hireBlocker, nextShift, offerText, parseJob, promote, promotionBlocker, promotionReady, quit, REHIRE_DAYS, settle,
-  scheduled, shiftClash, situationFor, statusOf, work, type JobProgress,
+  scheduled, shiftClash, situationFor, statusOf, work, type JobProgress, openShift, finishShift, TIRED_BELOW, casualBlocker,
 } from '../src/systems/Jobs.ts';
 import { absMinute } from '../src/systems/Handoff.ts';
 import { weekIndex } from '../src/systems/Calendar.ts';
@@ -31,6 +32,15 @@ for (const j of JOBS) {
   assert.ok(j.situations.length >= 3, `${j.id}: al menos tres situaciones`);
   for (const l of j.levels) assert.ok(l.days.length < 7 && l.start * 60 - j.early >= 0 && l.start + l.hours <= 24, `${j.id}/${l.id}: días libres y turno dentro del día`);
   for (const s of j.situations) assert.ok(s.choices.length >= 2 && s.choices.every((c) => Math.abs(c.score) <= 1), `${j.id}/${s.id}: consecuencias proporcionadas`);
+}
+
+// GPI-01 · las pistas mandan a donde está el fichaje (`ask`), no a las cajas: allí la caja sólo vende y el jugador
+// guiado no encontraba el turno suelto.
+{
+  const work = GUIDE.find((g) => g.id === 'trabajo')!;
+  const hints = [work.hints.ask, work.hints.closed, ONBOARD_TEXT.nudge, TOUR.find((s) => s.title === 'Trabajo')!.text];
+  for (const h of hints) assert.ok(h.includes(JOBS[0].ask), `pista sin el sitio del fichaje: «${h}»`);
+  for (const h of [...hints, JOBS[0].posting]) assert.ok(!/junto a las cajas|cartel de la entrada/.test(h), `pista a un sitio sin oferta: «${h}»`);
 }
 
 // --------------------------------------------- partida nueva: primera semana
@@ -291,6 +301,73 @@ assert.ok(new Set([3, 5, 8, 10].map((d) => situationFor(hire(job, 1), d).id)).si
   const upO = promote(o, d);
   assert.equal(promotionReady(upO, ['ofimatica']), null, 'el ascenso no se repite');
   assert.deepEqual(upO.shifts, prior, 'los turnos cobrados no cambian');
+}
+
+// CHAIN-01a · descanso → desempeño: fichar cansado (por encima de minEnergy, bajo TIRED_BELOW) resta 1 al turno;
+// el sueldo no cambia (ya lo castigan la salud y la tensión). Sin energía, idéntico a antes.
+{
+  assert.ok(TIRED_BELOW > job.minEnergy && TIRED_BELOW <= 100, 'el umbral queda entre fichar y descansado');
+  const h = hire(job, 1);
+  const now = t(3, 10);
+  const mid = situationFor(h, 3).choices[1];
+  assert.equal(mid.score, 0, 'elección neutra');
+  const rested = work(h, now, mid, undefined, 0, 90);
+  const tired = work(h, now, mid, undefined, 0, job.minEnergy);
+  assert.deepEqual([rested.progress.good, rested.progress.streak], [1, 1], 'descansado: turno bueno');
+  assert.deepEqual([tired.progress.good, tired.progress.streak], [0, 0], 'cansado: el turno no cuenta como bueno');
+  assert.equal(tired.money, rested.money, 'el sueldo no cambia');
+  assert.equal(tired.progress.shifts[3].pay, rested.progress.shifts[3].pay);
+  const tiredLine = (o: typeof tired) => o.lines.some((l) => /cansad/.test(l));
+  assert.ok(tiredLine(tired) && !tiredLine(rested), 'la línea del cansancio, sólo cansado');
+  // Con la mejor elección (+1), cansado sigue siendo buen turno, y la línea sale igual.
+  const tiredBest = work(h, now, best(h, 3), undefined, 0, job.minEnergy);
+  assert.ok(tiredBest.progress.good === 1 && tiredLine(tiredBest));
+  // Sin energía: igual que siempre; en el umbral exacto, sin castigo.
+  assert.deepEqual(work(h, now, mid), work(h, now, mid, undefined, 0, undefined));
+  assert.deepEqual(work(h, now, mid, undefined, 0, TIRED_BELOW), work(h, now, mid));
+  // Tarde y cansado: no se suma el castigo (ya no cuenta como bueno por la tardanza).
+  assert.deepEqual(work(h, t(3, 11), mid, undefined, 0, job.minEnergy), work(h, t(3, 11), mid));
+
+  // Turno con tareas: la energía del fichaje se guarda, sobrevive al guardado y llega al cierre.
+  const opened = openShift(h, now, mid, 0, job.minEnergy);
+  const back = parseJob(JSON.parse(JSON.stringify(opened)))!;
+  assert.equal(back.open?.energy, job.minEnergy, 'la energía del fichaje se conserva');
+  assert.equal(finishShift(back, t(3, 16))!.progress.good, 0, 'cerrado cansado: no es buen turno');
+  // Guardado antiguo (sin energía) o energía rara: sin el campo, y el cierre como hoy.
+  const legacyOpen = parseJob(JSON.parse(JSON.stringify(openShift(h, now, mid))))!;
+  assert.equal('energy' in legacyOpen.open!, false, 'un turno abierto antiguo carga sin energía');
+  assert.equal('energy' in parseJob({ ...opened, open: { ...opened.open, energy: 'x' } })!.open!, false);
+  assert.equal('energy' in parseJob({ ...opened, open: { ...opened.open, energy: 300 } })!.open!, false);
+  // Sin tareas hechas (reposición −1): el cierre de siempre es work con esas tareas; cansado, un punto menos.
+  const legacyDone = finishShift(legacyOpen, t(3, 16))!;
+  assert.deepEqual(legacyDone.progress, work(h, now, mid, undefined, -1).progress, 'sin energía: el cierre de siempre');
+  assert.equal(finishShift(back, t(3, 16))!.progress.shifts[3].score, legacyDone.progress.shifts[3].score - 1);
+}
+
+// BAL-30 · el turno suelto: uno al día (antes cabían dos, 12 h) y, con contrato, sólo en los días sin turno (antes,
+// nunca). Lo que paga el suelto es el ledger: el mismo sitio que mira casualBlocker, así que no se cobra dos veces.
+{
+  const label = getActivity(job.casual!).name.replace(/ \(.*\)$/, '');
+  const paid = (day: number) => [{ movementId: 'm', day, hour: 8, minute: 0, label, amount: 54, type: 'income' as const, source: 'wallet' }];
+  // Sin contrato: libre; hecho hoy, cerrado hasta mañana; ayer no cuenta; un cobro de otra cosa tampoco.
+  assert.equal(casualBlocker(null, t(4, 9), 360, []), null, 'sin contrato ni suelto hoy: se puede');
+  assert.match(casualBlocker(null, t(4, 14), 360, paid(4)) ?? '', /ya has hecho un turno suelto/, 'dos el mismo día');
+  assert.equal(casualBlocker(null, t(5, 9), 360, paid(4)), null, 'el de ayer no cierra el de hoy');
+  assert.equal(casualBlocker(null, t(4, 9), 360, [{ ...paid(4)[0], label: 'Sueldo · Decathlon' }]), null, 'otro cobro no cuenta como suelto');
+  // Con contrato (lunes, miércoles y viernes de 10 a 16): el día de turno lo pisa; el día libre se puede.
+  const c = hire(job, 1);
+  const workDay = [...Array(14).keys()].map((i) => i + 2).find((d) => scheduled(c, d))!;
+  const freeDay = [...Array(14).keys()].map((i) => i + 2).find((d) => !scheduled(c, d) && weekIndex(d) <= 5)!;
+  assert.ok(casualBlocker(c, t(workDay, 9), 360, []), 'con contrato, el día de turno no cabe un suelto');
+  assert.equal(casualBlocker(c, t(freeDay, 9), 360, []), null, 'con contrato, el día libre sí');
+  assert.equal(casualBlocker(c, t(freeDay, 9), 360, []), shiftClash(c, t(freeDay, 9), 360), 'la regla del contrato es la de shiftClash, sin otra');
+}
+
+// ONBOARD-02 · un sueldo es el de un turno con contrato o un turno suelto (Cuentas: «Cobrado esta semana»).
+{
+  const { isWage } = await import('../src/systems/Jobs.ts');
+  assert.ok(isWage({ label: 'Turno suelto de reposición', amount: 54 }) && isWage({ label: `Sueldo · ${job.employer}`, amount: 60 }));
+  assert.ok(!isWage({ label: 'Alquiler', amount: -45 }) && !isWage({ label: 'Turno suelto de reposición', amount: -54 }) && !isWage({ label: 'Nati te devuelve el préstamo', amount: 36 }));
 }
 
 console.log(`empleo: ${job.employer} · ${job.levels.map((l) => `${l.title} ${l.wage}€`).join(' → ')} · ${job.situations.length} situaciones · oficina ${getJob('atalaya').employer} · ok`);

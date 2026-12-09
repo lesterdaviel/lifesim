@@ -142,7 +142,7 @@ import { cancelGathering, homeOffer, inviteHome, openGatheringOf, playerInGather
 import { getHome, HOMES } from '../data/housing';
 import { acceptFavor, canDeliverTo, declineFavor, deliverPackage, emptyNeighborhood, FAVOR_MINUTES, favorFor, favorOfferFor, offerFavor, pendingPackage, pickUpPackage, resolveFavor } from '../systems/Neighborhood';
 import { emptySocialEvents } from '../systems/SocialEvents';
-import { MEAL_HUNGER } from '../systems/Needs';
+import { HUNGER_WARN_BELOW, MEAL_HUNGER, TIRED_WARN_BELOW, WARNING_TEXT } from '../systems/Needs';
 import { offCamera, settleNamed, type StuckWatch } from '../systems/Recovery';
 import { lodOf, updateDue, type LodStamp, type SimLod } from '../systems/NpcVitality';
 import { pickTarget, tileAhead, wallBetween, type Candidate as PickCandidate } from '../systems/Interaction';
@@ -1155,7 +1155,10 @@ export class WorldScene extends Phaser.Scene {
     state.on('story', onStory);
     // LIFE-02 · «Tienes hambre» / «Estás cansado»: el cruce lo decide systems/Needs; aquí sólo la línea discreta.
     // En cola: si coincide con otro anuncio (metro, pelea), sale después en vez de perderse.
-    const onNeedsWarning = (text: string): void => this.services.announcer.queue(text);
+    // GPI-01 · si espera su turno y entretanto has comido o descansado, ya no sale.
+    const onNeedsWarning = (text: string): void => this.services.announcer.queue(text, () =>
+      text === WARNING_TEXT.hunger ? state.hunger < HUNGER_WARN_BELOW : text === WARNING_TEXT.tired ? state.energy < TIRED_WARN_BELOW
+        : text === WARNING_TEXT.starving ? state.starving : true);
     state.on('needs-warning', onNeedsWarning);
     // BIO-03b · un avance de etapa puede cambiar la vida de los que envejecen: se relee (placeCharacters la aplica
     // cuando no se les ve) y, a quien tiene vínculo, la misma línea discreta.
@@ -1641,7 +1644,7 @@ export class WorldScene extends Phaser.Scene {
 
     // MAP-08: fuera, el chaparrón, la tormenta o la niebla frenan el paso; bajo techo, nada.
     const paceState = this.services.state;
-    this.player.weatherPace = (getLocation(paceState.locationId).kind === 'exterior' ? weatherEffects(weatherAt(paceState.day, paceState.hour + paceState.minute / 60)).walkPace : 1) * injuryPace(paceState.injury, paceState.absMinute()) * healthModifiers(paceState.healthValue).speed;
+    this.player.weatherPace = (getLocation(paceState.locationId).kind === 'exterior' ? weatherEffects(weatherAt(paceState.day, paceState.hour + paceState.minute / 60)).walkPace : 1) * injuryPace(paceState.injury, paceState.absMinute()) * healthModifiers(paceState.healthValue, paceState.hunger).speed;
     // Teclas y joystick, al mismo movimiento: las teclas por su lado y el stick, analógico. En bici, la física de systems/Cycling.
     if (paceState.ride.phase !== 'ON_FOOT') this.rideFrame(delta);
     else {
@@ -4134,7 +4137,14 @@ export class WorldScene extends Phaser.Scene {
     const errand = riding ? null : this.alleyTarget();
     if (errand) events.push({ kind: 'alley', x: this.player.x, y: this.player.y - 8, ...errand });
     // Quien atiende un local (personal: vende, da fichas, recibe denuncias): delante del jugador, gana al cliente que paga a su lado.
-    const wrap = (item: Interactable): PickCandidate & { item: Interactable } => ({ id: this.idOf(item), kind: item.kind, ...anchor(item), serves: item.kind === 'npc' && this.attends(item.sprite), item });
+    // GPI-01 · con quien has quedado para hablar ahora (su quedada con charla, en su franja): mirándola, gana al de al lado.
+    const now = this.storyNow();
+    const expected = (id: string): boolean => {
+      const def = STORIES[id];
+      const story = def && this.storyOf(id);
+      return !!def && !!story && talkNow(story, def, now) !== null;
+    };
+    const wrap = (item: Interactable): PickCandidate & { item: Interactable } => ({ id: this.idOf(item), kind: item.kind, ...anchor(item), serves: item.kind === 'npc' && this.attends(item.sprite), expected: item.kind === 'npc' && expected(item.def.id), item });
     // Los puestos del rastro que venden ahora (CAS-03): en el centro de su puesto (dos tiles desde el ancla). Fuera de horario, ninguno.
     const vendors: Interactable[] = stallVendors(loc.id, this.clockNow()).map((s) => {
       const x = (s.tx + 1) * TILE;

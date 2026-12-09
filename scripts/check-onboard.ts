@@ -101,6 +101,13 @@ const roundTrip = (state: object): GameStateData => {
   const s = fresh();
   assert.equal(goal(s, 'conocer', { social: { sara: { encounters: 3 } as never } }), false, 'cruzarse no es conocer');
   assert.equal(goal(s, 'conocer', { social: { sara: { contactExchanged: true, encounters: 3, friendship: 10 } as never } }), true, 'número dado');
+  // SLEEP-01 · quedar no espera a trabajo y alquiler: en cuanto conoces a alguien, el hito «Quedar con alguien» (VID-12)
+  // sale con su pista; el objetivo del HUD (next) sigue siendo uno.
+  assert.equal(onboardProgress(input(s)).social, undefined, 'quedar sale antes de conocer a nadie');
+  const met = onboardProgress(input(s, { social: { sara: { contactExchanged: true, encounters: 3, friendship: 10 } as never } }));
+  assert.equal(met.next, 'trabajo', 'el objetivo del HUD cambia');
+  assert.equal(met.social?.id, 'social', 'conocida Sara, quedar sigue esperando a trabajo y alquiler');
+  assert.match(met.social!.hint, /Invita a un café/, 'con su número, la pista de quedar no dice cómo invitar');
 }
 
 // 7 · Orden alternativo y monotonía: alquiler primero; lo marcado no se desmarca; el tramo acaba con los tres.

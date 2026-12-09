@@ -1,7 +1,7 @@
 // Sin Phaser: lo usan main.ts (HUD), ui/Phone (app Hoy) y scripts/check-week.ts.
 import { OPPORTUNITIES, type OpportunityCond, type OpportunityDef } from '../data/opportunities.ts';
 import { JOBS } from '../data/jobs.ts';
-import { COURSES } from '../data/study.ts';
+import { COURSES, GIGS } from '../data/study.ts';
 import { CATALOGS } from '../data/catalogs.ts';
 import { CHARACTERS, type CharacterDef } from '../data/characters.ts';
 import { STORIES } from '../data/saraStory.ts';
@@ -14,7 +14,7 @@ import { euros } from './Commerce.ts';
 import { fits, startHousing, type HousingState } from './Housing.ts';
 import { owed, startHousehold, type HouseholdState } from './Household.ts';
 import { activePlan, createPhone, type PhoneState } from './Phone.ts';
-import { emptyStudy, passedCourse } from './Study.ts';
+import { emptyStudy, gigStatus, passedCourse } from './Study.ts';
 import type { GameStateData } from '../types/game.ts';
 import { placeOfPoint } from './Places.ts';
 import type { StoryState } from './Story.ts';
@@ -99,6 +99,11 @@ function holds(c: OpportunityCond, input: OpportunityInput): boolean {
     const def = COURSES.find((x) => x.id === c.flyer);
     return !!def?.flyer && def.flyer.flag in (input.flags ?? {}) && input.study.course?.id !== def.id && !passedCourse(input.study, def.id);
   }
+  if ('gig' in c) {
+    const g = GIGS.find((x) => x.id === input.study.gig?.id);
+    const st = g ? gigStatus(g, input.study, input.now) : 'locked';
+    return st === 'offered' || st === 'expired';
+  }
   if ('goal' in c) return !input.household.goal;
   if ('person' in c) return stageOf(c.person, input) === c.stage;
   const u = cheapestUpgrade(input.housing);
@@ -141,9 +146,11 @@ function fill(text: string, input: OpportunityInput, def: OpportunityDef): strin
   const person = def.when.find((c): c is Extract<OpportunityCond, { person: string }> => 'person' in c)?.person
     ?? (def.when.some((c) => 'consequence' in c && c.consequence === 'planton') ? plantonRef(input.consequences) : undefined);
   const card = CATALOGS.find((c) => c.id === 'transport-machine')?.products.find((p) => p.effect && 'issue' in p.effect && p.effect.issue);
+  const gig = GIGS.find((x) => x.id === input.study.gig?.id);
   const hh = (n: number): string => `${String(n).padStart(2, '0')}:00`;
   const values: Record<string, () => string> = {
     empleador: () => job.employer,
+    donde: () => job.ask,
     parada: () => STOPS.find((s) => s.id === job.place)?.name.split(' · ')[0] ?? 'el polígono',
     turno: () => `${lvl.days.map((d) => WEEKDAY_SHORT[WEEK[d]]).join(', ')} de ${hh(lvl.start)} a ${hh(lvl.start + lvl.hours)} por ${euros(lvl.wage)}`,
     curso: () => course.name,
@@ -159,6 +166,8 @@ function fill(text: string, input: OpportunityInput, def: OpportunityDef): strin
     jefe: () => job.manager.split(',')[0],
     nivel: () => next?.title ?? '',
     sueldo: () => (next ? euros(next.wage) : ''),
+    cliente: () => gig?.client.split(',')[0] ?? '',
+    paga: () => (gig ? euros(gig.pay) : ''),
   };
   return text.replace(/\{(\w+)\}/g, (m, k: string) => values[k]?.() ?? m);
 }
@@ -170,6 +179,36 @@ export function opportunityInput(s: GameStateData, now: number): OpportunityInpu
     housing: s.housing ?? startHousing(), cards: s.cards, social: s.social ?? {}, phone: s.phone ?? createPhone(), stories: s.stories ?? {},
     flags: s.events?.eventFlags ?? {}, consequences: s.consequences, roommate: s.roommate, npcLife: s.npcLife,
   };
+}
+
+/** De qué va cada una: trabajo, transporte, estudios, dinero o gente. */
+function familyOf(id: string): string {
+  const c = OPPORTUNITIES.find((d) => d.id === id)?.when[0];
+  if (!c) return id;
+  if ('job' in c || 'promotion' in c || ('consequence' in c && c.consequence === 'work')) return 'trabajo';
+  if ('card' in c) return 'transporte';
+  if ('course' in c || 'flyer' in c || 'gig' in c) return 'estudios';
+  if ('person' in c || ('consequence' in c && c.consequence === 'planton')) return 'gente';
+  return 'dinero';
+}
+
+/**
+ * ESTILOS-01 · Las `n` que caben en Hoy: primero una de cada familia y, si sobra sitio, las siguientes; en el orden de
+ * los datos. Con un corte a secas, las de gente quedaban detrás de los trámites y quien empezaba por las personas no
+ * veía su siguiente paso.
+ */
+export function forToday(list: readonly Opportunity[], n: number): Opportunity[] {
+  const picked = new Set<Opportunity>();
+  for (let round = 0; picked.size < Math.min(n, list.length); round++) {
+    const seen = new Map<string, number>();
+    for (const o of list) {
+      const f = familyOf(o.id);
+      const k = seen.get(f) ?? 0;
+      seen.set(f, k + 1);
+      if (k === round && picked.size < n) picked.add(o);
+    }
+  }
+  return list.filter((o) => picked.has(o));
 }
 
 /** Las oportunidades de ahora, en el orden de los datos. */

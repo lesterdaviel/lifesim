@@ -18,6 +18,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
+// Las reglas reales, no números copiados: el ritmo del hambre (BUG-010) y lo que recupera la cama (SLEEP-01).
+import { HUNGER_EVERY_MIN } from '../../src/systems/Needs.ts';
+import { sleepGain } from '../../src/systems/Health.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const argv = process.argv.slice(2);
@@ -1236,7 +1239,7 @@ async function alleyErrand(h, ev, touch) {
 const needsRead = (h) => h.page(() => {
   const S = lifesim.services, W = lifesim.game.scene.getScene('World'), st = S.state, t = W.nearestInteractable?.();
   return {
-    hunger: st.hunger, mood: st.mood, energy: st.energy, day: st.day, abs: st.absMinute(), last: st.needs.lastMinute, done: st.needs.done, inv: { ...st.wallet.inventory },
+    hunger: st.hunger, mood: st.mood, energy: st.energy, awake: st.awakeMinutes, day: st.day, abs: st.absMinute(), last: st.needs.lastMinute, done: st.needs.done, inv: { ...st.wallet.inventory },
     menu: S.menu.isOpen, title: document.querySelector('.menu__title')?.textContent ?? '', note: document.querySelector('.menu__note')?.textContent ?? '',
     items: S.menu.isOpen ? [...document.querySelectorAll('.menu__item')].filter((l) => l.offsetParent).map((l) => l.textContent.replace(/\s+/g, ' ').trim()) : [],
     dlg: S.dialogue.isOpen, lines: S.dialogue.lines, target: t ? `${t.kind}:${t.name ?? ''}` : null, x: W.player.x, y: W.player.y,
@@ -1323,12 +1326,12 @@ async function needsCase(h, ev, touch) {
     await h.page(() => { const st = lifesim.services.state; st.wallet = { ...st.wallet, inventory: { ...st.wallet.inventory, bread: 2 } }; return true; });
     h.step('fixture: 2 barras de pan');
   }
-  // Nevera con comida: 20 min, una barra menos, hambre −2 por el rato y +40.
+  // Nevera con comida: 20 min, una barra menos, hambre −1 por cada tramo entero de HUNGER_EVERY_MIN del rato y +40.
   const [f0, f1] = await needsDo(h, d, 'Nevera', 1, 'Preparar algo de comer');
-  const steps = Math.floor((f1.abs - f0.last) / 10);
+  const steps = Math.floor((f1.abs - f0.last) / HUNGER_EVERY_MIN);
   ev.push(`nevera: «${f0.items[0]}»; reloj +${f1.abs - f0.abs} min; pan ${f0.inv.bread} → ${f1.inv.bread ?? 0}; hambre ${f0.hunger} → ${f1.hunger} (−${steps} del rato, +40); bienestar ${f0.mood} → ${f1.mood}`);
   ok(f0.items[0].includes('gasta barra de pan'), 'la Nevera no dice qué gasta');
-  ok(f1.abs - f0.abs === 20 && steps === 2 && (f1.inv.bread ?? 0) === f0.inv.bread - 1, 'la Nevera no tarda 20 min o no gasta una barra');
+  ok(f1.abs - f0.abs === 20 && steps >= 1 && (f1.inv.bread ?? 0) === f0.inv.bread - 1, 'la Nevera no tarda 20 min o no gasta una barra');
   ok(f1.hunger === Math.min(100, f0.hunger - steps + 40) && f1.mood === f0.mood && f1.energy === f0.energy, 'la Nevera no suma +40 de hambre o toca otra cosa');
   await alleyDismiss(h, d);
   if (!touch) {
@@ -1344,15 +1347,19 @@ async function needsCase(h, ev, touch) {
     ev.push(`sofá: reloj +${o1.abs - o0.abs}; energía ${o0.energy} → ${o1.energy}; bienestar ${o0.mood} → ${o1.mood}`);
     ok(o1.abs - o0.abs === 30 && o1.energy === Math.min(100, o0.energy + 8) && o1.mood === Math.min(100, o0.mood + 3), 'el sofá no da 30 min, +8 y +3');
     await alleyDismiss(h, d);
-    // Cama · Dormir: 8 h, +70 energía (tope), +5 bienestar con la clave de la noche; F5 no lo repite.
+    // Cama · Dormir: 8 h, la energía según lo despierto (Health.sleepGain, SLEEP-01), +5 bienestar con la clave de la
+    // noche; F5 no lo repite. La cama pide cansancio (energía < 60 o 14 h despierto): el fixture deja 40.
+    await h.page(() => { lifesim.services.state.energy = 40; return true; });
+    h.step('fixture: energía 40');
     await needsHere(h, 18, 3, 'right');
     const [c0, c1] = await needsDo(h, d, 'Cama', 2, 'Dormir (8 h)');
     const night = `sleep:${c1.day}`;
     ev.push(`dormir: reloj +${c1.abs - c0.abs}; energía ${c0.energy} → ${c1.energy}; bienestar ${c0.mood} → ${c1.mood}; clave ${night} ×${c1.done.filter((k) => k === night).length}`);
-    ok(c1.abs - c0.abs === 480 && c1.energy === Math.min(100, c0.energy + 70) && c1.mood === Math.min(100, c0.mood + 5) && c1.done.filter((k) => k === night).length === 1, 'dormir no da 8 h, +70 y +5 una vez');
+    const gain = sleepGain('sleep', 70, c0.energy, c0.awake);
+    ok(c1.abs - c0.abs === 480 && c1.energy === Math.min(100, c0.energy + gain) && c1.mood === Math.min(100, c0.mood + 5) && c1.done.filter((k) => k === night).length === 1, `dormir no da 8 h, +${gain} (${Math.round(c0.awake / 60)} h despierto) y +5 una vez`);
     await alleyReload(h); // con el diálogo del despertar aún abierto: lo guardado es lo de justo después de dormir
     const r = await needsRead(h);
-    const drop = Math.floor((r.abs - c1.last) / 10);
+    const drop = Math.floor((r.abs - c1.last) / HUNGER_EVERY_MIN);
     ev.push(`tras F5: bienestar ${r.mood}, energía ${r.energy}, hambre ${c1.hunger} → ${r.hunger} (reloj +${r.abs - c1.abs}), clave ×${r.done.filter((k) => k === night).length}`);
     ok(r.mood === c1.mood && r.energy === c1.energy && r.done.filter((k) => k === night).length === 1 && r.abs >= c1.abs && r.hunger === Math.max(0, c1.hunger - drop), 'F5 repite el bienestar de dormir o cambia los valores');
     await alleyDismiss(h, d);

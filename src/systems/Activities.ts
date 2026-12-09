@@ -3,6 +3,7 @@ import { ingredientsOf, type ActivityDef } from '../data/activities.ts';
 import { weekIndex } from './Calendar.ts';
 import { euros, produce, spend, type Wallet } from './Commerce.ts';
 import { getItem, ITEMS } from '../data/items.ts';
+import { sleepBlocker } from './Health.ts';
 
 /** LIFE-02: lo que se come de la bolsa en la nevera: la primera comida o ingrediente que se lleve, en el orden de ITEMS. */
 export function bagFood(inventory: Readonly<Record<string, number>> = {}): string | undefined {
@@ -23,6 +24,8 @@ export interface ActivityContext {
   energy: number;
   /** Lo que lleva encima: hace falta si la actividad gasta algo. */
   inventory?: Readonly<Record<string, number>>;
+  /** SLEEP-01 · minutos despierto desde el último sueño en la cama (Health.awakeFor); sin él, como si hiciera mucho. */
+  awake?: number;
 }
 
 /** Lo que cambia al hacerla: el reloj, el dinero y la energía. */
@@ -48,6 +51,11 @@ export function blocker(def: ActivityDef, ctx: ActivityContext): string | null {
   if (r?.days && !r.days.includes(weekIndex(ctx.day))) return 'Hoy no toca.';
   if (r?.start && (t < r.start[0] || t >= r.start[1])) return `Sólo se empieza entre las ${hh(r.start[0])} y las ${hh(r.start[1])}.`;
   if (r?.energy !== undefined && ctx.energy < r.energy) return 'Estás demasiado {cansado|cansada|cansade}.';
+  // SLEEP-01 · la cama y la siesta piden necesidad de descanso, a cualquier hora (sin horario fijo).
+  if (def.id === 'sleep' || def.id === 'nap') {
+    const rested = sleepBlocker(def.id, ctx.energy, ctx.awake ?? Infinity);
+    if (rested) return rested;
+  }
   if (def.cost && ctx.money < def.cost) return `No te llega: cuesta ${euros(def.cost)}.`;
   const missing = ingredientsOf(def).find((c) => (ctx.inventory?.[c.item] ?? 0) < c.qty);
   if (missing) return `Te falta: ${getItem(missing.item).name.toLowerCase()}.`;
