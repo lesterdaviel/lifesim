@@ -54,6 +54,7 @@ import { priceFactor, valueIn, zoneOf } from '../systems/Reputation';
 import { REPUTATION_TRIGGERS } from '../data/reputation';
 import { CATEGORIES, GARMENTS, getGarment, getStore, RESALE_KINDS } from '../data/retail';
 import { applyOutfit, lookOf, OUTFIT_STYLES, saveOutfit, wornStyle, type Look, type OutfitStyle } from '../systems/Outfits';
+import { canChallenge as canChallengeRival, contestDone, DIVISIONS, fame, inContest, rivalGreeting, rivalRound, rivalsOf, SPORTS, type Division, type Sport, type SportRound } from '../systems/SportsLeague';
 import { collectionRows, VALUE_RULE } from '../systems/Collection';
 import {
   ARCADE_GAMES, boardOf, canChallenge, inTournament, levelFor, regularScore, REGULARS, TOURNAMENT, tournamentDone, weekOf as arcadeWeek,
@@ -3375,6 +3376,64 @@ export class Menus {
       if (game) this.openArcade(game);
       else this.run(name, activities[i]);
     }, undefined, note);
+  }
+
+  /**
+   * FUN-03 · Antes de tirar en la pista o en la portería (systems/SportsLeague): un rato libre, un reto a alguien del
+   * barrio (uno por semana y rival, sin coste) o, en su día y su hora, el concurso de una división (se paga al empezar).
+   * Enseña la pizarra de la semana, tu récord con cada rival y lo que se sabe de ti. `pick` recibe la ronda (o nada).
+   */
+  openSports(sport: Sport, pick: (round?: SportRound) => void, spotBase?: number): void {
+    const { state, menu } = this.services;
+    const def = SPORTS[sport];
+    const s = state.sports;
+    const week = Math.floor((state.day - 1) / 7);
+    const rivals = rivalsOf(sport);
+    const open = inContest(sport, state.day, state.hour);
+    const done = contestDone(s, sport, state.day);
+    const divisions = Object.keys(DIVISIONS) as Division[];
+    const options: MenuOption[] = [{ label: 'Un rato libre', detail: 'sin contar' }];
+    for (const r of rivals) {
+      const rec = s.record[`${r.npc}:${sport}`];
+      options.push({
+        label: `Retar a ${getNpc(r.npc).name}`, detail: `${def.shots} tiros${rec ? ` · vais ${rec.won}–${rec.lost}` : ''}`,
+        disabled: canChallengeRival(s, r.npc, sport, state.day) ? undefined : `Ya le retaste esta semana (${s.challenges[`${r.npc}:${sport}:${week}`] === 'won' ? 'ganaste' : 'perdiste'}).`,
+      });
+    }
+    for (const d of divisions) {
+      const div = DIVISIONS[d];
+      options.push({
+        label: `Concurso · división ${div.label}`, detail: `${euros(div.fee)} · premios ${div.prizes.map((p) => euros(p)).join(' y ')}`,
+        disabled: done ? 'Ya jugaste el concurso de esta semana.' : open ? undefined : `${def.contest.title}: de ${def.contest.from}:00 a ${def.contest.to}:00.`,
+      });
+    }
+    options.push({ label: 'Nada' });
+    // La pizarra: el concurso de esta semana tal como quedó si ya lo jugaste; si no, cómo van los de la división abierta.
+    const mine = s.contests[`${sport}:${week}`];
+    const board = [
+      ...rivals.map((r) => ({ name: getNpc(r.npc).name, score: mine?.field?.[r.npc] ?? rivalRound(r, sport, s, week, mine?.division ?? 'abierta', 'concurso', spotBase) })),
+      ...(mine ? [{ name: 'Tú', score: mine.score }] : []),
+    ].sort((a, b) => b.score - a.score);
+    const text = [
+      `${def.name}: rondas de ${def.shots} tiros. Entrenar ayuda; no gana solo.`,
+      `Pizarra de la semana${mine ? ` (división ${DIVISIONS[mine.division].label})` : ''}: ${board.map((b, i) => `${i + 1}. ${b.name} ${b.score}`).join(' · ')}.`,
+      s.best[sport] !== undefined ? `Tu mejor ronda: ${s.best[sport]}.` : '',
+      fame(s, sport, state.day),
+    ].filter(Boolean).join(' ');
+    menu.open(def.name, text, options, (i) => {
+      if (i === options.length - 1) return menu.close();
+      if (i === 0) { menu.close(); return pick(); }
+      if (i <= rivals.length) {
+        const npc = rivals[i - 1].npc;
+        // Lo que dice antes, según lo que ha pasado entre los dos; luego, a tirar.
+        menu.close();
+        this.services.dialogue.start(getNpc(npc).name, [rivalGreeting(s, npc, sport)]);
+        this.services.dialogue.once('close', () => pick({ sport, mode: 'challenge', rival: npc }));
+        return;
+      }
+      menu.close();
+      pick({ sport, mode: 'contest', division: divisions[i - 1 - rivals.length] });
+    });
   }
 
   /**

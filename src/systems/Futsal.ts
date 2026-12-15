@@ -28,6 +28,8 @@ export const FUTSAL = {
   postBand: 0.08,
   /** Con el portero encima, esta parte se le escapa igual. */
   keeperSlip: 0.12,
+  /** FUN-03 · Lo que suma como mucho la forma física a lo que se le escapa al portero: ayuda, no gana sola. */
+  skillSlip: 0.1,
   /** Tiempos de la escena (ms): el vuelo más lento y más rápido, y lo que se queda viendo el resultado. */
   slowMs: 900,
   fastMs: 380,
@@ -69,14 +71,16 @@ export const isOpen = (p: Pitch, day: number, hour: number): boolean => weekInde
 export const futsalWeek = (day: number): number => Math.floor((day - 1) / DAYS_PER_WEEK);
 
 /** El resultado de un penalti. Pura: la suerte, inyectada. */
-export function kickOutcome(aim: number, power: number, keeper: number, rng: () => number): Kick {
+export function kickOutcome(aim: number, power: number, keeper: number, rng: () => number, skill = 0): Kick {
   const base = { aim, power, keeper };
   if (power < FUTSAL.weakPower) return { kind: 'weak', scored: false, ...base };
   if (Math.abs(aim) > 1 - FUTSAL.postBand) {
     const kind: KickKind = rng() < 0.5 ? 'post' : 'wide';
     return { kind, scored: false, ...base };
   }
-  if (Math.abs(aim - keeper) <= FUTSAL.keeperReach && rng() >= FUTSAL.keeperSlip) return { kind: 'saved', scored: false, ...base };
+  // FUN-03 · la forma física (systems/SportsLeague.playerSkill, 0–1) le pega más fuerte: algo más se le escapa al portero.
+  const slip = FUTSAL.keeperSlip + FUTSAL.skillSlip * Math.max(0, Math.min(1, skill));
+  if (Math.abs(aim - keeper) <= FUTSAL.keeperReach && rng() >= slip) return { kind: 'saved', scored: false, ...base };
   return { kind: 'goal', scored: true, ...base };
 }
 
@@ -115,10 +119,14 @@ export class PenaltySession {
   /** Tiros de la sesión: la tanda del sábado (FUTSAL.shots) o un partido de liga (systems/League MATCH_SHOTS). */
   readonly shots: number;
 
-  constructor(geometry: Geometry, rng: () => number, shots: number = FUTSAL.shots) {
+  /** FUN-03 · La forma física del jugador (0–1), para kickOutcome. */
+  readonly skill: number;
+
+  constructor(geometry: Geometry, rng: () => number, shots: number = FUTSAL.shots, skill = 0) {
     this.g = geometry;
     this.rng = rng;
     this.shots = shots;
+    this.skill = skill;
   }
 
   /** Cada frame: `aim` es arriba (−1), abajo (1) o nada; `down`, si se está pulsando el botón de chutar. */
@@ -142,7 +150,7 @@ export class PenaltySession {
           this.phase = 'aim';
           this.power = 0;
         } else {
-          const kick = kickOutcome(this.aim, this.power, this.keeperAt, this.rng);
+          const kick = kickOutcome(this.aim, this.power, this.keeperAt, this.rng, this.skill);
           this.last = kick;
           this.taken++;
           this.t = 0;

@@ -235,6 +235,7 @@ import { giftBlocker, giftsIn, giveGift, MEAL, mealBlocker, shareMeal } from '..
 import { secretAt, secretEntry, type SecretSpot } from '../systems/UrbanSecrets';
 import { collectionRows, shelfLines } from '../systems/Collection';
 import { lookRemark } from '../systems/Outfits';
+import { DIVISIONS, fatigueBlocker, playerSkill, roundLabel, settleRound as settleSportRound, SPORTS, type SportRound } from '../systems/SportsLeague';
 import { ARCADE_GAMES, DRILL_LEVEL_PER, levelFor, reactions, settlePlay, TOURNAMENT, type ArcadeGame, type ArcadeMode } from '../systems/ArcadeLeague';
 import { getActivity } from '../data/activities';
 import { URBAN_SECRETS } from '../data/urbanSecrets';
@@ -700,6 +701,8 @@ export class WorldScene extends Phaser.Scene {
     hintAt: number;
     /** CA-05b · partido de liga (systems/League): de MATCH_SHOTS tiros; `against`, los goles del rival hasta ahora. */
     league: (LeagueMatch & { against: number }) | null;
+    /** FUN-03 · reto o concurso (systems/SportsLeague): se liquida al acabar, una vez. */
+    round?: SportRound;
   } | null = null;
   private court: {
     point: string;
@@ -715,6 +718,8 @@ export class WorldScene extends Phaser.Scene {
     needRelease: boolean;
     cue: { text: string; until: number } | null;
     hintAt: number;
+    /** FUN-03 · reto o concurso (systems/SportsLeague): una ronda de SPORTS.basket.shots tiros. */
+    round?: SportRound;
   } | null = null;
   private academyFramed = false;
   /** El ring reservado para un combate (puestos de dentro), hasta `until` (minuto absoluto) o hasta acabar el combate. */
@@ -3654,6 +3659,72 @@ export class WorldScene extends Phaser.Scene {
     return [`${lead} ${afterLine(out.delta, w.station)}`, summary(out.next)];
   }
 
+  /**
+   * FUN-03 · Antes de una ronda de competición: con mucho cansancio no te apuntan (Fitness.fatigue, systems/SportsLeague)
+   * y el concurso se paga al empezar (una ronda cortada no cuenta y no devuelve). Un rato libre (sin `round`), nada.
+   */
+  private chargeRound(round?: SportRound): boolean {
+    if (!round) return true;
+    const { state, dialogue } = this.services;
+    const title = SPORTS[round.sport].name;
+    // La salud, antes de cobrar (HEALTH-01): sin fuerzas no se empieza, y la inscripción no se pierde.
+    const weak = state.exerciseBlocker();
+    if (weak) { dialogue.start(title, [weak]); return false; }
+    const tired = fatigueBlocker(settle(state.fitness, this.absMinute()).fatigue);
+    if (tired) { dialogue.start(title, [tired]); return false; }
+    if (round.mode !== 'contest') return true;
+    const fee = DIVISIONS[round.division ?? 'abierta'].fee;
+    if (state.money < fee) { dialogue.start(title, [`No te llega para la inscripción: ${euros(fee)}.`]); return false; }
+    state.as(`Inscripción · ${SPORTS[round.sport].contest.title}`, () => { state.money = Math.round((state.money - fee) * 100) / 100; });
+    this.persist();
+    return true;
+  }
+
+  /**
+   * FUN-03 · Liquida una ronda una vez (systems/SportsLeague.settleRound): mejor marca, reto (relación y recuerdo con
+   * el rival, y un mensaje si tenéis los números), concurso (premio moderado y, si lo ganas, reputación en el barrio) y
+   * el cansancio que deja (Fitness.fatigue, que baja con las horas). Devuelve lo que se cuenta.
+   */
+  private settleRound(round: SportRound, made: number, attempts: number, spotBase?: number): string[] {
+    const { state } = this.services;
+    const def = SPORTS[round.sport];
+    const r = settleSportRound(state.sports, { ...round, day: state.day, made, attempts, ...(spotBase === undefined ? {} : { spotBase }) });
+    state.sports = r.state;
+    const at = this.absMinute();
+    const f = settle(state.fitness, at);
+    if (r.fatigue) state.fitness = { ...f, fatigue: Math.min(100, f.fatigue + r.fatigue) };
+    if (r.money > 0) state.as(`Premio · ${def.contest.title}`, () => { state.money = Math.round((state.money + r.money) * 100) / 100; });
+    const lines = [`${def.name}: ${made} de ${attempts}${r.personalBest ? ' · ¡tu mejor ronda!' : '.'}`];
+    if (r.challenge) {
+      const name = getNpc(r.challenge.npc).name;
+      const { won, theirs, record } = r.challenge;
+      lines.push(won ? `${name} hizo ${theirs}. Reto ganado (vais ${record.won}–${record.lost}).` : `${name} hizo ${theirs}. Reto perdido (vais ${record.won}–${record.lost}); la semana que viene, revancha.`);
+      const minute = Math.floor(this.services.clock.minuteOfDay);
+      const moment = { day: state.day, hour: Math.floor(minute / 60), minute: minute % 60 };
+      const before = state.socialOf(r.challenge.npc);
+      const closer = applyDelta(before, { friendship: won ? 2 : 1, attraction: 0, trust: 1, romance: 0, mood: 0 });
+      state.setSocialProfile(r.challenge.npc, noteSocialMemory(closer, {
+        kind: 'SHARED_EVENT', ...moment, outcome: won ? 'positive' : 'neutral',
+        note: won ? `le ganaste el reto de ${def.name.toLowerCase()} (${made}–${theirs})` : `te ganó el reto de ${def.name.toLowerCase()} (${theirs}–${made})`,
+      }));
+      if (before.contactExchanged) {
+        const text = won ? `${made} a ${theirs}… vale, hoy eras tú. Pero entreno y vuelvo.` : `${theirs} a ${made} 😎 Cuando quieras, la revancha.`;
+        state.setPhone(postMessage(state.phone, r.challenge.npc, 'them', text, Math.floor(at)), [{ npc: r.challenge.npc, text }]);
+      }
+    } else if (round.mode === 'challenge') lines.push('Ronda sin terminar: el reto no cuenta.');
+    if (r.contest) {
+      const { place, prize, field, title } = r.contest;
+      lines.push(`${def.contest.title}: ${place}.º de ${field.length} (${field.map((x) => `${x.npc ? getNpc(x.npc).name : x.name} ${x.score}`).join(' · ')})${prize ? ` · premio ${euros(prize)}` : ''}.`);
+      if (title) {
+        state.addReputation(reputationZone(state.locationId), REPUTATION_TRIGGERS['contest-won'].delta, `contest:${round.sport}:${Math.floor((state.day - 1) / 7)}`);
+        lines.push('La gente que miraba aplaude; esta semana el nombre de la pizarra es el tuyo.');
+      }
+    } else if (round.mode === 'contest') lines.push('Ronda sin terminar: en el concurso no cuenta.');
+    if (r.fatigue) lines.push('Te deja cansancio en las piernas: descansa antes de la próxima.');
+    this.persist();
+    return lines;
+  }
+
   /** Delante de una canasta: libre, se empieza a tirar; ocupada o sin fuerzas, se dice. */
   private openCourt(target: Extract<Interactable, { kind: 'court' }>): void {
     this.player.halt();
@@ -3671,8 +3742,14 @@ export class WorldScene extends Phaser.Scene {
       this.services.dialogue.start('Canasta', [HUNGRY_TO_TRAIN]);
       return;
     }
+    // FUN-03 · antes de tirar: un rato libre, un reto a alguien del barrio o el concurso del domingo.
+    this.menus.openSports('basket', (round) => this.beginCourt(target, round), target.spot.base);
+  }
+
+  private beginCourt(target: Extract<Interactable, { kind: 'court' }>, round?: SportRound): void {
+    if (this.court || this.workout || !this.chargeRound(round)) return;
     try {
-      this.startCourt(target);
+      this.startCourt(target, round);
     } catch (error) {
       // Sin balón o sin dibujo, un error claro y fuera: nunca se cae a un entrenamiento cualquiera.
       console.error('[basket] no se puede empezar:', error);
@@ -3682,7 +3759,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** Reserva el sitio, va a él mirando a la canasta y crea lo que se ve: el balón, el medidor y la red. */
-  private startCourt(target: Extract<Interactable, { kind: 'court' }>): void {
+  private startCourt(target: Extract<Interactable, { kind: 'court' }>, round?: SportRound): void {
     if (!this.textures.exists('fx-ball')) throw new Error('falta el dibujo del balón (fx-ball)');
     // HEALTH-01: en crítico o inconsciente tampoco se tira a canasta.
     const weak = this.services.state.exerciseBlocker();
@@ -3696,14 +3773,15 @@ export class WorldScene extends Phaser.Scene {
     const hy = (target.spot.hoop.ty + 1) * TILE;
     // El aro está a unos 22 px del suelo de su pie (world/PropArt, drawHoop); las manos, a la altura del pecho.
     const geo: Geometry = { hands: { x: feet.x + 3, y: feet.y - 13 }, rim: { x: hx, y: hy - 22 }, floor: { x: hx, y: hy }, feet };
-    const session = new ShootingSession(target.spot, geo, Math.random, 0.5);
+    // FUN-03 · la forma física de verdad (systems/SportsLeague.playerSkill): ayuda un poco a meter, no gana sola.
+    const session = new ShootingSession(target.spot, geo, Math.random, playerSkill(settle(this.services.state.fitness, this.absMinute())));
     const ball = this.add.image(geo.hands.x, geo.hands.y, 'fx-ball').setOrigin(0.5, 0.5).setVisible(false);
     const meter = this.add.graphics().setDepth(LAYER.overhead);
     const net = this.add.graphics().setDepth(hy + 0.3).setVisible(false);
     net.lineStyle(1, 0xe8eef2, 1);
     net.lineBetween(-4, 0, -2, 6).lineBetween(4, 0, 2, 6).lineBetween(-2, 6, 2, 6).lineBetween(-4, 0, 4, 0);
     net.setPosition(hx, hy - 22);
-    this.court = { point: target.point, spot: target.spot, session, geo, from: { x: this.player.x, y: this.player.y }, ball, meter, net, releasing: false, needRelease: true, cue: null, hintAt: 0 };
+    this.court = { point: target.point, spot: target.spot, session, geo, from: { x: this.player.x, y: this.player.y }, ball, meter, net, releasing: false, needRelease: true, cue: null, hintAt: 0, ...(round ? { round } : {}) };
     this.placeCharacters(0);
     this.prompt.setVisible(false);
     this.player.startTraining(feet.x, feet.y, 'up', 'basket', false, false);
@@ -3732,6 +3810,11 @@ export class WorldScene extends Phaser.Scene {
         c.cue = { text: shotCue(event.shot), until: time + 1_600 };
         if (event.shot.made) this.swayNet(c.net);
         this.persist();
+        // FUN-03 · una ronda de competición acaba sola en el último tiro.
+        if (c.round && c.session.attempts >= SPORTS.basket.shots) {
+          this.finishCourt();
+          return;
+        }
       }
     }
     const pose = c.session.pose();
@@ -3740,7 +3823,7 @@ export class WorldScene extends Phaser.Scene {
     this.drawMeter(c);
     if (time - c.hintAt > 150) {
       c.hintAt = time;
-      const tally = `${c.session.makes}/${c.session.attempts}`;
+      const tally = c.round ? `${roundLabel(c.round)} · ${c.session.makes}/${c.session.attempts} de ${SPORTS.basket.shots}` : `${c.session.makes}/${c.session.attempts}`;
       const live = c.cue && c.cue.until > time ? c.cue.text : c.session.phase === 'charging' ? 'Suelta en la franja verde' : 'Mantén E para cargar y suéltalo para tirar';
       this.services.hint.show(`Canasta · ${c.spot.label} · ${tally} · ${live} · Esc terminar`);
     }
@@ -3790,11 +3873,14 @@ export class WorldScene extends Phaser.Scene {
     c.session.cancel();
     this.destroyCourt(true);
     this.services.hint.hide();
+    // FUN-03 · un reto o un concurso se liquida aquí, una vez (c.releasing ya cierra la puerta a otra llamada).
+    const lines = c.round && attempts > 0 ? this.settleRound(c.round, makes, attempts, c.spot.base) : null;
     this.persist();
     this.player.stopTraining(c.from.x, c.from.y, () => {
       this.court = null;
       this.services.input.setContext({ action: null, back: false, busy: false });
-      if (attempts > 0) this.services.dialogue.start('Canasta', [`Has metido ${makes} de ${attempts}.`, makes * 2 >= attempts ? 'No está mal para un rato en la pista.' : 'Mañana saldrá mejor.']);
+      if (lines) this.services.dialogue.start('Canasta', lines);
+      else if (attempts > 0) this.services.dialogue.start('Canasta', [`Has metido ${makes} de ${attempts}.`, makes * 2 >= attempts ? 'No está mal para un rato en la pista.' : 'Mañana saldrá mejor.']);
     });
   }
 
@@ -3850,8 +3936,15 @@ export class WorldScene extends Phaser.Scene {
       this.services.dialogue.start('Portería', [HUNGRY_TO_TRAIN]);
       return;
     }
+    // Un partido de liga se juega tal cual; la tanda del sábado, antes, FUN-03: libre, reto o concurso.
+    if (league) this.beginPitch(target, league);
+    else this.menus.openSports('penaltis', (round) => this.beginPitch(target, undefined, round));
+  }
+
+  private beginPitch(target: Extract<Interactable, { kind: 'pitch' }>, league?: LeagueMatch, round?: SportRound): void {
+    if (this.pitch || this.court || this.workout || !this.chargeRound(round)) return;
     try {
-      this.startPitch(target, league);
+      this.startPitch(target, league, round);
     } catch (error) {
       console.error('[futsal] no se puede empezar:', error);
       this.destroyPitch();
@@ -3860,7 +3953,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** Reserva el sitio, va a él mirando a la portería y crea lo que se ve: el balón, el portero, el medidor y el marcador. */
-  private startPitch(target: Extract<Interactable, { kind: 'pitch' }>, league?: LeagueMatch): void {
+  private startPitch(target: Extract<Interactable, { kind: 'pitch' }>, league?: LeagueMatch, round?: SportRound): void {
     if (!this.textures.exists('fx-ball')) throw new Error('falta el dibujo del balón (fx-ball)');
     // HEALTH-01: en crítico o inconsciente tampoco se tiran penaltis.
     const weak = this.services.state.exerciseBlocker();
@@ -3874,7 +3967,8 @@ export class WorldScene extends Phaser.Scene {
     // La boca de la portería (world/PropArt, drawFutsalGoal): los palos en x = 2 del tile, de 20 px de fondo,
     // con su centro a 12 px del pie del tile base.
     const geo = { feet, goalCenter: { x: g.tx * TILE + 2, y: (g.ty + 1) * TILE - 12 }, goalHalfHeight: 10 };
-    const session = new PenaltySession(geo, Math.random, league ? MATCH_SHOTS : FUTSAL.shots);
+    // FUN-03 · la forma física de verdad (systems/SportsLeague.playerSkill): ayuda un poco, no gana sola.
+    const session = new PenaltySession(geo, Math.random, league ? MATCH_SHOTS : FUTSAL.shots, playerSkill(settle(this.services.state.fitness, this.absMinute())));
     const look = PASSENGER_LOOKS[0].id;
     showPerson(null, look);
     const keeper = this.add.image(geo.goalCenter.x - 4, session.keeperY(), personTexture(look), personFrame(look, 'left')).setOrigin(0.5, 1);
@@ -3882,7 +3976,7 @@ export class WorldScene extends Phaser.Scene {
     const meter = this.add.graphics().setDepth(LAYER.overhead);
     const score = this.add.text(geo.goalCenter.x, geo.goalCenter.y - 34, '', { fontFamily: 'monospace', fontSize: '8px', color: '#f2ecdc', backgroundColor: '#10141cd9', padding: { x: 2, y: 1 } })
       .setOrigin(0.5, 1).setDepth(LAYER.overhead).setResolution(4);
-    this.pitch = { point: target.point, def: target.pitch, session, from: { x: this.player.x, y: this.player.y }, ball, keeper, look, meter, score, releasing: false, needRelease: true, saved: false, cue: null, hintAt: 0, league: league ? { ...league, against: 0 } : null };
+    this.pitch = { point: target.point, def: target.pitch, session, from: { x: this.player.x, y: this.player.y }, ball, keeper, look, meter, score, releasing: false, needRelease: true, saved: false, cue: null, hintAt: 0, league: league ? { ...league, against: 0 } : null, ...(round ? { round } : {}) };
     this.placeCharacters(0);
     this.prompt.setVisible(false);
     this.player.startTraining(feet.x, feet.y, 'right', 'basket', false, false);
@@ -3940,7 +4034,7 @@ export class WorldScene extends Phaser.Scene {
       const live = c.cue && c.cue.until > time ? c.cue.text : session.phase === 'charging' ? 'Suelta para chutar' : 'Arriba/abajo apunta · mantén E para cargar';
       this.services.hint.show(lg
         ? `Liga · ${half} · Tiro ${shot} de ${session.shots} · ${live} · Esc abandonar (no cuenta)`
-        : `Penaltis · ${session.goals}/${session.taken} de ${session.shots} · ${live} · Esc terminar`);
+        : `Penaltis${c.round ? ` · ${roundLabel(c.round)}` : ''} · ${session.goals}/${session.taken} de ${session.shots} · ${live} · Esc terminar`);
     }
     if (session.phase === 'aim' && this.services.state.energy < FUTSAL.minEnergy) this.finishPitch();
   }
@@ -3992,6 +4086,8 @@ export class WorldScene extends Phaser.Scene {
         leagueLine = `Final: ${lg.team} ${goals} – ${against} ${lg.rival}. ${verdict}. Ya cuenta en la clasificación del tablón.`;
       } else leagueLine = 'Partido sin terminar: no cuenta.';
     }
+    // FUN-03 · un reto o un concurso se liquida aquí, una vez (c.releasing ya cierra la puerta a otra llamada).
+    const roundLines = c.round && taken > 0 ? this.settleRound(c.round, goals, taken) : null;
     c.session.cancel();
     this.destroyPitch(true);
     this.services.hint.hide();
@@ -4000,6 +4096,7 @@ export class WorldScene extends Phaser.Scene {
       this.services.input.setContext({ action: null, back: false, busy: false });
       const best = this.services.state.fitness.futsal?.best ?? goals;
       if (lg) this.services.dialogue.start('Liga del barrio', [leagueLine]);
+      else if (roundLines) this.services.dialogue.start('Portería', [...roundLines, `Mejor de la semana: ${best}.`]);
       else if (taken > 0) this.services.dialogue.start('Portería', [`Has marcado ${goals} de ${taken}. Mejor de la semana: ${best}.`]);
     });
   }
