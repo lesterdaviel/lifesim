@@ -1670,6 +1670,29 @@ body.has-touch .dialogue__choices li {
   color: var(--white);
 }
 
+/* FUN-09 · el álbum de la Cámara: la miniatura en la fila y la foto entera, sin suavizar (es pixel art). */
+.phone__photo-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.phone__thumb {
+  flex: none;
+  width: 48px;
+  height: 32px;
+  image-rendering: pixelated;
+}
+
+.phone__photo {
+  display: block;
+  width: 100%;
+  max-width: 288px;
+  aspect-ratio: 3 / 2;
+  margin: 8px auto 0;
+  image-rendering: pixelated;
+}
+
 .phone__apps {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

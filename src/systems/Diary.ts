@@ -11,7 +11,7 @@ import type { EventOutcome, SocialEventsState } from './SocialEvents.ts';
 
 /** `moment`: FUN-10, una situación urbana (systems/MicroStories) a la que respondiste. */
 /** `discovery`: FUN-05, un secreto del barrio que encontraste (systems/UrbanSecrets). */
-export type DiaryType = 'job-hired' | 'project-done' | 'gathering' | 'life-stage' | 'life-end' | 'npc-life' | 'moment' | 'discovery';
+export type DiaryType = 'job-hired' | 'project-done' | 'gathering' | 'life-stage' | 'life-end' | 'npc-life' | 'moment' | 'discovery' | 'photo';
 
 export interface DiaryEntry {
   id: string;
@@ -38,7 +38,7 @@ export interface Diary {
 export type NewDiaryEntry = Omit<DiaryEntry, 'seq'>;
 
 export const DIARY_MAX = 100;
-const TYPES: readonly DiaryType[] = ['job-hired', 'project-done', 'gathering', 'life-stage', 'life-end', 'npc-life', 'moment', 'discovery'];
+const TYPES: readonly DiaryType[] = ['job-hired', 'project-done', 'gathering', 'life-stage', 'life-end', 'npc-life', 'moment', 'discovery', 'photo'];
 
 export const emptyDiary = (): Diary => ({ v: 1, entries: [], seq: 0 });
 
@@ -116,7 +116,7 @@ export function diaryFromGatherings(before: SocialEventsState | undefined, after
 
 // ------------------------------------------------------------ vista (ui/Phone): texto puro, sin tocar estado
 
-export const DIARY_TYPE_LABEL: Readonly<Record<DiaryType, string>> = { 'job-hired': 'Trabajo', 'project-done': 'Proyecto', gathering: 'Quedada', 'life-stage': 'Etapa', 'life-end': 'Final', 'npc-life': 'Gente', moment: 'Momento', discovery: 'Descubrimiento' };
+export const DIARY_TYPE_LABEL: Readonly<Record<DiaryType, string>> = { 'job-hired': 'Trabajo', 'project-done': 'Proyecto', gathering: 'Quedada', 'life-stage': 'Etapa', 'life-end': 'Final', 'npc-life': 'Gente', moment: 'Momento', discovery: 'Descubrimiento', photo: 'Fotografía' };
 export const GONE_NPC = 'alguien que ya no está en el barrio';
 export const GONE_PLACE = 'un lugar que ya no figura en el mapa';
 

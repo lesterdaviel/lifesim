@@ -960,6 +960,8 @@ export interface GameStateData {
   outfits?: import('../systems/Outfits.ts').OutfitState;
   /** FUN-03 · retos y concursos de canasta y penaltis (systems/SportsLeague). */
   sports?: import('../systems/SportsLeague.ts').SportsState;
+  /** FUN-09 · el álbum de la Cámara y los retos de fotografía (systems/Photos). */
+  photos?: import('../systems/Photos.ts').PhotoState;
   /** VID-13 · edad y etapa (systems/LifeStage). Opcional, sin migración: sin la clave, 25 años desde el día cargado. */
   lifeStage?: import('../systems/LifeStage.ts').LifeStageState;
   /** VID-14 · modo de vida (systems/Biography). Opcional, sin migración: sin la clave, 'free'. */

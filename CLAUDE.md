@@ -11,9 +11,9 @@ Lee `README.md` antes de tocar nada: contiene la arquitectura y el alcance real.
 - **Nada de funcionalidad falsa.** Un gráfico provisional vale; un botón o una
   puerta que no hace nada, no. Si una feature no está implementada, no debe
   existir su afordancia. Excepción registrada (AUD-009, CV-08/CV-09): en el
-  móvil, «Cámara» y «Música» se ven como marcadores, deshabilitados y con
-  «Próximamente»; no son elegibles con teclado ni con el dedo. No se añade
-  ninguna más sin registrarla aquí.
+  móvil, «Música» se ve como marcador, deshabilitado y con «Próximamente»; no
+  es elegible con teclado ni con el dedo («Cámara» ya funciona: FUN-09). No se
+  añade ninguna más sin registrarla aquí.
 - **Sin condicionales por localización.** No `if (location === 'home')`. Calle,
   piso, cafetería, andenes y el segundo distrito salen de la misma `WorldScene`
   alimentada por `data/locations.ts`. Un sitio nuevo es una entrada de datos, y

@@ -34,6 +34,7 @@ import { destinationsFrom, getStop } from '../systems/Transit';
 import { getLocation } from '../systems/LocationSystem';
 import { happeningLine, happenings, hoursText } from '../systems/PopUps';
 import { diaryDetail, diaryRow, sortedEntries } from '../systems/Diary';
+import { caption, deletePhoto, PHOTO_LIMITS, progress } from '../systems/Photos';
 import { daysToAdvance, stageOf } from '../systems/LifeStage';
 import { identityLine, pron } from '../systems/PlayerIdentity';
 import { rentsOf } from '../systems/Housing';
@@ -76,6 +77,8 @@ export interface PhoneHost {
   typing?(on: boolean): void;
   /** BICI-02 · abre el mapa donde está tu bici. */
   locateBike?(): void;
+  /** FUN-09 · cierra el móvil y abre el visor de la cámara sobre la calle (WorldScene). */
+  takePhoto?(): void;
 }
 
 type Screen =
@@ -83,7 +86,8 @@ type Screen =
   | { app: 'money' } | { app: 'pay'; bill: string; period: number } | { app: 'goals' } | { app: 'study' } | { app: 'today' }
   | { app: 'notes' } | { app: 'note'; id: string } | { app: 'reputation' } | { app: 'weather' }
   | { app: 'credit' } | { app: 'loan' } | { app: 'loan-close' } | { app: 'projects' }
-  | { app: 'diary' } | { app: 'diary-entry'; id: string };
+  | { app: 'diary' } | { app: 'diary-entry'; id: string }
+  | { app: 'camera' } | { app: 'photo'; id: string; confirm?: true };
 
 /** Un identificador que no se repite entre recargas (el del mensaje o la nota). */
 const freshId = (): string => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -358,6 +362,7 @@ export class PhoneScreen {
     else if (s.app === 'loan-close') this.go({ app: 'loan' });
     else if (s.app === 'note') this.go({ app: 'notes' });
     else if (s.app === 'diary-entry') this.go({ app: 'diary' });
+    else if (s.app === 'photo') this.go({ app: 'camera' });
     else this.go({ app: 'home' });
   }
 
@@ -486,6 +491,8 @@ export class PhoneScreen {
     else if (s.app === 'weather') this.renderWeather();
     else if (s.app === 'diary') this.renderDiary();
     else if (s.app === 'diary-entry') this.renderDiaryEntry(s.id);
+    else if (s.app === 'camera') this.renderCamera();
+    else if (s.app === 'photo') this.renderPhoto(s.id, !!s.confirm);
     else this.renderThread(s.npc);
     this.selected = Math.min(Math.max(0, keep), Math.max(0, this.items.length - 1));
     this.mark();
@@ -528,7 +535,8 @@ export class PhoneScreen {
     // BICI-02 · sólo con bici propia (sin ella no hay nada que localizar): abre el mapa donde la dejaste.
     const host = this.host;
     if (host?.locateBike && playerBike(this.state.bikes)) app('⚲', 'Mi bici', () => host.locateBike!());
-    app('◉', 'Cámara', null);
+    // FUN-09 · la cámara del móvil: hacer fotos de la calle y el álbum con sus retos (systems/Photos).
+    app('◉', 'Cámara', () => this.go({ app: 'camera' }));
     app('♪', 'Música', null);
     // VID-13 · edad, etapa y cuándo se puede cumplir el siguiente (el calendario de casa).
     const ls = this.state.lifeStage;
@@ -1368,6 +1376,81 @@ export class PhoneScreen {
       ul.append(li);
     }
     this.screenEl.replaceChildren(ul);
+  }
+
+  /**
+   * FUN-09 · La Cámara: hacer una foto (el visor sobre la calle), los retos y el álbum, de la más nueva a la más vieja.
+   * Cada foto guarda dónde, cuándo y qué salía; se abre para verla y borrarla.
+   */
+  private renderCamera(): void {
+    this.titleEl.textContent = 'Cámara';
+    const album = this.state.photos;
+    const ul = el('ul', 'phone__list');
+    const host = this.host;
+    if (host?.takePhoto) {
+      const b = el('button', 'phone__row phone__row--button') as HTMLButtonElement;
+      b.type = 'button';
+      b.append(rowText('Hacer una foto', `${album.photos.length} de ${PHOTO_LIMITS.max} en el álbum`));
+      this.item(b, () => host.takePhoto!());
+      const li = el('li', '');
+      li.append(b);
+      ul.append(li);
+    }
+    for (const p of progress(album)) {
+      const li = el('li', 'phone__row phone__row--wrap');
+      li.append(rowText(`${p.done ? '✓' : '○'} Reto · ${p.def.name}`, `${p.note} · ${p.def.how}`));
+      ul.append(li);
+    }
+    for (const p of [...album.photos].reverse()) {
+      const b = el('button', 'phone__row phone__row--button phone__row--wrap phone__photo-row') as HTMLButtonElement;
+      b.type = 'button';
+      if (p.thumb) {
+        const img = el('img', 'phone__thumb') as HTMLImageElement;
+        img.src = p.thumb;
+        img.alt = p.place;
+        b.append(img);
+      }
+      b.append(rowText(p.place, `${formatDateShort(p.day)} · ${String(Math.floor(p.minute / 60)).padStart(2, '0')}:${String(p.minute % 60).padStart(2, '0')}${p.tags.length ? ` · ${p.tags.join(', ')}` : ''}`));
+      this.item(b, () => this.go({ app: 'photo', id: p.id }));
+      const li = el('li', '');
+      li.append(b);
+      ul.append(li);
+    }
+    if (!album.photos.length) ul.append(el('li', 'phone__empty', 'Aún no hay fotos. Encuadra algo de la calle: un edificio, la gente, la luz de la tarde.'));
+    this.screenEl.replaceChildren(ul);
+  }
+
+  /** FUN-09 · Una foto: la imagen, dónde, cuándo y qué salía; borrarla pide un segundo toque. */
+  private renderPhoto(id: string, confirm: boolean): void {
+    this.titleEl.textContent = 'Foto';
+    const p = this.state.photos.photos.find((x) => x.id === id);
+    if (!p) {
+      this.screenEl.replaceChildren(el('p', 'phone__empty', 'Esta foto ya no está en el álbum.'));
+      return;
+    }
+    const nodes: HTMLElement[] = [];
+    if (p.thumb) {
+      const img = el('img', 'phone__photo') as HTMLImageElement;
+      img.src = p.thumb;
+      img.alt = p.place;
+      nodes.push(img);
+    }
+    nodes.push(el('p', 'phone__greeting', caption(p, formatDate)));
+    const b = el('button', 'phone__row phone__row--button') as HTMLButtonElement;
+    b.type = 'button';
+    b.append(rowText(confirm ? 'Sí, borrarla' : 'Borrar la foto', confirm ? 'no se puede deshacer' : ''));
+    this.item(b, () => {
+      if (!confirm) return this.go({ app: 'photo', id, confirm: true });
+      this.state.photos = deletePhoto(this.state.photos, id);
+      this.host?.persist();
+      this.go({ app: 'camera' });
+    });
+    const ul = el('ul', 'phone__list');
+    const li = el('li', '');
+    li.append(b);
+    ul.append(li);
+    nodes.push(ul);
+    this.screenEl.replaceChildren(...nodes);
   }
 
   private renderDiaryEntry(id: string): void {

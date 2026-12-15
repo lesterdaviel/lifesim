@@ -214,7 +214,9 @@ import { Works } from '../systems/Works';
 import { WorksView } from '../world/WorksView';
 import { StringLightsView } from '../world/StringLights';
 import { DEBUG } from '../config/debug';
-import { isRainy, weatherAt, weatherEffects } from '../systems/Weather';
+import { isRainy, weatherAt, weatherEffects, weatherLabel } from '../systems/Weather';
+import { hasCamera } from '../systems/Study';
+import { addPhoto, caption, CHALLENGES, PHOTO_LIMITS, SKILL_PER_CHALLENGE, subjectsOf, thumbOk, type CameraKind, type FrameContext } from '../systems/Photos';
 import { ChatLog, Conversation, placeOf, weatherKind, type ChatTurn } from '../systems/Chat';
 import {
   applyDelta,
@@ -322,6 +324,32 @@ function kickCue(kick: PenaltyKick): string {
 }
 
 /** Lo que se dice de un tiro, sin más: dentro (limpio o rebotado) o fuera (y por dónde). */
+/** FUN-09 · Lo que tiene nombre propio en una foto aunque no sea un edificio: monumentos, fuentes, quioscos… */
+const LANDMARKS: Partial<Record<string, string>> = {
+  fountain: 'la fuente', monument: 'el monumento', 'poster-column': 'la columna de carteles', kiosk: 'el quiosco',
+  'ice-cream-kiosk': 'el quiosco de helados', neon: 'un neón', 'street-lamp-art': 'una farola de forja', altarpiece: 'el retablo',
+  'flag-pole': 'el mástil del estadio', 'skate-ramp': 'la rampa de skate', 'flower-bed': 'un parterre de flores', 'bed-tree': 'un árbol de la plaza',
+};
+
+/**
+ * FUN-09 · La miniatura de una foto: a PHOTO_LIMITS (96 × 64), sin suavizar, en JPEG; si aun así se pasa del tamaño
+ * permitido, con menos calidad; y si tampoco, sin miniatura (la foto se guarda con sus datos igual).
+ */
+function thumbnailOf(img: HTMLImageElement): string | undefined {
+  const canvas = document.createElement('canvas');
+  canvas.width = PHOTO_LIMITS.thumbW;
+  canvas.height = PHOTO_LIMITS.thumbH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return undefined;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  for (const q of [0.7, 0.5, 0.35]) {
+    const url = canvas.toDataURL('image/jpeg', q);
+    if (thumbOk(url)) return url;
+  }
+  return undefined;
+}
+
 function shotCue(shot: Shot): string {
   switch (shot.kind) {
     case 'swish': return '¡Limpia!';
@@ -721,6 +749,8 @@ export class WorldScene extends Phaser.Scene {
     /** FUN-03 · reto o concurso (systems/SportsLeague): una ronda de SPORTS.basket.shots tiros. */
     round?: SportRound;
   } | null = null;
+  /** FUN-09 · el visor de la cámara: el marco (centro en px del mundo) que se mueve sobre la calle; el jugador, quieto. */
+  private viewfinder: { g: Phaser.GameObjects.Graphics; cx: number; cy: number; w: number; h: number; hintAt: number; shooting: boolean } | null = null;
   private academyFramed = false;
   /** El ring reservado para un combate (puestos de dentro), hasta `until` (minuto absoluto) o hasta acabar el combate. */
   private ringHold: { location: string; until: number; points: Set<string> } | null = null;
@@ -1209,6 +1239,8 @@ export class WorldScene extends Phaser.Scene {
         if (read !== phone) this.services.state.setPhone(read);
       },
       persist: () => this.persist(),
+      // FUN-09 · «Hacer una foto»: se cierra el móvil y sale el visor sobre la calle.
+      takePhoto: () => this.openViewfinder(),
       // BICI-02 · «Mi bici»: el mapa del sitio donde la dejaste, centrado en ella.
       locateBike: () => {
         const bike = RideSys.playerBike(this.services.state.bikes);
@@ -1642,6 +1674,10 @@ export class WorldScene extends Phaser.Scene {
     }
     if (this.player.isSeating) {
       this.updateSeated(time);
+      return;
+    }
+    if (this.viewfinder) {
+      this.updateViewfinder(time, delta);
       return;
     }
     if (this.court) {
@@ -3723,6 +3759,141 @@ export class WorldScene extends Phaser.Scene {
     if (r.fatigue) lines.push('Te deja cansancio en las piernas: descansa antes de la próxima.');
     this.persist();
     return lines;
+  }
+
+  /**
+   * FUN-09 · El visor de la cámara: un marco 3:2 sobre lo que se ve, que se mueve con las flechas (o el joystick) sin
+   * mover al jugador; E (o el botón de acción) dispara y Esc lo cierra. Andando y sin nada entre manos.
+   */
+  private openViewfinder(): void {
+    const { state, dialogue, phone } = this.services;
+    phone.close();
+    if (this.viewfinder) return;
+    if (this.court || this.pitch || this.workout || this.player.isSeating || this.player.isBusyTraining) {
+      dialogue.start('Cámara', ['Ahora tienes las manos ocupadas.']);
+      return;
+    }
+    if (state.ride.phase !== 'ON_FOOT') {
+      dialogue.start('Cámara', ['Bájate antes: así sólo saldría movida.']);
+      return;
+    }
+    this.player.halt();
+    const view = this.cameras.main.worldView;
+    const w = Math.round(Math.min(8 * TILE, view.width * 0.8));
+    const h = Math.round(Math.min(w / 1.5, view.height * 0.7));
+    const g = this.add.graphics().setDepth(LAYER.overhead + 1);
+    this.viewfinder = { g, cx: this.player.x, cy: this.player.y - TILE, w, h, hintAt: 0, shooting: false };
+    this.prompt.setVisible(false);
+  }
+
+  private closeViewfinder(): void {
+    this.viewfinder?.g.destroy();
+    this.viewfinder = null;
+    this.services.hint.hide();
+    this.services.input.setContext({ action: null, back: false, busy: false });
+  }
+
+  private updateViewfinder(time: number, delta: number): void {
+    const v = this.viewfinder!;
+    if (v.shooting) return;
+    this.services.input.setContext({ action: 'Disparar', back: true, busy: false });
+    if (this.pressedAny(['cancel', 'cancelAlt'])) return this.closeViewfinder();
+    const dx = (this.held('right') || this.held('rightAlt') ? 1 : 0) - (this.held('left') || this.held('leftAlt') ? 1 : 0);
+    const dy = (this.held('down') || this.held('downAlt') ? 1 : 0) - (this.held('up') || this.held('upAlt') ? 1 : 0);
+    const view = this.cameras.main.worldView;
+    const step = 0.16 * delta;
+    v.cx = Phaser.Math.Clamp(v.cx + dx * step, view.x + v.w / 2, view.right - v.w / 2);
+    v.cy = Phaser.Math.Clamp(v.cy + dy * step, view.y + v.h / 2, view.bottom - v.h / 2);
+    const x = v.cx - v.w / 2;
+    const y = v.cy - v.h / 2;
+    // El marco: esquinas y la cruz del centro, en claro con sombra, sin tapar lo que se encuadra.
+    const g = v.g.clear();
+    const c = 10;
+    for (const [color, o] of [[0x10141c, 1], [0xf2ecdc, 0]] as const) {
+      g.lineStyle(2, color, 0.9);
+      g.strokeRect(x + o, y + o, c, 0).strokeRect(x + o, y + o, 0, c);
+      g.strokeRect(x + v.w - c + o, y + o, c, 0).strokeRect(x + v.w + o, y + o, 0, c);
+      g.strokeRect(x + o, y + v.h + o, c, 0).strokeRect(x + o, y + v.h - c + o, 0, c);
+      g.strokeRect(x + v.w - c + o, y + v.h + o, c, 0).strokeRect(x + v.w + o, y + v.h - c + o, 0, c);
+      g.strokeRect(v.cx - 3 + o, v.cy + o, 6, 0).strokeRect(v.cx + o, v.cy - 3 + o, 0, 6);
+    }
+    if (time - v.hintAt > 200) {
+      v.hintAt = time;
+      const ctx = this.frameContext(v);
+      const sees = subjectsOf(ctx);
+      this.services.hint.show(`Cámara · ${sees.length ? sees.slice(0, 3).join(', ') : 'la calle'} · flechas encuadran · E dispara · Esc cerrar`);
+    }
+    if (this.pressedAny(['interact'])) this.shoot(v);
+  }
+
+  /** FUN-09 · Lo que hay en el marco ahora: edificios, sitios con nombre, gente con nombre y algo que esté pasando. */
+  private frameContext(v: NonNullable<typeof this.viewfinder>): FrameContext {
+    const { state } = this.services;
+    const loc = getLocation(state.locationId);
+    const r = new Phaser.Geom.Rectangle(v.cx - v.w / 2, v.cy - v.h / 2, v.w, v.h);
+    const inTiles = (tx: number, ty: number, w = 1, h = 1): boolean => Phaser.Geom.Rectangle.Overlaps(r, new Phaser.Geom.Rectangle(tx * TILE, ty * TILE, w * TILE, h * TILE));
+    const buildings = (loc.buildings ?? []).filter((b) => b.front && inTiles(b.tx, b.ty, b.w, b.h)).map((b) => b.name);
+    const landmarks = [...new Set(loc.props.filter((p) => LANDMARKS[p.kind] && inTiles(p.tx, p.ty, PROPS[p.kind].tilesWide ?? 1, PROPS[p.kind].tilesHigh)).map((p) => LANDMARKS[p.kind]!))];
+    const people = [...new Set([
+      ...this.characters.filter((c) => c.sprite.visible && r.contains(c.sprite.x, c.sprite.y)).map((c) => getNpc(c.def.npc).name),
+      ...this.interactables.flatMap((i) => (i.kind === 'npc' && i.sprite.visible && r.contains(i.sprite.x, i.sprite.y) ? [i.def.name] : [])),
+    ])];
+    const at = { tx: Math.floor(v.cx / TILE), ty: Math.floor(v.cy / TILE) };
+    const event = this.streetEvents.find((e) => e.noticedFrom(at))?.def.name
+      ?? this.emergencies.find((e) => e.noticedFrom(at))?.def.name
+      ?? this.protests.find((p) => p.closing)?.def.name;
+    const hour = state.hour + state.minute / 60;
+    const district = LOCATION_DISTRICT[state.locationId];
+    const outdoor = !!district && !state.locationId.endsWith('-station');
+    return { buildings, landmarks, people, ...(event ? { event } : {}), hour, outdoor, rain: isRainy(weatherAt(state.day, hour).sky) };
+  }
+
+  /** FUN-09 · Disparar: la miniatura del marco (pequeña, JPEG), su contexto y los retos; un minuto de reloj. */
+  private shoot(v: NonNullable<typeof this.viewfinder>): void {
+    const { state, dialogue, clock } = this.services;
+    v.shooting = true;
+    const ctx = this.frameContext(v);
+    const cam = this.cameras.main;
+    const sx = Math.round((v.cx - v.w / 2 - cam.worldView.x) * cam.zoom + cam.x);
+    const sy = Math.round((v.cy - v.h / 2 - cam.worldView.y) * cam.zoom + cam.y);
+    v.g.setVisible(false);
+    const done = (thumb?: string): void => {
+      const minute = Math.floor(clock.minuteOfDay);
+      const inv = state.wallet.inventory;
+      const camera: CameraKind = (inv['rastro-camera-slr'] ?? 0) > 0 || hasCamera(state.study) ? 'réflex' : (inv['rastro-camera'] ?? 0) > 0 ? 'compacta' : 'móvil';
+      const loc = getLocation(state.locationId);
+      const r = addPhoto(state.photos, {
+        day: state.day, minute, location: loc.id, ...(LOCATION_DISTRICT[loc.id] ? { district: LOCATION_DISTRICT[loc.id] } : {}),
+        place: loc.name, weather: weatherLabel(weatherAt(state.day, minute / 60)), camera, context: ctx, ...(thumb ? { thumb } : {}),
+      });
+      this.closeViewfinder();
+      if (!r.ok) return dialogue.start('Cámara', [r.message]);
+      state.photos = r.state;
+      clock.advanceMinutes(1);
+      const lines = [`Clic. ${caption(r.photo!, formatDate)}.`];
+      if (r.completed.length) {
+        // Reconocimiento: el reto queda en el diario, se nota en el ánimo y se aprende algo de fotografía (systems/Study).
+        const names = r.completed.map((id) => CHALLENGES.find((c) => c.id === id)!.name);
+        lines.push(`Reto cumplido: ${names.join(', ')}.`);
+        const study = state.study;
+        const k = study.skills.foto ?? 0;
+        state.setStudy({ ...study, skills: { ...study.skills, foto: Math.min(100, k + SKILL_PER_CHALLENGE * r.completed.length) } });
+        state.addMood(2 * r.completed.length, `foto:${r.completed.join(',')}`);
+        state.noteDiaryEntries(r.completed.map((id) => ({ id: `foto:${id}`, type: 'photo' as const, at: this.absMinute(), title: `Reto de fotografía: ${CHALLENGES.find((c) => c.id === id)!.name}`, npcs: [], place: loc.id })));
+        if (Object.keys(r.state.done).length === CHALLENGES.length) lines.push('Los cinco retos: ya tienes ojo. Un curso de fotografía o un encargo te sacarían partido.');
+      }
+      this.persist();
+      dialogue.start('Cámara', lines);
+    };
+    try {
+      // Phaser copia esa zona de la pantalla en el siguiente render (sin el marco, ya oculto).
+      this.game.renderer.snapshotArea(sx, sy, Math.round(v.w * cam.zoom), Math.round(v.h * cam.zoom), (img) => {
+        done(img instanceof HTMLImageElement ? thumbnailOf(img) : undefined);
+      });
+    } catch (error) {
+      console.error('[cámara] sin miniatura:', error);
+      done();
+    }
   }
 
   /** Delante de una canasta: libre, se empieza a tirar; ocupada o sin fuerzas, se dice. */
