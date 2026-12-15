@@ -54,6 +54,10 @@ import { priceFactor, valueIn, zoneOf } from '../systems/Reputation';
 import { REPUTATION_TRIGGERS } from '../data/reputation';
 import { CATEGORIES, getGarment, getStore, RESALE_KINDS } from '../data/retail';
 import { collectionRows, VALUE_RULE } from '../systems/Collection';
+import {
+  ARCADE_GAMES, boardOf, canChallenge, inTournament, levelFor, regularScore, REGULARS, TOURNAMENT, tournamentDone, weekOf as arcadeWeek,
+  type ArcadeGame, type ArcadeMode,
+} from '../systems/ArcadeLeague';
 import { agreedPrice, haggle, HAGGLE_OFFERS, markHaggled, markSold, MOOD_BY_VENDOR, rareStatus } from '../systems/Rastro';
 import * as PlayerStall from '../systems/PlayerStall';
 import { PLAYER_STALL } from '../data/playerStall';
@@ -134,6 +138,8 @@ export interface MenuHost {
   movedHome(): void;
   /** Vuelve a pintar las bicis aparcadas de aquí según state.bikes (prestada o recogida la de empresa). */
   syncBikes(): void;
+  /** FUN-01 · echa una partida en esa máquina del salón (systems/ArcadeLeague): libre, un reto o el torneo. */
+  playArcade(game: ArcadeGame, mode: ArcadeMode, rival?: string): void;
 }
 
 /**
@@ -3299,8 +3305,46 @@ export class Menus {
         menu.close();
         return;
       }
-      this.run(name, activities[i]);
+      // FUN-01 · las máquinas de ritmo y de lucha se juegan de verdad (systems/ArcadeLeague): su menú.
+      const game = (Object.keys(ARCADE_GAMES) as ArcadeGame[]).find((g) => ARCADE_GAMES[g].activity === activities[i].id);
+      if (game) this.openArcade(game);
+      else this.run(name, activities[i]);
     }, undefined, note);
+  }
+
+  /**
+   * FUN-01 · Una máquina del salón: jugar (sube de nivel con tu récord), retar a un habitual a superar su récord de la
+   * semana, el torneo de los sábados por la tarde y la clasificación local. Se paga al empezar (WorldScene.playArcade).
+   */
+  openArcade(game: ArcadeGame, note = ''): void {
+    const { state, menu } = this.services;
+    const def = ARCADE_GAMES[game];
+    const s = state.arcade;
+    const week = arcadeWeek(state.day);
+    const price = getActivity(def.activity).cost ?? 0;
+    const board = boardOf(s, game, week);
+    const tourney = inTournament(state.day, state.hour * 60 + state.minute);
+    const options: MenuOption[] = [{ label: `Jugar · nivel ${levelFor(s, game) + 1}`, detail: `${euros(price)} · récord ${s.best[game] ?? '—'}` }];
+    for (const r of REGULARS) {
+      const name = getNpc(r.npc).name;
+      options.push({
+        label: `Retar a ${name}`, detail: `supera ${regularScore(r, game, week, s)} · ${euros(price)}`,
+        disabled: canChallenge(s, r.npc, game, state.day) ? undefined : `Ya le retaste esta semana (${s.challenges[`${r.npc}:${game}:${week}`] === 'won' ? 'ganaste' : 'perdiste'}).`,
+      });
+    }
+    options.push({
+      label: 'Torneo del sábado', detail: `${euros(TOURNAMENT.fee)} · premios ${TOURNAMENT.prizes.map((p) => euros(p)).join(', ')}`,
+      disabled: tournamentDone(s, state.day) ? 'Ya jugaste el torneo de esta semana.' : tourney ? undefined : 'Los sábados de 18:00 a 21:00.',
+    });
+    options.push({ label: 'Nada' });
+    const table = board.map((r, i) => `${i + 1}. ${r.name} ${r.score}`).join(' · ');
+    const text = note || `${def.name}. ${def.drill === 'steps' ? 'Pasos con 1, 2 y 3; pie de apoyo con J y K, a tiempo con la flecha.' : 'Jab con J, directo con K y la guardia arriba cuando lo pida, a tiempo.'} Clasificación de la semana: ${table}.`;
+    menu.open(def.name, text, options, (i) => {
+      menu.close();
+      if (i === 0) this.host.playArcade(game, 'free');
+      else if (i <= REGULARS.length) this.host.playArcade(game, 'challenge', REGULARS[i - 1].npc);
+      else if (i === REGULARS.length + 1) this.host.playArcade(game, 'tournament');
+    });
   }
 
   /**

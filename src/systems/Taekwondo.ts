@@ -67,6 +67,11 @@ export const DANCE_PATTERNS: Readonly<Record<string, { gap: number; steps: reado
     gap: 1_500,
     steps: [['sway', 'L'], ['sway', 'R'], ['back', 'L'], ['back', 'R'], ['sway', 'L'], ['sway', 'R'], ['turn', 'R'], ['turn', 'L']],
   },
+  // FUN-01 · la máquina de ritmo del salón recreativo (systems/ArcadeLeague): doce pasos, más deprisa que la clase.
+  'arcade-rhythm': {
+    gap: 1_200,
+    steps: [['sway', 'L'], ['sway', 'R'], ['back', 'L'], ['turn', 'R'], ['sway', 'R'], ['back', 'R'], ['turn', 'L'], ['sway', 'L'], ['back', 'L'], ['sway', 'R'], ['turn', 'R'], ['back', 'R']],
+  },
   'dance-choreo': {
     gap: 1_050,
     steps: [['sway', 'R'], ['back', 'L'], ['turn', 'R'], ['sway', 'L'], ['sway', 'R'], ['back', 'R'], ['turn', 'L'], ['back', 'L'], ['sway', 'R'], ['turn', 'R'], ['sway', 'L'], ['turn', 'L']],

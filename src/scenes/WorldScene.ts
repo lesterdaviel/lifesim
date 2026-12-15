@@ -232,6 +232,8 @@ import { NAMED_VOICES } from '../data/chatNamed';
 import { getItem } from '../data/items';
 import { giftBlocker, giftsIn, giveGift, MEAL, mealBlocker, shareMeal } from '../systems/Gifts';
 import { secretAt, secretEntry, type SecretSpot } from '../systems/UrbanSecrets';
+import { ARCADE_GAMES, DRILL_LEVEL_PER, levelFor, reactions, settlePlay, TOURNAMENT, type ArcadeGame, type ArcadeMode } from '../systems/ArcadeLeague';
+import { getActivity } from '../data/activities';
 import { URBAN_SECRETS } from '../data/urbanSecrets';
 import { INIT_SLOT, activePlan, lineFor, markRead, saveNote, tierOf, phoneTick, planFromTalk, postMessage, sendMessage, statusOf, whenLabel, type NpcStatus, type PhoneActionId, type PhoneEnv, type PhoneNews, type PhoneResult } from '../systems/Phone';
 import { zoneAt } from '../systems/Zones';
@@ -721,7 +723,7 @@ export class WorldScene extends Phaser.Scene {
   private approachTo: TilePoint | null = null;
   /** DEC-06 · el punto del probador en que está el jugador (va en `claimed`); null fuera. */
   private fittingRoom: string | null = null;
-  private workout: { point: string; station: StationId; intensity: Intensity; minutes: number; startMinute: number; from: Vec2; releasing: boolean; hintAt: number; mates: Set<string>; kicks?: KickState } | null = null;
+  private workout: { point: string; station: StationId; intensity: Intensity; minutes: number; startMinute: number; from: Vec2; releasing: boolean; hintAt: number; mates: Set<string>; kicks?: KickState; arcade?: { game: ArcadeGame; mode: ArcadeMode; rival?: string; level: number } } | null = null;
   /** Un interactuable estable por persona del local: el indicador de E no se reinicia cada frame. */
   private crowdTargets = new WeakMap<Character, Interactable>();
   /** Compras, bolsa, destino del tren y sitios sin mapa. */
@@ -952,6 +954,7 @@ export class WorldScene extends Phaser.Scene {
       refreshHome: () => this.refreshHome(),
       movedHome: () => this.movedHome(),
       syncBikes: () => this.syncBikes(),
+      playArcade: (game, mode, rival) => this.playArcade(game, mode, rival),
     });
 
     this.physics.add.collider(this.player, built.solids);
@@ -3306,6 +3309,97 @@ export class WorldScene extends Phaser.Scene {
       });
   }
 
+  /**
+   * FUN-01 · Una partida en una máquina del salón (systems/ArcadeLeague): se paga, el jugador se planta en el puesto
+   * libre más cercano de esa máquina y se juega con el mismo motor y el mismo panel que las clases (systems/Taekwondo,
+   * ui/KickDrill), al nivel de su récord. Lo liquida finishArcade.
+   */
+  private playArcade(game: ArcadeGame, mode: ArcadeMode, rival?: string): void {
+    if (this.workout) return;
+    const { state, dialogue } = this.services;
+    const def = ARCADE_GAMES[game];
+    const loc = getLocation(state.locationId);
+    const me = this.playerTile();
+    const free = Object.entries(loc.points ?? {})
+      .filter(([id, p]) => p.use === def.station && !this.stationBusy(id))
+      .sort(([, a], [, b]) => Math.hypot(a.tx - me.tx, a.ty - me.ty) - Math.hypot(b.tx - me.tx, b.ty - me.ty));
+    const pick = free[0];
+    if (!pick) { dialogue.start(def.name, ['Están todas ocupadas. Espera a que alguien acabe.']); return; }
+    const [point, p] = pick;
+    const path = tilePath(loc, me, p);
+    if (!path) { dialogue.start(def.name, ['No hay un camino libre hasta la máquina.']); return; }
+    const price = mode === 'tournament' ? TOURNAMENT.fee : getActivity(def.activity).cost ?? 0;
+    if (state.money < price) { dialogue.start(def.name, [`No te llega: ${euros(price)}.`]); return; }
+    if (price > 0) state.as(mode === 'tournament' ? 'Torneo del salón' : def.name, () => { state.money = Math.round((state.money - price) * 100) / 100; });
+    const level = levelFor(state.arcade, game, mode);
+    const facing = p.facing ?? 'up';
+    const steps = def.drill === 'steps';
+    const at = this.absMinute();
+    this.workout = {
+      point, station: def.station, intensity: 'normal', minutes: 15, startMinute: at, from: { x: this.player.x, y: this.player.y }, releasing: false, hintAt: 0, mates: new Set(),
+      arcade: { game, mode, ...(rival ? { rival } : {}), level },
+      kicks: { drill: createDrill(hashSeed('arcade', game, state.day, at), level * DRILL_LEVEL_PER, false, def.drill, 'arcade-rhythm'), t0: 0, t: 0, last: 0, hud: 0, offset: 0, kick: steps ? 'sway' : 'jab', dir: 1, axis: FACING_AXIS[facing], base: steps ? 0 : 1, facing, pad: null },
+    };
+    this.persist();
+    this.placeCharacters(0);
+    this.prompt.setVisible(false);
+    const station = STATIONS[def.station];
+    this.player.startTraining(p.tx * TILE + TILE / 2, p.ty * TILE + TILE, facing, station.motion, false, false,
+      path.map((q) => ({ x: q.tx * TILE + TILE / 2, y: q.ty * TILE + TILE })),
+      () => {
+        const w = this.workout;
+        if (w?.point !== point || !w.kicks) return;
+        w.startMinute = this.absMinute();
+        w.kicks.t0 = this.time.now;
+        w.kicks.last = this.time.now;
+        const what = mode === 'tournament' ? 'Torneo' : mode === 'challenge' && rival ? `Reto a ${getNpc(rival).name}` : `Nivel ${level + 1}`;
+        this.services.kickDrill.open(`${def.name} · ${what}`, def.drill);
+      });
+  }
+
+  /**
+   * FUN-01 · Acaba la partida: se puntúa y se liquida una vez (systems/ArcadeLeague.settlePlay: récord, clasificación,
+   * reto, torneo y premio), el rival se entera (recuerdo, y por el móvil si tenéis los números) y el salón reacciona.
+   */
+  private finishArcade(w: NonNullable<typeof this.workout>, k: KickState, s: ReturnType<typeof summarize>): void {
+    const { state } = this.services;
+    const a = w.arcade!;
+    const def = ARCADE_GAMES[a.game];
+    const r = settlePlay(state.arcade, { game: a.game, mode: a.mode, rival: a.rival, day: state.day, level: a.level, summary: s });
+    state.arcade = r.state;
+    state.energy = Math.max(0, state.energy - Math.round(k.drill.energy * 10) / 10);
+    if (r.money > 0) state.as('Premio · torneo del salón', () => { state.money = Math.round((state.money + r.money) * 100) / 100; });
+    const lines = [`${def.name}${s.done < 1 ? ' (cortada)' : ''}: ${s.perfect} perfectos, ${s.good} buenos y ${s.wrong + s.missed} fallos · nivel ${a.level + 1} · ${r.score} puntos${r.personalBest ? ' · ¡récord personal!' : '.'}`];
+    if (r.challenge) {
+      const name = getNpc(r.challenge.npc).name;
+      const { won, target } = r.challenge;
+      lines.push(won ? `Superas los ${target} de ${name}. Reto ganado.` : `Te quedas a ${target - r.score} puntos de ${name}. Reto perdido: la semana que viene, otro.`);
+      const minute = Math.floor(this.services.clock.minuteOfDay);
+      const moment = { day: state.day, hour: Math.floor(minute / 60), minute: minute % 60 };
+      const before = state.socialOf(r.challenge.npc);
+      const closer = applyDelta(before, { friendship: won ? 3 : 1, attraction: 0, trust: won ? 1 : 0, romance: 0, mood: 0 });
+      state.setSocialProfile(r.challenge.npc, noteSocialMemory(closer, {
+        kind: 'SHARED_EVENT', ...moment, outcome: won ? 'positive' : 'neutral',
+        note: won ? `le ganaste el reto de la ${def.name.toLowerCase()}` : `te ganó el reto de la ${def.name.toLowerCase()}`,
+      }));
+      if (before.contactExchanged) {
+        const text = won ? `He visto la tabla del Nova. ${r.score}… vale, esta semana es tuya. La que viene, no.` : `${target} sigue ahí arriba 😎 La semana que viene, revancha.`;
+        state.setPhone(postMessage(state.phone, r.challenge.npc, 'them', text, Math.floor(this.absMinute())), [{ npc: r.challenge.npc, text }]);
+      }
+    } else if (a.mode === 'challenge' && s.done < 1) lines.push('Partida cortada: el reto no cuenta.');
+    if (r.tournament) {
+      const { place, prize, field } = r.tournament;
+      lines.push(`Torneo: ${place}.º de ${field.length} (${field.map((f) => `${f.name} ${f.score}`).join(' · ')})${prize ? ` · premio ${euros(prize)}` : ''}.`);
+    } else if (a.mode === 'tournament' && s.done < 1) lines.push('Partida cortada: en el torneo no cuenta.');
+    lines.push(...reactions(r, (npc) => getNpc(npc).name));
+    this.persist();
+    this.player.stopTraining(w.from.x, w.from.y, () => {
+      this.workout = null;
+      this.services.input.setContext({ action: null, back: false, busy: false });
+      this.services.dialogue.start(def.name, lines);
+    });
+  }
+
   /** Cada fotograma entrenando: el movimiento, lo que queda, y E o Esc para terminar. */
   private updateTraining(time: number): void {
     this.syncState();
@@ -3429,6 +3523,8 @@ export class WorldScene extends Phaser.Scene {
     this.services.hint.hide();
     const { state } = this.services;
     const s = summarize(k.drill);
+    // FUN-01 · una partida del salón: ni forma ni técnica, sólo su puntuación.
+    if (w.arcade) return this.finishArcade(w, k, s);
     const out = train(state.fitness, w.station, 'normal', s.accuracy, this.absMinute(), state.day, state.energy);
     if (s.done >= 1) this.relieveSport();
     if (k.drill.set === 'punches') {

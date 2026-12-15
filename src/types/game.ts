@@ -952,6 +952,8 @@ export interface GameStateData {
   diary?: import('../systems/Diary.ts').Diary;
   /** FUN-05 · secretos encontrados: id → minuto absoluto (systems/UrbanSecrets). Opcional, sin migración: sin la clave, ninguno. */
   secrets?: Readonly<Record<string, number>>;
+  /** FUN-01 · récords, retos y torneos del salón recreativo (systems/ArcadeLeague). Opcional, sin migración. */
+  arcade?: import('../systems/ArcadeLeague.ts').ArcadeState;
   /** VID-13 · edad y etapa (systems/LifeStage). Opcional, sin migración: sin la clave, 25 años desde el día cargado. */
   lifeStage?: import('../systems/LifeStage.ts').LifeStageState;
   /** VID-14 · modo de vida (systems/Biography). Opcional, sin migración: sin la clave, 'free'. */
