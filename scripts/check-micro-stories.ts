@@ -103,6 +103,8 @@ assert.equal(SAVE_VERSION, 12);
 // ---------------------------------------------------------------- F2/F3 · reductor
 // Control positivo: sin el tope por tick, (11) crea más de una; sin appliedAt, (9) aplica 'ignore' dos veces;
 // sin la guarda de lastTickDay, (10) repite effects.
+// FUN-10: el catálogo ya trae los momentos urbanos (check-urban-moments); este reductor se prueba con el alquiler de Nati.
+const NATI: readonly MicroStoryDef[] = MICRO_STORIES.filter((d) => d.id === 'rent-nati');
 const yes = (): boolean => true;
 const no = (): boolean => false;
 const CTX: MicroCtx = { known: yes, asleep: no, busy: no };
@@ -111,7 +113,7 @@ const firstSignal = (from: number, npc = 'nati'): number => {
   throw new Error('sin señal');
 };
 /** Tick día a día desde lastTickDay+1 hasta `to`; devuelve el estado y los effects por día. */
-function run(s: MicroStoriesState, to: number, ctx: MicroCtx = CTX, defs: readonly MicroStoryDef[] = MICRO_STORIES): { s: MicroStoriesState; log: Map<number, MicroEffect[]> } {
+function run(s: MicroStoriesState, to: number, ctx: MicroCtx = CTX, defs: readonly MicroStoryDef[] = NATI): { s: MicroStoriesState; log: Map<number, MicroEffect[]> } {
   const log = new Map<number, MicroEffect[]>();
   for (let d = s.lastTickDay + 1; d <= to; d++) {
     const r = tickMicroStories(s, d, ctx, defs);
@@ -160,7 +162,7 @@ const kinds = (e: readonly MicroEffect[]): string[] => e.map((x) => x.kind);
   const out = lend.effects.find((e) => e.kind === 'money');
   assert.ok(out && out.kind === 'money' && out.amount === -30 && out.movementId === `ms:${SID}:lend`);
   assert.deepEqual(kinds(lend.effects), ['money', 'rel', 'memory']);
-  const next = tickMicroStories(lend.state, B + 1, CTX);
+  const next = tickMicroStories(lend.state, B + 1, CTX, NATI);
   const back = next.effects.find((e) => e.kind === 'money');
   assert.ok(back && back.kind === 'money' && back.amount === 36 && back.movementId !== out.movementId);
   assert.ok(next.effects.some((e) => e.kind === 'note' && e.id === `ms-${SID}` && e.title.length <= 60 && e.body.includes(`Día ${B}`)));
@@ -209,12 +211,12 @@ const kinds = (e: readonly MicroEffect[]): string[] => e.map((x) => x.kind);
 
 // 10 · idempotencia: tick(tick(s,d),d) y serialize→parse→tick
 {
-  const a = tickMicroStories(born, B + 2, CTX);
-  const b = tickMicroStories(a.state, B + 2, CTX);
+  const a = tickMicroStories(born, B + 2, CTX, NATI);
+  const b = tickMicroStories(a.state, B + 2, CTX, NATI);
   assert.ok(b.state === a.state && b.effects.length === 0);
   const reparsed = parseMicroStories(JSON.parse(JSON.stringify(a.state)), new Set(MICRO_STORIES.map((d) => d.id)));
   assert.deepEqual(reparsed, a.state);
-  assert.equal(tickMicroStories(reparsed, B + 2, CTX).effects.length, 0);
+  assert.equal(tickMicroStories(reparsed, B + 2, CTX, NATI).effects.length, 0);
 }
 
 // 11 · dos defs: nunca más de una activa; un hueco de 30 días crea como mucho una
@@ -258,7 +260,7 @@ const kinds = (e: readonly MicroEffect[]): string[] => e.map((x) => x.kind);
 {
   const lendDef = MICRO_STORIES[0].options.find((o) => o.id === 'lend')!;
   const lend = chooseMicroStory(born, SID, 'lend', B, { ...CTX, hasGift: false, freeMoney: 100 });
-  const back = tickMicroStories(lend.state, B + 1, CTX).effects;
+  const back = tickMicroStories(lend.state, B + 1, CTX, NATI).effects;
   const whys = [...lend.effects, ...back].flatMap((e) => (e.kind === 'money' ? [e.why] : []));
   assert.deepEqual(whys, [lendDef.effects.ledger, lendDef.respond.ledger]);
   assert.ok(whys.every((w) => w !== undefined && !w.includes('rent-nati')), JSON.stringify(whys));

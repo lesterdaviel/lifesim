@@ -12,12 +12,41 @@
 
 import { MICRO_STORIES, type MicroOptionDef, type MicroOptionEffects, type MicroStoryDef } from '../data/microStories.ts';
 import { NPC_DEFS } from '../data/npcs.ts';
+import { POPUPS } from '../data/popups.ts';
+import { weekIndex } from './Calendar.ts';
+import { matchOn } from './Match.ts';
 import { hashSeed, seededRng } from './MetroDaily.ts';
+import { upcoming } from './PopUps.ts';
 import type { SocialDelta } from './Social.ts';
 import { EXCLUDED_NPCS } from './SocialGraph.ts';
+import { weatherAt } from './Weather.ts';
 
 export type MicroStoryState = 'planned' | 'active' | 'resolved' | 'expired';
-export type MicroTrigger = { kind: 'npc-shortfall'; npc: string };
+/**
+ * FUN-10 · `moment`: una situación breve que nace por azar determinista (npc, día) con probabilidad `p`, sólo si el
+ * mundo de ese día cuadra (SIM-03: el tiempo, el partido del Arena y los eventos de la ciudad salen del reloj).
+ */
+export type MicroTrigger =
+  | { kind: 'npc-shortfall'; npc: string }
+  | {
+    kind: 'moment';
+    npc: string;
+    p: number;
+    /** No antes de este día de partida (para que no salga en la primera semana). */
+    minDay?: number;
+    /** Amistad mínima con el actor (memoria social, SocialProfile.friendship). */
+    minFriendship?: number;
+    /** Sólo estos días de la semana (0 lunes … 6 domingo). */
+    days?: readonly number[];
+    /** `[periodo, desde, hasta]`: sólo si `día % periodo` cae en [desde, hasta] (un aniversario). */
+    cycle?: readonly [number, number, number];
+    /** Lluvia de verdad a media tarde (systems/Weather). */
+    rain?: true;
+    /** Día de partido en el Arena (systems/Match). */
+    match?: true;
+    /** Algún evento urbano en la ciudad ese día (data/popups.ts, FUN-04). */
+    event?: true;
+  };
 export interface MicroStep { id: string; day: number; kind: 'offer' | 'choice' | 'response'; option?: string }
 export interface MicroConsequence { id: string; appliedAt?: number; movementId?: string; memoryRef?: string }
 export interface MicroStory {
@@ -76,7 +105,11 @@ function parseStory(v: unknown, knownDefIds?: ReadonlySet<string>): MicroStory |
   if (!isRecord(v) || !str(v.id) || !str(v.defId) || typeof v.sourceEventId !== 'string') return null;
   if (knownDefIds && !knownDefIds.has(v.defId)) return null;
   const t = v.trigger;
-  if (!isRecord(t) || t.kind !== 'npc-shortfall' || !str(t.npc) || !eligible(t.npc)) return null;
+  if (!isRecord(t) || (t.kind !== 'npc-shortfall' && t.kind !== 'moment') || !str(t.npc) || !eligible(t.npc)) return null;
+  // FUN-10: el disparador de un `moment` se rehace desde su definición (lo guardado sólo dice de quién era).
+  const momentDef = t.kind === 'moment' ? MICRO_STORIES.find((d) => d.id === v.defId && d.trigger.kind === 'moment') : undefined;
+  if (t.kind === 'moment' && !momentDef) return null;
+  const trigger: MicroTrigger = momentDef ? { ...momentDef.trigger } : { kind: 'npc-shortfall', npc: t.npc };
   if (!Array.isArray(v.actors) || v.actors.length === 0) return null;
   if (!v.actors.every((a): a is string => typeof a === 'string' && eligible(a))) return null;
   const steps = (Array.isArray(v.steps) ? v.steps : []).map(parseStep).filter((s): s is MicroStep => s !== null);
@@ -91,7 +124,7 @@ function parseStory(v: unknown, knownDefIds?: ReadonlySet<string>): MicroStory |
   return {
     id: v.id,
     defId: v.defId,
-    trigger: { kind: 'npc-shortfall', npc: t.npc },
+    trigger,
     actors: [...new Set(v.actors as string[])],
     state: STATES.includes(v.state as MicroStoryState) ? (v.state as MicroStoryState) : 'expired',
     steps: steps.slice(0, MAX_STEPS),
@@ -136,13 +169,17 @@ export type MicroEffect =
   | { kind: 'gift'; npc: string }
   | { kind: 'note'; id: string; title: string; body: string }
   | { kind: 'line'; npc: string; text: string }
-  | { kind: 'offer'; npc: string; storyId: string };
+  | { kind: 'offer'; npc: string; storyId: string }
+  /** FUN-10 · un momento que se queda en el diario (systems/Diary, tipo 'moment'), con id fijo por historia. */
+  | { kind: 'diary'; id: string; title: string; npcs: string[] };
 
 /** F4 decide cómo se calcula cada pregunta; aquí sólo se consulta. */
 export interface MicroCtx {
   known: (npc: string) => boolean;
   asleep: (npc: string) => boolean;
   busy: (npc: string) => boolean;
+  /** FUN-10 · amistad actual con el NPC (0 si no se da: ningún `minFriendship` se cumple). */
+  friendship?: (npc: string) => number;
 }
 
 /** La opción que se aplica si nadie elige antes de respondBy. Toda def debe tenerla. */
@@ -159,7 +196,23 @@ export function eligibleActor(npc: string, ctx: MicroCtx): boolean {
   return eligible(npc) && ctx.known(npc) && !ctx.asleep(npc) && !ctx.busy(npc);
 }
 
-const triggerFires = (t: MicroTrigger, d: number): boolean => t.kind === 'npc-shortfall' && shortfallSignal(d, t.npc);
+/** FUN-10 · ¿hay algún evento urbano (data/popups.ts) en la ciudad ese día? */
+const cityEventOn = (d: number): boolean => [...new Set(POPUPS.map((p) => p.location))].some((loc) => upcoming(loc, d, 1).length > 0);
+
+/** FUN-10 · ¿cuadra el día para un `moment`? Las condiciones baratas primero; la tirada, al final. */
+export function momentSignal(t: Extract<MicroTrigger, { kind: 'moment' }>, d: number, ctx: MicroCtx): boolean {
+  if (t.minDay !== undefined && d < t.minDay) return false;
+  if (t.days && !t.days.includes(weekIndex(d))) return false;
+  if (t.cycle && (d % t.cycle[0] < t.cycle[1] || d % t.cycle[0] > t.cycle[2])) return false;
+  if (t.minFriendship !== undefined && (ctx.friendship?.(t.npc) ?? 0) < t.minFriendship) return false;
+  if (t.match && !matchOn(d)) return false;
+  if (t.rain && weatherAt(d, 17).rain < 0.3) return false;
+  if (t.event && !cityEventOn(d)) return false;
+  return seededRng(hashSeed('ms-moment', t.npc, d))() < t.p;
+}
+
+const triggerFires = (t: MicroTrigger, d: number, ctx: MicroCtx): boolean =>
+  t.kind === 'npc-shortfall' ? shortfallSignal(d, t.npc) : momentSignal(t, d, ctx);
 const defOf = (defs: readonly MicroStoryDef[], id: string): MicroStoryDef | undefined => defs.find((x) => x.id === id);
 const optionOf = (def: MicroStoryDef | undefined, id: string | undefined): MicroOptionDef | undefined => def?.options.find((o) => o.id === id);
 const startOf = (s: MicroStory): number => s.steps.find((x) => x.kind === 'offer')?.day ?? s.deadlines.respondBy - RESPONSE_WINDOW_DAYS;
@@ -185,6 +238,12 @@ function optionEffects(s: MicroStory, o: MicroOptionDef): { effects: MicroEffect
   if (e.rel) out.push({ kind: 'rel', npc, delta: { ...e.rel } });
   if (e.memory) out.push({ kind: 'memory', npc, text: e.memory });
   if (e.gift) out.push({ kind: 'gift', npc });
+  // FUN-10 · la otra persona de la historia (el objeto perdido une a dos) y lo que se queda en el diario.
+  for (const other of s.actors.slice(1)) {
+    if (e.others) out.push({ kind: 'rel', npc: other, delta: { ...e.others } });
+    if (e.othersMemory) out.push({ kind: 'memory', npc: other, text: e.othersMemory });
+  }
+  if (e.diary) out.push({ kind: 'diary', id: `momento:${s.id}`, title: e.diary, npcs: [...s.actors] });
   return { effects: out, ...(movementId ? { movementId } : {}) };
 }
 
@@ -203,7 +262,7 @@ function canStart(items: readonly MicroStory[], def: MicroStoryDef, d: number, c
   const storyCd = Math.max(def.cooldownDays, COOLDOWN_STORY_DAYS);
   if (items.some((s) => s.defId === def.id && d - endOf(s) < storyCd)) return false;
   if (items.some((s) => s.actors.some((a) => def.actors.includes(a)) && d - endOf(s) < COOLDOWN_ACTOR_DAYS)) return false;
-  return def.actors.length > 0 && def.actors.every((a) => eligibleActor(a, ctx)) && triggerFires(def.trigger, d);
+  return def.actors.length > 0 && def.actors.every((a) => eligibleActor(a, ctx)) && triggerFires(def.trigger, d, ctx);
 }
 
 /**
@@ -287,7 +346,8 @@ function blockedBy(o: MicroOptionDef, hasGift: boolean, freeMoney: number): stri
 export function offerFor(
   state: MicroStoriesState, npc: string, today: number, hasGift: boolean, freeMoney: number, defs: readonly MicroStoryDef[] = MICRO_STORIES,
 ): { storyId: string; pitch: string; options: { id: string; label: string; blocked: string | null }[] } | null {
-  const s = state.items.find((x) => x.state === 'active' && x.choice === undefined && x.actors.includes(npc) && today <= x.deadlines.respondBy);
+  // Lo plantea quien abre la historia (actors[0]); la otra persona de un `moment` sólo recibe sus consecuencias.
+  const s = state.items.find((x) => x.state === 'active' && x.choice === undefined && x.actors[0] === npc && today <= x.deadlines.respondBy);
   const def = s && defOf(defs, s.defId);
   if (!s || !def) return null;
   return { storyId: s.id, pitch: def.pitch, options: def.options.map((o) => ({ id: o.id, label: o.label, blocked: blockedBy(o, hasGift, freeMoney) })) };
@@ -363,7 +423,7 @@ export function explainStory(state: MicroStoriesState, id: string, defs: readonl
 export function storyLineFor(state: MicroStoriesState, npc: string, today: number, defs: readonly MicroStoryDef[] = MICRO_STORIES): string | null {
   for (let i = state.items.length - 1; i >= 0; i--) {
     const s = state.items[i];
-    if (!s.actors.includes(npc)) continue;
+    if (s.actors[0] !== npc) continue;
     const def = defOf(defs, s.defId);
     if (s.state === 'active' && s.choice === undefined && def) return def.pitch;
     const r = s.consequences.find((c) => c.id === cid(s, 'response'));

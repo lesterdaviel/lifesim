@@ -1580,6 +1580,8 @@ export class GameState extends Phaser.Events.EventEmitter {
       known: (npc) => (this._social[npc]?.encounters ?? 0) > 0,
       asleep: (npc) => statusOf(npc, noon, undefined, this._npcLife).state === 'asleep',
       busy: (npc) => this._stories[npc]?.plan?.status === 'pending' || activePlan(this._phone, npc, now) !== undefined,
+      // FUN-10 · la amistad de la memoria social (sin perfil, 0).
+      friendship: (npc) => this._social[npc]?.friendship ?? 0,
     };
   }
 
@@ -1643,6 +1645,9 @@ export class GameState extends Phaser.Events.EventEmitter {
       } else if (e.kind === 'offer') {
         const pitch = storyLineFor(this._microStories ?? emptyMicroStories(), e.npc, this._day);
         if (pitch) this.postStoryMessage(e.npc, pitch, `ms-offer:${e.storyId}`, at);
+      } else if (e.kind === 'diary') {
+        // FUN-10 · id fijo por historia: elegir dos veces (o recargar) no apunta dos veces.
+        this.noteDiary([{ id: e.id, type: 'moment', at, title: e.title, npcs: e.npcs }]);
       }
     }
   }
