@@ -231,7 +231,9 @@ import { NAMED_PEOPLE } from '../data/namedPeople';
 import { NAMED_VOICES } from '../data/chatNamed';
 import { getItem } from '../data/items';
 import { giftBlocker, giftsIn, giveGift, MEAL, mealBlocker, shareMeal } from '../systems/Gifts';
-import { INIT_SLOT, activePlan, lineFor, markRead, tierOf, phoneTick, planFromTalk, postMessage, sendMessage, statusOf, whenLabel, type NpcStatus, type PhoneActionId, type PhoneEnv, type PhoneNews, type PhoneResult } from '../systems/Phone';
+import { secretAt, secretEntry, type SecretSpot } from '../systems/UrbanSecrets';
+import { URBAN_SECRETS } from '../data/urbanSecrets';
+import { INIT_SLOT, activePlan, lineFor, markRead, saveNote, tierOf, phoneTick, planFromTalk, postMessage, sendMessage, statusOf, whenLabel, type NpcStatus, type PhoneActionId, type PhoneEnv, type PhoneNews, type PhoneResult } from '../systems/Phone';
 import { zoneAt } from '../systems/Zones';
 import { WildlifeView } from '../world/WildlifeView';
 import { SignalView } from '../world/SignalView';
@@ -4409,6 +4411,8 @@ export class WorldScene extends Phaser.Scene {
       } else if (this.spectatorOf(target.sprite)) {
         this.startTalk(target.sprite);
         this.talkSpectator(target.def.name, target.sprite, this.spectatorOf(target.sprite)!);
+      } else if (target.sprite instanceof Character && this.findSecret({ npc: target.def.id }, target.def.name, target.sprite)) {
+        // FUN-05 · Lo que sabe del barrio, si traes la pista: una vez (systems/UrbanSecrets).
       } else if (target.sprite instanceof Character && STORIES[target.def.id] && this.startDateTalk(target.def.id, target.sprite)) {
         // SOCIAL-02 · Su quedada con charla, a su hora y en su sitio: va antes que la charla de siempre.
       } else {
@@ -4492,7 +4496,41 @@ export class WorldScene extends Phaser.Scene {
     else if (target.venue) this.menus.openTickets(target.venue);
     else if (target.own) this.menus.openPlayerStall();
     else if (target.stallDesk) this.menus.openStallBoard();
-    else this.openDialogue(target.name, target.lines);
+    // FUN-05 · Un secreto en lo que miras, si es su momento; si no (o ya lo encontraste), lo de siempre.
+    else if (!this.findSecret({ location: this.services.state.locationId, name: target.name, tx: Math.floor(target.x / TILE) }, target.name)) {
+      this.openDialogue(target.name, target.lines);
+    }
+  }
+
+  /**
+   * FUN-05 · Encuentra el secreto de ese sitio o persona si ahora toca (systems/UrbanSecrets.secretAt): lo cuenta, lo
+   * apunta una vez (GameState.discover: diario y guardado) y deja lo suyo (bienestar con clave propia, una nota, un
+   * recuerdo con esa persona). Devuelve si había uno.
+   */
+  private findSecret(spot: SecretSpot, speaker: string, sprite?: Character): boolean {
+    const { state } = this.services;
+    const minute = Math.floor(this.services.clock.minuteOfDay);
+    const found = secretAt(spot, { day: state.day, minute, rainy: isRainy(weatherAt(state.day, minute / 60).sky), found: state.secrets }, URBAN_SECRETS);
+    if (!found) return false;
+    const { def, variant } = found;
+    const at = Math.floor(this.absMinute());
+    if (!state.discover(def.id, secretEntry(def, variant, at))) return false;
+    const r = variant.reward;
+    if (r?.mood) state.addMood(r.mood, `secret:${def.id}`);
+    if (r?.note) state.setPhone(saveNote(state.phone, { id: `secreto-${def.id}`, ...r.note }, at));
+    if (r?.memory) {
+      const m = r.memory;
+      const moment = { day: state.day, hour: Math.floor(minute / 60), minute: minute % 60 };
+      const closer = applyDelta(state.socialOf(m.npc), { friendship: m.friendship ?? 0, attraction: 0, trust: m.trust ?? 0, romance: 0, mood: 0 });
+      state.setSocialProfile(m.npc, noteSocialMemory(closer, { kind: 'SHARED_EVENT', ...moment, outcome: 'positive', note: m.text }));
+    }
+    if (sprite) {
+      this.player.halt();
+      this.startTalk(sprite);
+      this.services.dialogue.start(speaker, [...variant.lines]);
+    } else this.openDialogue(speaker, variant.lines);
+    this.persistSoon();
+    return true;
   }
 
   /**

@@ -950,6 +950,8 @@ export interface GameStateData {
   bikes?: import('../systems/Cycling.ts').BikesState;
   /** VID-11 · diario de vida (systems/Diary). Opcional, sin migración: sin la clave, vacío. */
   diary?: import('../systems/Diary.ts').Diary;
+  /** FUN-05 · secretos encontrados: id → minuto absoluto (systems/UrbanSecrets). Opcional, sin migración: sin la clave, ninguno. */
+  secrets?: Readonly<Record<string, number>>;
   /** VID-13 · edad y etapa (systems/LifeStage). Opcional, sin migración: sin la clave, 25 años desde el día cargado. */
   lifeStage?: import('../systems/LifeStage.ts').LifeStageState;
   /** VID-14 · modo de vida (systems/Biography). Opcional, sin migración: sin la clave, 'free'. */

@@ -216,6 +216,8 @@ export class GameState extends Phaser.Events.EventEmitter {
   private _bikes: BikesState;
   /** VID-11 · diario de vida (systems/Diary). Vacío, el snapshot no lleva la clave. */
   private _diary: Diary;
+  /** FUN-05 · secretos encontrados (systems/UrbanSecrets): id → minuto absoluto. Vacío, el snapshot no lleva la clave. */
+  private _secrets: Record<string, number>;
   /** VID-13 · edad y etapa (systems/LifeStage). Siempre definido: se serializa siempre. */
   private _lifeStage: LifeStageState;
   /** VID-14 · modo de vida y cierre (systems/Biography). Sin la clave: 'free' y sin cerrar. */
@@ -375,6 +377,7 @@ export class GameState extends Phaser.Events.EventEmitter {
     this._needs = parseNeeds(initial.needs, this.absNow(), this._energy);
     this._bikes = structuredClone(initial.bikes ?? { v: 1, list: [] });
     this._diary = structuredClone(initial.diary ?? emptyDiary());
+    this._secrets = { ...(initial.secrets ?? {}) };
     // Sin la clave (partida anterior a VID-13): 25 años, y los 7 días cuentan desde hoy.
     this._lifeStage = parseLifeStage(initial.lifeStage, initial.day);
     this._lifeMode = parseLifeMode(initial.lifeMode);
@@ -601,6 +604,19 @@ export class GameState extends Phaser.Events.EventEmitter {
   setDiary(d: Diary): void {
     this._diary = structuredClone(d);
     this.emit('diary');
+  }
+
+  // FUN-05 · secretos del barrio (systems/UrbanSecrets).
+  get secrets(): Readonly<Record<string, number>> {
+    return { ...this._secrets };
+  }
+
+  /** Apunta un secreto encontrado y su entrada del diario. Uno ya encontrado no cambia nada (devuelve false). */
+  discover(id: string, entry: NewDiaryEntry): boolean {
+    if (id in this._secrets) return false;
+    this._secrets = { ...this._secrets, [id]: entry.at };
+    this.noteDiary([entry]);
+    return true;
   }
 
   /** Apunta lo confirmado; nada nuevo (ids ya apuntados), ni copia ni aviso. */
@@ -1868,6 +1884,7 @@ export class GameState extends Phaser.Events.EventEmitter {
         },
       }),
       ...(this._diary.entries.length === 0 ? {} : { diary: structuredClone(this._diary) }),
+      ...(Object.keys(this._secrets).length === 0 ? {} : { secrets: { ...this._secrets } }),
       lifeStage: { ...this._lifeStage },
       // Sin la clave se lee 'free': sólo se escribe 'full' (así un guardado en 'free' no cambia).
       ...(this._lifeMode === 'full' ? { lifeMode: this._lifeMode } : {}),
