@@ -132,9 +132,19 @@ function gitRule(args) {
     case 'checkout': return has(/^(\.|--|-f|--force|-p|--patch|--ours|--theirs|:\/)$/) || rest.length > 1 ? { level: 'deny', why: 'git checkout que descarta cambios' } : { level: 'ask', why: 'git checkout cambia el árbol' };
     case 'restore': return has(/^(\.|-p|--patch|:\/|\*)$/) || has(/^(\.\/?|\*)$/) ? { level: 'deny', why: 'git restore masivo o interactivo' } : { level: 'ask', why: 'git restore selectivo: requiere autorización' };
     case 'stash': return /^(list|show)$/.test(rest[0] ?? '') ? null : { level: 'deny', why: 'git stash está prohibido por el contrato' };
-    case 'push': return has(/^(-f|--force(-with-lease)?|--mirror|--delete)$/) ? { level: 'deny', why: 'git push forzado o destructivo' } : { level: 'ask', why: 'git push publica' };
+    // PERM-01 · Push normal al remoto autorizado (origin, o el de la rama): sin preguntar. Forzado o destructivo, deny;
+    // a otro remoto, ask.
+    case 'push': {
+      if (has(/^(-f|--force(-with-lease)?(=.*)?|--force-if-includes|--mirror|--delete|-d|--prune)$/) || has(/^\+/)) return { level: 'deny', why: 'git push forzado o destructivo' };
+      const remote = rest.find((a) => !a.startsWith('-'));
+      return !remote || remote === 'origin' ? null : { level: 'ask', why: `git push a otro remoto (${remote})` };
+    }
     case 'branch': return has(/^-D$|^--delete$/) ? { level: 'ask', why: 'git branch -D borra una rama' } : null;
-    case 'commit': case 'pull': case 'merge': case 'rebase': case 'cherry-pick': case 'revert': case 'am': case 'apply': case 'add': case 'rm': case 'mv': case 'update-ref': case 'gc': case 'prune': case 'filter-branch':
+    // PERM-01 · Añadir archivos concretos y commitear: rutina de cada tarea. Añadirlo todo (-A, ., -u) o reescribir el
+    // último commit (--amend) sigue pidiendo autorización.
+    case 'add': return has(/^(-A|--all|-u|--update|\.|\.\/|:\/|\*|--force|-f)$/) ? { level: 'ask', why: 'git add masivo: añade archivos sin elegirlos' } : null;
+    case 'commit': return has(/^--amend$/) ? { level: 'ask', why: 'git commit --amend reescribe un commit' } : null;
+    case 'pull': case 'merge': case 'rebase': case 'cherry-pick': case 'revert': case 'am': case 'apply': case 'rm': case 'mv': case 'update-ref': case 'gc': case 'prune': case 'filter-branch':
       return { level: 'ask', why: `git ${sub} cambia el repositorio: requiere autorización` };
     default: return null;
   }
@@ -170,7 +180,9 @@ function shellRule(cmd, cwd, root, agent, depth = 0) {
         if (args[0] === '-C' && args[1]) gitDir = absPath(sub(args[1]), gitDir);
         args.splice(0, /=/.test(args[0]) || args[0] === '--no-pager' ? 1 : 2);
       }
-      const g = gitRule(args);
+      let g = gitRule(args);
+      // PERM-01 · add/commit/push sin preguntar sólo en este repositorio; en otro (git -C), como antes: ask.
+      if (!g && /^(add|commit|push)$/.test(args[0] ?? '') && !under(gitDir, root)) g = { level: 'ask', why: `git ${args[0]} fuera del proyecto` };
       take(g?.level === 'ask' && args[0] !== 'push' && inExtraRoot(gitDir) ? null : g); // raíz extra: rutina salvo push; deny intacto
     }
     if (/^(rm|rmdir|rd|del|erase|remove-item|ri)$/.test(head)) {
@@ -319,7 +331,11 @@ function selftest() {
     [B('sh -c \'git restore .\''), 'deny'], [B('powershell -NoProfile -Command "Remove-Item -Recurse -Force src"'), 'deny'],
     [B('cmd /c rmdir /s /q src'), 'deny'], [B('cd sub && git clean -n'), 'deny'], [{ tool_name: 'PowerShell', tool_input: { command: 'Remove-Item src -Recurse' }, cwd: root }, 'deny'],
     // autorización (ask)
-    [B('git restore src/main.ts'), 'ask'], [B('git commit -m x'), 'ask'], [B('git push origin vid-12-guia'), 'ask'], [B('git add -A'), 'ask'],
+    [B('git restore src/main.ts'), 'ask'], [B('git add -A'), 'ask'], [B('git add .'), 'ask'], [B('git commit --amend -m x'), 'ask'],
+    [B('git push upstream main'), 'ask'], [B('git push origin +main'), 'deny'], [B('git push --delete origin x'), 'deny'], [B('git push -d origin x'), 'deny'],
+    // PERM-01 · rutina de cada tarea en este repositorio: sin preguntar
+    [B('git commit -m x'), null], [B('git add src/main.ts scripts/check-x.ts'), null], [B('git push origin vid-12-guia'), null], [B('git push'), null],
+    [B('git push -u origin vid-12-guia'), null], [B('git -C C:/otro/repo commit -m x'), 'ask'], [B('git -C C:/otro/repo push origin x'), 'ask'],
     [B('npm run deploy'), 'ask'], [B('rm src/old.ts'), 'ask'], [B('echo x > src/main.ts'), 'ask'], [B('sed -i s/a/b/ src/main.ts'), 'ask'],
     [B('node -e "require(\'fs\').rmSync(\'src\',{recursive:true})"'), 'ask'],
     // sensibles, traversal, fuera de alcance
@@ -328,7 +344,7 @@ function selftest() {
     [W(`${root}/.claude/settings.local.json`), 'deny'], [W(`${root}/.github/workflows/ci.yml`), 'ask'], [W(`${root}/src/../../fuera.txt`), 'ask'],
     [W('C:/Windows/system32/x.dll'), 'ask'], [W(`${HOME}/.claude/settings.json`), 'ask'], [W(`${HOME}/.claude/projects/p/memory/m.md`), null],
     [E(`${root}/.gitignore`, 'dist', 'dist\n.agent-runs/'), 'ask'], [E(`${root}/CLAUDE.md`, 'a', 'b'), 'ask'], [E(`${root}/.claude/agents/x.md`, 'a', 'b'), 'ask'],
-    [B('git -c core.x=y --no-pager commit -m x'), 'ask'],
+    [B('git -c core.x=y --no-pager commit --amend -m x'), 'ask'], [B('git -c core.x=y --no-pager commit -m x'), null],
     // barrera propia
     [E(`${root}/scripts/agent-guard.mjs`, 'a', 'b', { agent_type: 'lifesim-builder' }), 'deny'], [E(`${root}/scripts/agent-guard.mjs`, 'a', 'b'), 'ask'],
     [W(`${root}/.claude/settings.json`, '{}', { agent_id: 'a1' }), 'deny'],
@@ -349,8 +365,8 @@ function selftest() {
     [B(`git -C ${lab}/base commit -qam x`), null], [B(`git -C ${lab}/base cherry-pick abc`), null], [B(`git -C ${lab}/base branch fx x`), null],
     [W(`${lab}/.env`), 'deny'], [W(`${lab}/base/.git/config`), 'deny'], [B(`git -C ${lab}/base clean -fd`), 'deny'], [B(`git -C ${lab}/base reset --hard`), 'deny'],
     [B(`git -C ${lab}/base push --force origin x`), 'deny'], [B(`git -C ${lab}/base push origin x`), 'ask'], [B(`rm -rf ${lab}/runs`), 'deny'],
-    [B('git commit -m x'), 'ask'], [W(`${HOME}/otro/x.txt`), 'ask'], [W(`${lab}-hermano/x.txt`), 'ask'],
-    [B(`git -C ${lab}/../agent-guard-fixture-root reset --hard`), 'deny'], [B(`git -C ${lab}/../agent-guard-fixture-root commit -m x`), 'ask'],
+    [B('git cherry-pick abc'), 'ask'], [W(`${HOME}/otro/x.txt`), 'ask'], [W(`${lab}-hermano/x.txt`), 'ask'],
+    [B(`git -C ${lab}/../agent-guard-fixture-root reset --hard`), 'deny'], [B(`git -C ${lab}/../agent-guard-fixture-root cherry-pick abc`), 'ask'],
   );
   const fails = [];
   for (const [ev, want] of cases) {

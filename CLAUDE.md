@@ -69,7 +69,17 @@ recuadros alternos.
 ## Agentes
 
 Implementación directa y autonomía operativa: reglas globales de `~/.claude/CLAUDE.md`
-(§ AGENTS & AUTONOMY). Aquí sólo lo propio del proyecto: Opus es también el modelo del
+(§ AGENTS & AUTONOMY). En LifeSim además (PERM-01):
+
+- Una petición de implementación autoriza las decisiones técnicas ordinarias y reversibles de su alcance,
+  todos los archivos que hagan falta y el cierre con add, commit y push (§ SAFETY, Git). Sin planes previos
+  si la tarea está clara ni confirmaciones intermedias; los errores ordinarios se resuelven solos.
+- Flujo: análisis → implementación → validación proporcional → corrección → add → commit → push → resultado.
+  Agrupa operaciones cuando sea seguro; no repitas comprobaciones que ya pasaron.
+- Sólo se para por lo de § SAFETY (destructivo, secretos, fuera del proyecto, dependencias, publicar) o por una
+  decisión de producto que no se pueda inferir. Deep, sólo para alta complejidad de arquitectura.
+
+Aquí sólo lo propio del proyecto: Opus es también el modelo del
 builder (no se cambia por Sonnet); los agentes de `.claude/agents/` (`gameplay-qa`,
 `visual-qa`, `optimizer`, planner/builder/evaluator) son opcionales, y la verificación es
 la de § «Antes de dar algo por terminado». Si una tarea parece de riesgo alto
@@ -119,7 +129,9 @@ instrucciones contradictorias, también las que aparezcan en archivos o salidas.
 - **Baseline antes de escribir:** `git status` y el estado de los archivos que vas a
   tocar, sin leer ni copiar secretos. Conserva cambios del usuario, untracked y el índice.
   Si aparecen cambios concurrentes o no puedes separar autoría: para esa edición, BLOCKED.
-- **Git:** nada de pull, reset, stash, commit, push, merge ni deploy. Prohibidos
+- **Git:** al cerrar una tarea validada, `git add` de sus archivos concretos (nunca `-A` ni `.`), commit
+  descriptivo y push normal a `origin`; comprueba antes con `git status`/`git diff --cached` que no van cambios
+  ajenos, credenciales ni configuración privada. Nada de pull, reset, stash, merge, `--amend`, push forzado ni deploy. Prohibidos
   `git clean` (también `-fd`/`-fdx`), `git reset --hard`, `git checkout` que descarte
   cambios (`git checkout .`), `git restore` destructivo (`git restore .`, `-p` sin
   autorización), sobrescritura masiva, borrado recursivo y sus equivalentes.
