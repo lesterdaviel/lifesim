@@ -2,6 +2,7 @@ import type { StoryDef } from '../systems/Story.ts';
 import { ADA_STORY } from './adaStory.ts';
 import { AMAIA_STORY } from './amaiaStory.ts';
 import { visitBeats, visitMessages, visitOpeners, visitPlans, type VisitText } from './visits.ts';
+import { socialPlanBeats, socialPlanDefs, socialPlanMessages, socialPlanOpeners } from './socialPlans.ts';
 
 /**
  * La historia de Sara con el jugador (systems/Story): sus flags, los planes que propone, los microeventos que
@@ -106,6 +107,7 @@ export const SARA_STORY: StoryDef = {
       missed: { set: ['sara_conflict'], clear: ['sara_apologized', 'sara_reconciled'], social: { trust: -12, friendship: -4, mood: -12 }, mood: -24, event: 'planton' },
     },
     ...visitPlans(VISIT),
+    ...socialPlanDefs('sara'),
     // SOCIAL-02 · Una tarde con Sara: dentro del Pausa. Se llega de 19:00 a 19:30 y cuenta al hablarle (talk); sin
     // llegar a tiempo, el plantón de siempre (StoryDef.missed).
     tarde: {
@@ -344,6 +346,7 @@ export const SARA_STORY: StoryDef = {
       ],
     },
     ...VISIT_BEATS.invite,
+    ...socialPlanBeats('sara', { met: 'sara_met', conflict: 'sara_conflict' }),
   ],
   openers: [
     // Dolida: seca, y luego lo saca (beat 'reconciliar'). Si ya pediste perdón, espera a que vengas.
@@ -366,6 +369,7 @@ export const SARA_STORY: StoryDef = {
     { when: { flags: ['sara_arc_done'], decision: ['portada', 'mural'], chance: 0.5 }, text: ['Cada vez que paso por Retales miro la portada del mural. Elegiste bien.'] },
     { when: { flags: ['sara_arc_done'], decision: ['portada', 'bici'], chance: 0.5 }, text: ['La de la bici sigue en el escaparate. Gus dice que la gente se para a mirarla.'] },
     { when: { flags: ['sara_arc_done'], decision: ['lookbook', 'no'], chance: 0.4 }, text: ['La próxima colección me la fotografías tú. Ada ya se ha jubilado.'] },
+    ...socialPlanOpeners('sara'),
     { when: { recent: { event: 'plan-cumplido', days: 2 } }, text: ['Lo del otro día en {lugar} estuvo genial. Hay que repetir.', 'Sigo pensando en lo bien que se estaba en {lugar}.'] },
     { when: { recent: { event: 'reconciliacion', days: 3 } }, text: ['Me alegro de que lo habláramos, ¿eh? Y de que vinieras. En serio.'] },
     { when: { flags: ['sara_tattoo'], recent: { event: 'tatuaje', days: 4 } }, text: ['¡Mira la muñeca! Me la hice. Si queda mal, es culpa tuya.'] },
@@ -397,6 +401,7 @@ export const SARA_STORY: StoryDef = {
     { id: 'tarde', when: { ago: { event: 'tarde-pausa', days: 1 } }, text: ['Me gustó lo de ayer. Tenemos que repetir.'] },
     { id: 'sesion', when: { ago: { event: 'sesion-fotos', days: 1 } }, text: ['Estoy editando las fotos de ayer y no me lo creo. Gracias por venir de verdad.'] },
     { id: 'reconciliacion', when: { ago: { event: 'reconciliacion', days: 1 } }, text: ['Lo de ayer en el Molinillo me sentó bien. Gracias por venir.'] },
+    ...socialPlanMessages('sara'),
     // Un plan de los de siempre que salió bien (también los quedados por el móvil, WorldScene.bridgePlans).
     { id: 'plan', when: { ago: { event: 'plan-cumplido', days: 1 } }, text: ['Lo de ayer en {lugar} estuvo genial. ¿Repetimos un día de estos?'] },
     ...visitMessages(VISIT),

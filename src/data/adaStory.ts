@@ -1,5 +1,6 @@
 import type { StoryDef } from '../systems/Story.ts';
 import { visitBeats, visitMessages, visitOpeners, visitPlans, type VisitText } from './visits.ts';
+import { socialPlanBeats, socialPlanDefs, socialPlanMessages, socialPlanOpeners } from './socialPlans.ts';
 
 /**
  * La historia de Ada con el jugador (systems/Story). Ada, 21, prepara oposiciones y juega al baloncesto los
@@ -89,6 +90,7 @@ export const ADA_STORY: StoryDef = {
       },
     },
     ...visitPlans(VISIT),
+    ...socialPlanDefs('ada'),
     // El arco del examen.
     repaso: {
       routine: 'plan-repaso', point: 'PLAZA_BENCH_02', from: '19:00', until: '20:00', place: 'el banco de la plaza', outdoor: true, days: [0, 1, 2, 3, 4],
@@ -235,6 +237,7 @@ export const ADA_STORY: StoryDef = {
       ],
     },
     ...VISIT_BEATS.invite,
+    ...socialPlanBeats('ada', { met: 'ada_met', conflict: 'ada_conflict' }),
   ],
   openers: [
     { when: { flags: ['ada_conflict', 'ada_apologized'], plan: 'pending' }, text: ['Hola. Lo del banco sigue en pie.'] },
@@ -250,6 +253,7 @@ export const ADA_STORY: StoryDef = {
     { when: { flags: ['ada_arc_done'], decision: ['examen', 'ahora'], chance: 0.5 }, text: ['El segundo ejercicio es en un mes. Esta vez me tomas el temario sin que te lo pida, ¿eh?'] },
     { when: { flags: ['ada_arc_done'], decision: ['examen', 'otono'], chance: 0.5 }, text: ['Desde que decidí esperar duermo ocho horas. Ocho.'] },
     { when: { flags: ['ada_arc_done'], decision: ['temario', 'no'], chance: 0.5 }, text: ['Lo del examen ya está. En otoño, otra vez. Esta vez pido ayuda antes.'] },
+    ...socialPlanOpeners('ada'),
     { when: { recent: { event: 'reconciliacion', days: 3 } }, text: ['Me alegro de que vinieras. Lo digo poco.'] },
     { when: { recent: { event: 'dia-gris', days: 0 } }, text: ['Hoy no tengo el día. No es por ti.'] },
   ],
@@ -276,6 +280,7 @@ export const ADA_STORY: StoryDef = {
     { id: 'repaso', when: { ago: { event: 'repaso', days: 1 } }, text: ['Hoy en la academia me han preguntado el tema 14 y lo he clavado. Gracias por lo de ayer.'] },
     { id: 'partido', when: { ago: { event: 'partido', days: 1 } }, text: ['Tengo agujetas de ayer. Tú también, seguro. Buen partido.'] },
     { id: 'reconciliacion', when: { ago: { event: 'reconciliacion', days: 1 } }, text: ['Gracias por venir ayer. En serio.'] },
+    ...socialPlanMessages('ada'),
     // Un plan de los de siempre que salió bien (también los quedados por el móvil, WorldScene.bridgePlans).
     { id: 'plan', when: { ago: { event: 'plan-cumplido', days: 1 } }, text: ['Lo de ayer en {lugar} estuvo bien. Hay que repetirlo.'] },
     ...visitMessages(VISIT),

@@ -329,7 +329,12 @@ let repairedSara: Applied;
       a = keep(talk(a, def, d, 'invite', 0));
       d = a.story.plan!.day;
     } else if (b.id === 'tatuaje') a = talk(a, def, d, 'tatuaje', 1);
-    else assert.fail(`día ${d}: beat inesperado ${b.id}`);
+    // FUN-08 · Sus salidas espontáneas (data/socialPlans.ts): se dicen que no, que no toca la relación (check-social-plans).
+    else if (b.id.startsWith('salir-')) {
+      const before = a.profile;
+      a = talk(a, def, d, b.id, b.choices!.length - 1);
+      assert.deepEqual(a.profile, before, `día ${d}: decir que no a ${b.id} cambia la relación`);
+    } else assert.fail(`día ${d}: beat inesperado ${b.id}`);
   }
   assert.equal(relationshipState(a.profile), 'CLOSE_FRIEND', 'no llega a CLOSE_FRIEND');
   assert.ok(keptDays.length >= 3 && new Set(keptDays).size === keptDays.length, 'los planes no caen en días distintos');

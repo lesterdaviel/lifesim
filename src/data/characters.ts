@@ -2,6 +2,7 @@ import { on, WEEKDAYS, WEEKEND } from '../systems/Calendar.ts';
 import type { Phase } from './pregnancy.ts';
 import { HOMES } from './housing.ts';
 import { visitSeats } from './visits.ts';
+import { socialPlanRoutines } from './socialPlans.ts';
 
 /** Cualquier día de la semana: las rutinas que fija la historia (Routine.story). */
 const ANY_DAY: readonly number[] = [0, 1, 2, 3, 4, 5, 6];
@@ -428,6 +429,8 @@ export const CHARACTERS: readonly CharacterDef[] = [
           inside('22:30', SARA_HOME, 'A casa. Gracias por la tarde.'),
         ],
       })),
+      // FUN-08 · Las salidas espontáneas (data/socialPlans.ts): las fija su historia el día quedado.
+      ...socialPlanRoutines('sara', SARA_HOME, { at: '12:30', point: 'CAFE_TABLE_05' }),
     ],
   },
   {
@@ -614,6 +617,7 @@ export const CHARACTERS: readonly CharacterDef[] = [
           inside('22:30', ADA_HOME, 'A casa. Mañana, academia.'),
         ],
       })),
+      ...socialPlanRoutines('ada', ADA_HOME, { at: '12:30', point: 'CAFE_TABLE_01' }),
     ],
   },
   // Vecinas que esperan un bebé (data/pregnancy.ts). Las rutinas con `stage` mandan en esas fases: la clase de
@@ -845,6 +849,7 @@ export const CHARACTERS: readonly CharacterDef[] = [
         ],
       },
       { id: 'postparto-casa-amaia', days: ANY_DAY, weight: 1, stage: ['post'], stops: [inside('06:00', AMAIA_HOME)] },
+      ...socialPlanRoutines('amaia', AMAIA_HOME, { at: '10:00', point: 'CAFE_TABLE_03' }),
     ],
   },
   {

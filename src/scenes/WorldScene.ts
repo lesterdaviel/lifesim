@@ -1177,6 +1177,8 @@ export class WorldScene extends Phaser.Scene {
         if (beat?.choices && this.storyConfirm?.npc === npc) return { accept: 'Confirmar igualmente', decline: 'Volver atrás' };
         if (beat?.choices) {
           const c = beat.choices;
+          // FUN-08 · Con cuatro: aceptar, aplazar, otra salida y decir que no.
+          if (c.length >= 4) return { accept: c[0].label, later: c[1].label, alt: c[2].label, decline: c[c.length - 1].label };
           return c.length >= 3 ? { accept: c[0].label, later: c[1].label, decline: c[c.length - 1].label } : { accept: c[0].label, decline: c[1].label };
         }
         const { state: st } = this.services;
@@ -2134,7 +2136,7 @@ export class WorldScene extends Phaser.Scene {
       }
     }
     // Contestar por el móvil a una propuesta de su historia es lo mismo que contestarla en persona (answerStory).
-    const beat = action === 'accept-invite' || action === 'decline-invite' || action === 'later-invite' ? this.storyOfferFor(npc) : null;
+    const beat = action === 'accept-invite' || action === 'decline-invite' || action === 'later-invite' || action === 'alt-invite' ? this.storyOfferFor(npc) : null;
     if (beat?.choices) {
       // SOCIAL-02 · El aviso de turno pendiente: «Confirmar igualmente» sigue con lo elegido; «Volver atrás», a las opciones.
       const confirm = this.storyConfirm?.npc === npc ? this.storyConfirm : null;
@@ -2144,7 +2146,7 @@ export class WorldScene extends Phaser.Scene {
         state.setPhone(state.phone, []);
         return;
       }
-      const i = confirm ? confirm.index : action === 'accept-invite' ? 0 : action === 'later-invite' ? 1 : beat.choices.length - 1;
+      const i = confirm ? confirm.index : action === 'accept-invite' ? 0 : action === 'later-invite' ? 1 : action === 'alt-invite' ? 2 : beat.choices.length - 1;
       const clash = confirm ? null : this.storyClash(npc, beat, i);
       if (clash) {
         this.storyConfirm = { npc, index: i };
@@ -2242,14 +2244,29 @@ export class WorldScene extends Phaser.Scene {
     const { housing, job, study } = this.services.state;
     return {
       day: characterDay(this.absMinute()), minute: Math.floor(this.services.clock.minuteOfDay), home: housing.home, owned: installedIn(housing),
-      // Lo que proponga no cae encima de un turno ni de una clase (systems/Agenda.freeBetween).
-      free: (day, from, until) => freeBetween(job, study, day, from, until),
+      // Lo que proponga no cae encima de un turno ni de una clase (systems/Agenda.freeBetween), ni de otro plan quedado.
+      free: (day, from, until) => freeBetween(job, study, day, from, until) && !this.storyBooked('', day, from, until),
+      booked: (npc, day, from, until) => this.storyBooked(npc, day, from, until),
       // SOCIAL-02 · Su rutina de ese día (la del calendario) y sus compromisos: si a esa hora ya está con otros o fuera.
       sheFree: (npc, day, minute) => {
         const def = CHARACTERS.find((c) => c.npc === npc);
         return !def || !committedAt(def, day, minute, this.rainyDay(day));
       },
     };
+  }
+
+  /**
+   * FUN-08 · Si el jugador ya ha quedado ese día, entre `from` y `until`, con alguien que no es `npc` (sus planes de
+   * historia pendientes, contando lo que dura la charla): dos planes no se pisan.
+   */
+  private storyBooked(npc: string, day: number, from: number, until: number): boolean {
+    for (const [other, def] of Object.entries(STORIES)) {
+      if (other === npc) continue;
+      const plan = this.storyOf(other)?.plan;
+      const p = plan?.status === 'pending' && plan.day === day ? def.plans[plan.id] : undefined;
+      if (p && minuteOf(p.from) < until && from < minuteOf(p.until) + (p.talk?.minutes ?? 0)) return true;
+    }
+    return false;
   }
 
   /** Si ese día llueve por la mañana: lo que decide una rutina de lluvia o cancelar un plan de fuera. */
@@ -2330,6 +2347,8 @@ export class WorldScene extends Phaser.Scene {
       this.startTalk(c.sprite);
       this.services.dialogue.ask(name, [line], ['Pararse a hablar', 'Ahora no'], (i) => {
         if (i === 0) {
+          // FUN-08 · Si hoy, aquí y ahora toca la charla de vuestra quedada (PlanDef.talk), es ésa: la de siempre la dejaría pasar.
+          if (this.startDateTalk(c.def.npc, c.sprite)) return;
           this.startTalk(c.sprite);
           const talk = this.conversationWith(c.sprite);
           if (talk) this.say(name, c.sprite, talk, talk.open(), c.def.npc);
@@ -2470,13 +2489,15 @@ export class WorldScene extends Phaser.Scene {
       // Una clave por quedada: el bienestar no se suma dos veces (LIFE-02, GameState.addMood).
       if (out.wellbeing) state.addMood(out.wellbeing, `social:story:${npc}:${at.day}`);
       const paid = state.money >= talk.cost;
-      if (paid) state.as(`Consumición con ${name}`, () => { state.money = Math.round((state.money - talk.cost) * 100) / 100; });
+      // FUN-08 · Una salida sin consumición (entrenar, ir de tiendas) no cobra ni lo dice.
+      if (paid && talk.cost > 0) state.as(`Consumición con ${name}`, () => { state.money = Math.round((state.money - talk.cost) * 100) / 100; });
       this.services.clock.advanceMinutes(talk.minutes);
       this.persist();
       this.startTalk(sprite);
       dialogue.start(name, [
         ...out.reply,
-        paid ? `Pagas la consumición: ${talk.cost} €. Se os pasa la hora sin daros cuenta.` : 'No te llega para tomar nada. No pasa nada: habláis igual y se os pasa la hora sin daros cuenta.',
+        talk.cost === 0 ? 'Se os pasa la hora sin daros cuenta.'
+          : paid ? `Pagas la consumición: ${talk.cost} €. Se os pasa la hora sin daros cuenta.` : 'No te llega para tomar nada. No pasa nada: habláis igual y se os pasa la hora sin daros cuenta.',
       ]);
     });
     return true;

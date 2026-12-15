@@ -141,7 +141,7 @@ const emptyThread = (): PhoneThread => ({ messages: [], unread: 0, today: { day:
 export type PhoneActionId =
   | 'greet' | 'doing' | 'howru' | 'casual' | 'joke' | 'flirt'
   | 'invite-coffee' | 'invite-drink' | 'propose-plan' | 'propose-date'
-  | 'confirm-plan' | 'cancel-plan' | 'accept-invite' | 'later-invite' | 'decline-invite' | 'invite-home' | 'cancel-gathering' | 'bye';
+  | 'confirm-plan' | 'cancel-plan' | 'accept-invite' | 'later-invite' | 'alt-invite' | 'decline-invite' | 'invite-home' | 'cancel-gathering' | 'bye';
 
 interface ActionDef {
   label: string;
@@ -167,6 +167,8 @@ export const PHONE_ACTIONS: Readonly<Record<PhoneActionId, ActionDef>> = {
   'accept-invite': { label: 'Aceptar', text: ['¡Vale! Allí estaré.', '¡Hecho! Nos vemos.'] },
   // SOCIAL-02 · La respuesta del medio de una propuesta de su historia (aplazarla); la resuelve WorldScene.sendPhone.
   'later-invite': { label: 'Dejarlo para otro día', text: ['¿Lo dejamos para otro día?'] },
+  // FUN-08 · Proponer otra de sus salidas en lugar de la que propone; también la resuelve WorldScene.sendPhone.
+  'alt-invite': { label: 'Proponer otra cosa', text: ['¿Y si mejor otra cosa?'] },
   'decline-invite': { label: 'Decir que no', text: ['Esta vez no puedo, lo siento.'] },
   // VID-05 · Las resuelve WorldScene.sendPhone (systems/HomeGathering), no la respuesta diferida del móvil.
   'invite-home': { label: 'Invitar a casa', text: ['¿Te vienes a casa {cuando}? A las {hora}.'] },
@@ -419,7 +421,7 @@ export function activePlan(phone: PhoneState, npc: string, now: number): SocialP
  * esperando su respuesta, tampoco (no se le bombardea).
  */
 /** Lo que añade su historia al hilo; `invite`/`gathering` salen de systems/HomeGathering.homeOffer (VID-05). */
-export interface StoryPhoneOffer { accept?: string; decline?: string; cancel?: boolean; invite?: boolean; gathering?: boolean; /** SOCIAL-02 · Una tercera respuesta, entre las dos. */ later?: string }
+export interface StoryPhoneOffer { accept?: string; decline?: string; cancel?: boolean; invite?: boolean; gathering?: boolean; /** SOCIAL-02 · Una tercera respuesta, entre las dos. */ later?: string; /** FUN-08 · Otra salida en su lugar. */ alt?: string }
 
 export function phoneOptions(phone: PhoneState, npc: string, profile: SocialProfile, now: number, story?: StoryPhoneOffer): PhoneOption[] {
   if (!profile.contactExchanged || phone.threads[npc]?.pending) return [];
@@ -428,6 +430,7 @@ export function phoneOptions(phone: PhoneState, npc: string, profile: SocialProf
     return [
       { id: 'accept-invite', label: story.accept },
       ...(story.later ? [{ id: 'later-invite' as const, label: story.later }] : []),
+      ...(story.alt ? [{ id: 'alt-invite' as const, label: story.alt }] : []),
       { id: 'decline-invite', label: story.decline },
       { id: 'bye', label: PHONE_ACTIONS.bye.label },
     ];

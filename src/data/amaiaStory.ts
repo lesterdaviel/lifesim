@@ -1,4 +1,5 @@
 import type { StoryDef } from '../systems/Story.ts';
+import { socialPlanBeats, socialPlanDefs, socialPlanMessages, socialPlanOpeners } from './socialPlans.ts';
 
 /**
  * La historia de Amaia con el jugador (systems/Story). Amaia Etxeberria, 37, programadora en remoto; reservada,
@@ -76,6 +77,7 @@ export const AMAIA_STORY: StoryDef = {
       },
       missed: { set: ['amaia_conflict'], clear: ['amaia_apologized', 'amaia_reconciled'], social: { trust: -12, friendship: -4, mood: -10 }, mood: -22, event: 'planton' },
     },
+    ...socialPlanDefs('amaia'),
   },
   invite: {
     when: { flags: ['amaia_friend'], notFlags: ['amaia_conflict'], plan: 'none', cooldown: 4, chance: 0.45 },
@@ -203,6 +205,7 @@ export const AMAIA_STORY: StoryDef = {
         { label: 'Otro día', reply: ['Vale.'], then: { mood: -1 } },
       ],
     },
+    ...socialPlanBeats('amaia', { met: 'amaia_met', conflict: 'amaia_conflict' }),
   ],
   openers: [
     { when: { flags: ['amaia_conflict', 'amaia_apologized'], plan: 'pending' }, text: ['Hola. Lo del banco sigue en pie.'] },
@@ -220,6 +223,7 @@ export const AMAIA_STORY: StoryDef = {
     { when: { flags: ['amaia_arc_done'], decision: ['entrega', 'ya'], chance: 0.5 }, text: ['El cliente quiere una segunda fase. Esta vez la pruebas antes de que te lo pida, ¿eh?'] },
     { when: { flags: ['amaia_arc_done'], decision: ['entrega', 'prorroga'], chance: 0.5 }, text: ['Sigo cerrando el portátil a las siete. Nadie se ha muerto.'] },
     { when: { flags: ['amaia_arc_done'], decision: ['desconexion', 'no'], chance: 0.5 }, text: ['Lo de la entrega ya pasó. La próxima, pido ayuda antes.'] },
+    ...socialPlanOpeners('amaia'),
     { when: { recent: { event: 'reconciliacion', days: 3 } }, text: ['Me alegro de que vinieras. No lo digo mucho.'] },
     { when: { recent: { event: 'dia-gris', days: 0 } }, text: ['Hoy no tengo el día. No es por ti.'] },
   ],
@@ -249,6 +253,7 @@ export const AMAIA_STORY: StoryDef = {
     { id: 'cliente', when: { ago: { event: 'cierre', days: 1 }, decision: ['entrega', 'ya'] }, text: ['El cliente ya ha mandado la propuesta de la segunda fase. Lo de la comida va en serio.'] },
     { id: 'prorroga', when: { ago: { event: 'cierre', days: 1 }, decision: ['entrega', 'prorroga'] }, text: ['Hoy he salido a andar antes de abrir el portátil. Gracias por decirme que esperara.'] },
     { id: 'reconciliacion', when: { ago: { event: 'reconciliacion', days: 1 } }, text: ['Gracias por venir ayer. En serio.'] },
+    ...socialPlanMessages('amaia'),
     // Un plan de los de siempre que salió bien (también los quedados por el móvil, WorldScene.bridgePlans).
     { id: 'plan', when: { ago: { event: 'plan-cumplido', days: 1 } }, text: ['Lo de ayer en {lugar} estuvo bien. Hay que repetirlo.'] },
   ],

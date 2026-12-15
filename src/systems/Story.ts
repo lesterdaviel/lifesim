@@ -144,6 +144,8 @@ export interface Cond {
   maxDay?: number;
   /** SOCIAL-02 · Sólo desde esa hora del día, HH:MM (un reloj que salta por encima la cumple igual, más tarde). */
   after?: string;
+  /** FUN-08 · Ningún microevento cuyo id empiece por `prefix` ha salido en los últimos `days` días: invitaciones espaciadas. */
+  quiet?: { prefix: string; days: number };
 }
 
 export interface Effect {
@@ -215,6 +217,8 @@ export interface PlanDef {
   outdoor?: true;
   /** Sólo entra en sus invitaciones si se cumple (p. ej. si aceptaste jugar los viernes). */
   requires?: Cond;
+  /** FUN-08 · Además de `days`: sólo los días en que pasa algo que no es suyo (el mercadillo, systems/PopUps). */
+  on?: (day: number) => boolean;
   /** Lo que pasa si vas o si faltas, en vez de lo de siempre (StoryDef.kept/missed): un hito, una reparación. */
   kept?: { say: readonly string[]; then: Effect };
   missed?: Effect;
@@ -413,6 +417,14 @@ export interface StoryNow {
   free?: (day: number, from: number, until: number) => boolean;
   /** SOCIAL-02 · Si ella (npc) está libre ese día a esa hora según su rutina y sus compromisos (systems/Characters.committedAt). */
   sheFree?: (npc: string, day: number, minute: number) => boolean;
+  /** FUN-08 · Si el jugador ya tiene ese día, de `from` a `until`, un plan quedado con otra persona (no `npc`). */
+  booked?: (npc: string, day: number, from: number, until: number) => boolean;
+}
+
+/** FUN-08 · El plan cae ese día y ninguno de los dos tiene ya algo a esa hora: ella (su rutina) ni el jugador (otro plan). */
+function bothFree(def: StoryDef, plan: PlanDef, day: number, now: StoryNow): boolean {
+  const from = minuteOf(plan.from);
+  return (plan.on?.(day) ?? true) && (now.sheFree?.(def.npc, day, from) ?? true) && !(now.booked?.(def.npc, day, from, minuteOf(plan.until)) ?? false);
 }
 
 /** Si se cumple. `salt` separa las tiradas y las esperas de cosas distintas el mismo día. */
@@ -439,6 +451,8 @@ export function matches(s: NamedStory, c: Cond, profile: SocialProfile, now: Sto
   if (c.has && !now.owned?.includes(c.has)) return false;
   if (c.maxDay !== undefined && now.day > c.maxDay) return false;
   if (c.after !== undefined && now.minute < minuteOf(c.after)) return false;
+  const quiet = c.quiet;
+  if (quiet && Object.entries(s.beats).some(([k, d]) => k.startsWith(quiet.prefix) && now.day - d < quiet.days)) return false;
   if (c.chance !== undefined && seededRng(hashSeed('story', salt, now.day))() >= c.chance) return false;
   return true;
 }
@@ -448,8 +462,9 @@ export function matches(s: NamedStory, c: Cond, profile: SocialProfile, now: Sto
  * hora (`free`). Si en una semana no hay ninguno libre, el primero que le toque a ella.
  */
 export function planDayFrom(plan: PlanDef, from: number, free?: StoryNow['free']): number {
-  if (free) for (let d = from; d < from + 7; d++) if (plan.days.includes(weekIndex(d)) && free(d, minuteOf(plan.from), minuteOf(plan.until))) return d;
-  for (let d = from; d < from + 7; d++) if (plan.days.includes(weekIndex(d))) return d;
+  const can = (d: number): boolean => plan.days.includes(weekIndex(d)) && (plan.on?.(d) ?? true);
+  if (free) for (let d = from; d < from + 7; d++) if (can(d) && free(d, minuteOf(plan.from), minuteOf(plan.until))) return d;
+  for (let d = from; d < from + 7; d++) if (can(d)) return d;
   return from;
 }
 
@@ -675,7 +690,7 @@ function offerFits(b: Beat, def: StoryDef, now: StoryNow): boolean {
   if (b.offerIn === undefined || !b.offer) return true;
   const plan = def.plans[b.offer];
   const day = now.day + b.offerIn;
-  return !!plan && plan.days.includes(weekIndex(day)) && (now.sheFree?.(def.npc, day, minuteOf(plan.from)) ?? true);
+  return !!plan && plan.days.includes(weekIndex(day)) && bothFree(def, plan, day, now);
 }
 
 /** Rellena {lugar} y {cuando} con un plan propuesto (aún no quedado) y lo demás con lo de siempre. */
@@ -699,7 +714,9 @@ function ready(b: Beat, s: NamedStory, def: StoryDef, now: StoryNow, gameDay: nu
     ...(offered ? { plan: offered, offer: true as const } : {}),
     ...(b.ttl !== undefined ? { ttl: b.ttl } : {}),
     choices: b.choices?.map((c, i) => {
-      const plan = c.inDays !== undefined ? { id: c.plan ?? b.offer!, day: base + c.inDays } : c.plan ? planFor(c.plan) : i === 0 ? offered : undefined;
+      // FUN-08 · Aplazar cae en el primer día desde `inDays` en que se hace ese plan (el Rastro, sólo los domingos).
+      const later = (id: string, inDays: number) => ({ id, day: planDayFrom(def.plans[id], base + inDays) });
+      const plan = c.inDays !== undefined ? later(c.plan ?? b.offer!, c.inDays) : c.plan ? planFor(c.plan) : i === 0 ? offered : undefined;
       return { label: c.label, then: c.then, reply: c.reply.map((t) => fillWith(t, s, def, gameDay, plan ?? offered)), ...(plan ? { plan } : {}), ...(c.busy ? { busy: c.busy } : {}) };
     }),
   };
@@ -797,7 +814,9 @@ export function chooseBeat(source: NamedStory, profile: SocialProfile, def: Stor
   const choice = current.choices?.[index];
   if (!choice) return { story: source, profile, reply: [] };
   // SOCIAL-02 · Ella no puede ese día (su rutina, sus compromisos): lo dice y la propuesta sigue abierta. Sin efectos.
-  if (choice.busy && choice.plan && !(now.sheFree?.(def.npc, choice.plan.day, minuteOf(def.plans[choice.plan.id]?.from ?? '00:00')) ?? true)) {
+  // FUN-08 · Lo mismo si el jugador ya tiene otro plan quedado a esa hora (bothFree).
+  const busyPlan = choice.plan && def.plans[choice.plan.id];
+  if (choice.busy && choice.plan && busyPlan && !bothFree(def, busyPlan, choice.plan.day, now)) {
     return { story: source, profile, reply: [...choice.busy] };
   }
   let s = structuredClone(source);
