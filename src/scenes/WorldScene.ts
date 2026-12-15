@@ -133,6 +133,7 @@ import {
   keepTalk,
   minuteOf,
   talkNow,
+  seenEvent,
   type Effect,
   type NamedStory,
   type ReadyBeat,
@@ -232,6 +233,7 @@ import { NAMED_VOICES } from '../data/chatNamed';
 import { getItem } from '../data/items';
 import { giftBlocker, giftsIn, giveGift, MEAL, mealBlocker, shareMeal } from '../systems/Gifts';
 import { secretAt, secretEntry, type SecretSpot } from '../systems/UrbanSecrets';
+import { collectionRows, shelfLines } from '../systems/Collection';
 import { ARCADE_GAMES, DRILL_LEVEL_PER, levelFor, reactions, settlePlay, TOURNAMENT, type ArcadeGame, type ArcadeMode } from '../systems/ArcadeLeague';
 import { getActivity } from '../data/activities';
 import { URBAN_SECRETS } from '../data/urbanSecrets';
@@ -281,7 +283,7 @@ type Interactable =
   | { kind: 'npc'; sprite: Phaser.GameObjects.Sprite; def: NpcDef; lines?: () => readonly string[] }
   | { kind: 'portal'; x: number; y: number; portal: PortalDef }
   // `stallDesk`: el tablón donde se alquila tu puesto del Rastro; `own`: tu puesto, mientras el Rastro está en marcha (CAS-09).
-  | { kind: 'inspect'; x: number; y: number; name: string; lines: readonly string[]; board?: { tx: number; ty: number }; venue?: string; stallDesk?: string; own?: true }
+  | { kind: 'inspect'; x: number; y: number; name: string; lines: readonly string[]; board?: { tx: number; ty: number }; venue?: string; stallDesk?: string; own?: true; collection?: true }
   // `vendor`: el ancla de un puesto del rastro que vende (systems/PopUps.stallVendors, CAS-03); sólo mientras está en marcha.
   | { kind: 'terminal'; x: number; y: number; name: string; catalog: string; place?: string; serves?: TerminalDef['serves']; staff?: string; vendor?: string }
   | { kind: 'rack'; x: number; y: number; rack: RackDef; vendor?: string }
@@ -848,7 +850,7 @@ export class WorldScene extends Phaser.Scene {
     for (const item of def.inspects ?? []) {
       // Encima de un tablón del barrio (PropDef.board) lo sirve su menú (Menus.openBoard: «Carteles», puesto).
       if (def.props.some((p) => p.tx === item.tx && p.ty === item.ty && PROPS[p.kind].board)) continue;
-      this.interactables.push({ kind: 'inspect', x: item.tx * TILE + TILE / 2, y: item.ty * TILE + TILE / 2, name: item.name, lines: item.lines, venue: item.venue, stallDesk: item.stallDesk });
+      this.interactables.push({ kind: 'inspect', x: item.tx * TILE + TILE / 2, y: item.ty * TILE + TILE / 2, name: item.name, lines: item.lines, venue: item.venue, stallDesk: item.stallDesk, collection: item.collection });
     }
     // Las papeleras (PropDef.waste), de cualquier tipo: se miran como un cartel.
     for (const p of def.props) {
@@ -4592,6 +4594,12 @@ export class WorldScene extends Phaser.Scene {
     else if (target.venue) this.menus.openTickets(target.venue);
     else if (target.own) this.menus.openPlayerStall();
     else if (target.stallDesk) this.menus.openStallBoard();
+    // FUN-06 · La estantería de colección: lo que tienes de la Colección (systems/Collection), puesto en sus baldas.
+    else if (target.collection) {
+      const { state } = this.services;
+      const rows = collectionRows({ inventory: state.wallet.inventory, paidItems: state.paidItems, wardrobe: state.wardrobe, paid: state.paid });
+      this.openDialogue(target.name, shelfLines(rows, target.lines));
+    }
     // FUN-05 · Un secreto en lo que miras, si es su momento; si no (o ya lo encontraste), lo de siempre.
     else if (!this.findSecret({ location: this.services.state.locationId, name: target.name, tx: Math.floor(target.x / TILE) }, target.name)) {
       this.openDialogue(target.name, target.lines);
@@ -5377,6 +5385,12 @@ export class WorldScene extends Phaser.Scene {
                   social,
                   this.storyNow(),
                   state.day,
+                  // FUN-06 · Si comenta algo de tu casa, queda anotado: no lo repetirá en otra visita.
+                  // Sobre la misma historia que sigue usando la charla, para que nada la pise después con una copia vieja.
+                  (upgrade) => {
+                    noteEvent(story, seenEvent(upgrade), this.storyNow());
+                    this.saveStory(id, story);
+                  },
                 ),
             }
           : {};

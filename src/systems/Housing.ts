@@ -27,6 +27,8 @@ export interface HousingState {
    * y está libre; si no, va a la primera libre (layout). Sin elegir nada (una partida anterior), falta.
    */
   slots?: Record<string, string>;
+  /** FUN-06 · Lo comprado que has guardado tú en el trastero (o que quitó una sustitución): no se pone hasta que lo saques. */
+  stored?: string[];
 }
 
 export const startHousing = (): HousingState => ({ home: HOMES[0].id, owned: [] });
@@ -40,7 +42,8 @@ export function parseHousing(v: unknown): HousingState {
   const owned = Array.isArray(o.owned) ? [...new Set(o.owned.filter((id): id is string => typeof id === 'string' && UPGRADES.some((u) => u.id === id)))] : [];
   const raw = typeof o.slots === 'object' && o.slots !== null ? (o.slots as Record<string, unknown>) : {};
   const slots = Object.fromEntries(Object.entries(raw).filter((e): e is [string, string] => owned.includes(e[0]) && typeof e[1] === 'string'));
-  return Object.keys(slots).length ? { home, owned, slots } : { home, owned };
+  const stored = Array.isArray(o.stored) ? [...new Set(o.stored.filter((id): id is string => typeof id === 'string' && owned.includes(id)))] : [];
+  return { home, owned, ...(Object.keys(slots).length ? { slots } : {}), ...(stored.length ? { stored } : {}) };
 }
 
 // ------------------------------------------------------------ qué hay dónde
@@ -67,6 +70,7 @@ export const slotName = (homeId: string, slot: string): string => SLOTS[homeId]?
 export function layout(h: HousingState, homeId = h.home): Map<string, { id: string; placement: Placement }> {
   const used = new Map<string, { id: string; placement: Placement }>();
   for (const id of h.owned) {
+    if (h.stored?.includes(id)) continue;
     const free = optionsOf(getUpgrade(id), homeId).filter((p) => !used.has(p.slot));
     const pick = free.find((p) => p.slot === h.slots?.[id]) ?? free[0];
     if (pick) used.set(pick.slot, { id, placement: pick });
@@ -98,11 +102,14 @@ const shortName = (home: HomeDef): string => home.name.split(' · ')[0].toLowerC
 export function variantOf(home: HomeDef, h: HousingState | null): LocationDef {
   const base = baseLocation(home.location);
   const placed = h ? [...layout(h, home.id).values()].map((v) => v.placement) : [];
+  // FUN-06 · Lo de la casa que sustituye un mueble puesto (Placement.replaces) no se monta: ni se ve ni se usa.
+  const gone = new Set(placed.flatMap((p) => p.replaces ?? []).map((t) => `${t.tx},${t.ty}`));
+  const kept = <T extends { tx: number; ty: number }>(xs: readonly T[] = []): T[] => xs.filter((x) => !gone.has(`${x.tx},${x.ty}`));
   return {
     ...base,
-    props: [...base.props, ...placed.flatMap((p) => p.props)],
-    spots: [...(base.spots ?? []), ...placed.flatMap((p) => p.spots ?? [])],
-    inspects: [...(base.inspects ?? []), ...placed.flatMap((p) => p.inspects ?? [])],
+    props: [...kept(base.props), ...placed.flatMap((p) => p.props)],
+    spots: [...kept(base.spots), ...placed.flatMap((p) => p.spots ?? [])],
+    inspects: [...kept(base.inspects), ...placed.flatMap((p) => p.inspects ?? [])],
   };
 }
 
@@ -171,6 +178,35 @@ export function relocate(h: HousingState, id: string, slot: string): { ok: boole
   if (who === id) return fail(`Ya está en ${slotName(h.home, slot)}.`);
   if (who) return fail(`${cap(slotName(h.home, slot))} ya la ocupa ${getUpgrade(who).name.toLowerCase()}.`);
   return { ok: true, message: `${u.name}: ahora en ${slotName(h.home, slot)}.`, housing: { ...h, slots: { ...h.slots, [id]: slot } } };
+}
+
+type Change = { ok: boolean; message: string; housing: HousingState };
+
+/** FUN-06 · Guardar en el trastero algo puesto: deja su ranura (y vuelve lo de la casa si lo sustituía). No se pierde ni se vende. */
+export function putAway(h: HousingState, id: string): Change {
+  if (!installedIn(h).includes(id)) return { ok: false, message: 'Eso no está puesto en esta casa.', housing: h };
+  return { ok: true, message: `${getUpgrade(id).name}: al trastero.`, housing: { ...h, stored: [...(h.stored ?? []), id] } };
+}
+
+/**
+ * FUN-06 · Poner algo tuyo (guardado o puesto en otra ranura) en una de sus ranuras de esta casa. Si la ocupa otra cosa,
+ * esa va al trastero: sustituir, sin cobrar ni duplicar.
+ */
+export function replace(h: HousingState, id: string, slot: string): Change {
+  const fail = (message: string): Change => ({ ok: false, message, housing: h });
+  if (!h.owned.includes(id)) return fail('Eso no es tuyo.');
+  const u = getUpgrade(id);
+  if (!optionsOf(u, h.home).some((p) => p.slot === slot)) return fail(`${u.name} no va en ${slotName(h.home, slot)}.`);
+  const who = occupant(h, slot);
+  if (who === id) return fail(`Ya está en ${slotName(h.home, slot)}.`);
+  const stored = (h.stored ?? []).filter((x) => x !== id);
+  const next: HousingState = { ...h, slots: { ...h.slots, [id]: slot }, stored: who ? [...stored, who] : stored };
+  if (!next.stored!.length) delete next.stored;
+  // Va la primera en el orden de colocación (layout reparte por orden de compra): así nadie le quita la ranura elegida.
+  next.owned = [id, ...h.owned.filter((x) => x !== id)];
+  const placed = layout(next).get(slot)?.id === id;
+  if (!placed) return fail(`No cabe en ${slotName(h.home, slot)}.`);
+  return { ok: true, message: who ? `${u.name} en ${slotName(h.home, slot)}; ${getUpgrade(who).name.toLowerCase()}, al trastero.` : `${u.name}: ahora en ${slotName(h.home, slot)}.`, housing: next };
 }
 
 // ----------------------------------------------------------------- mudarse

@@ -197,9 +197,10 @@ export const PROPS: Readonly<Record<PropKind, PropDef>> = {
   // MET-04: 0 = el poste de siempre (calle y todo poste sin `variant`); el resto, los paneles del metro (data/stationSigns.ts).
   sign: { key: 'prop-sign', tilesHigh: 2, post: true, variants: SIGN_FACES.length + 1, defaultVariant: 0 },
   planter: { key: 'prop-planter', tilesHigh: 1 },
-  bed: { key: 'prop-bed', tilesHigh: 2 },
-  desk: { key: 'prop-desk', tilesHigh: 1 },
-  shelf: { key: 'prop-shelf', tilesHigh: 2 },
+  // FUN-06 · 0, el de cada casa; 1, el que se compra para sustituirlo (data/housing.ts): sin `variant`, siempre el 0.
+  bed: { key: 'prop-bed', tilesHigh: 2, variants: 2, defaultVariant: 0 },
+  desk: { key: 'prop-desk', tilesHigh: 1, variants: 2, defaultVariant: 0 },
+  shelf: { key: 'prop-shelf', tilesHigh: 2, variants: 2, defaultVariant: 0 },
   plant: { key: 'prop-plant', tilesHigh: 1 },
   table: { key: 'prop-table', tilesHigh: 1 },
   // DEC-02: 1, el frontal rojo de las cajas de Decathlon con la bolsa azul (world/StoreArt.ts); sin `variant`, el de siempre.
@@ -245,7 +246,7 @@ export const PROPS: Readonly<Record<PropKind, PropDef>> = {
   // Portería de fútbol sala vista de lado (la boca al oeste): sólo choca su fila base, entera (es la red).
   'futsal-goal': { key: 'prop-futsal-goal', tilesHigh: 2, shadow: [12, 3] },
   wardrobe: { key: 'prop-wardrobe', tilesHigh: 2 },
-  sofa: { key: 'prop-sofa', tilesHigh: 1, tilesWide: 2, mount: true },
+  sofa: { key: 'prop-sofa', tilesHigh: 1, tilesWide: 2, mount: true, variants: 2, defaultVariant: 0 },
   // De espaldas a la cámara (el sofá mira al sur): de noche, la pantalla tiñe de frío la pared.
   tv: { key: 'prop-tv', tilesHigh: 1, tilesWide: 2, light: { dy: 4, cool: true } },
   treadmill: { key: 'prop-treadmill', tilesHigh: 2, mount: true },

@@ -93,7 +93,7 @@ const productIcon = (p: Product): string => itemIcon('item' in p.effect ? p.effe
 
 const SLOT_LABEL = { top: 'arriba (torso y brazos)', bottom: 'abajo (piernas)', shoes: 'en los pies', glasses: 'en la cara', cap: 'en la cabeza', scarf: 'al cuello' } as const;
 import { UPGRADES, getHome, getUpgrade } from '../data/housing';
-import { bikeParking, buy, buyBlocker, installAll, installedIn, layout, move, moveBlocker, movePlans, moveSummary, optionsOf, quote as housingQuote, relocate, slotName, storedIn, type HousingState } from '../systems/Housing';
+import { bikeParking, buy, buyBlocker, installAll, installedIn, layout, move, moveBlocker, movePlans, moveSummary, occupant, optionsOf, putAway, quote as housingQuote, replace, slotName, storedIn, type HousingState } from '../systems/Housing';
 import { ensurePlayerBike, parkPlayerBike } from '../systems/Cycling';
 import { cancelJob, dropBlocker, dropOff, emptyWorkshop, getWorkshopService, pickUp as pickUpBike, readyAfter, whenText, WORKSHOP, WORKSHOP_SERVICES, type WorkshopOutcome } from '../systems/BikeWorkshop';
 import { active as mateActive, endRoommate, endSummary as mateEndSummary, moveEffect, moveNote, quote as mateQuote, startRoommate } from '../systems/Roommate';
@@ -1254,7 +1254,8 @@ export class Menus {
     const { state, menu } = this.services;
     const h = state.housing;
     const sold = UPGRADES.filter((u) => (u.sold ?? ['casa']).includes(shop ?? 'casa'));
-    const movable = shop ? [] : installedIn(h).filter((id) => optionsOf(getUpgrade(id), h.home).length > 1);
+    // FUN-06 · En casa, todo lo puesto se puede mover, sustituir o guardar; y lo guardado que cabe aquí, sacarse del trastero.
+    const movable = shop ? [] : [...installedIn(h), ...storedIn(h).filter((id) => optionsOf(getUpgrade(id), h.home).length > 0)];
     const again = (n = '', i = 0): void => this.openHousing(name, shop, n, i);
     const options: MenuOption[] = sold.map((u) => {
       const owned = h.owned.includes(u.id);
@@ -1265,7 +1266,10 @@ export class Menus {
         disabled: blocked ?? undefined,
       };
     });
-    for (const id of movable) options.push({ label: `Cambiar de sitio: ${getUpgrade(id).name}`, detail: `ahora en ${slotName(h.home, this.slotOf(id)!)}` });
+    for (const id of movable) {
+      const at = this.slotOf(id);
+      options.push(at ? { label: `Mover o guardar: ${getUpgrade(id).name}`, detail: `ahora en ${slotName(h.home, at)}` } : { label: `Sacar del trastero: ${getUpgrade(id).name}`, detail: 'guardada' });
+    }
     // SIM-05 · compañero de piso, desde el ordenador de casa: proponerlo (casa con sitio para dos, sin convivencia y
     // habiéndolo conocido) o terminarlo.
     const mate = shop ? null : this.mateOption();
@@ -1398,15 +1402,25 @@ export class Menus {
     const u = getUpgrade(id);
     const h = state.housing;
     const slots = optionsOf(u, h.home);
-    const options: MenuOption[] = slots.map((p) => ({
-      label: slots.length > 1 ? `Comprar y ponerla en ${slotName(h.home, p.slot)}` : `Comprar e instalar (${euros(u.price)})`,
-      detail: euros(u.price),
-      disabled: buyBlocker(h, id, state.money, p.slot) ?? undefined,
-    }));
+    // FUN-06 · Una ranura ocupada se puede comprar sustituyendo lo que hay: eso va al trastero, intacto.
+    const owner = (slot: string): string | undefined => (h.owned.includes(id) ? undefined : occupant(h, slot));
+    const cleared = (from: HousingState, slot: string): HousingState => {
+      const who = from.owned.includes(id) ? undefined : occupant(from, slot);
+      return who ? putAway(from, who).housing : from;
+    };
+    const options: MenuOption[] = slots.map((p) => {
+      const who = owner(p.slot);
+      const where = slotName(h.home, p.slot);
+      return {
+        label: who ? `Comprar y sustituir: ${getUpgrade(who).name.toLowerCase()} (${where}) al trastero` : slots.length > 1 ? `Comprar y ponerla en ${where}` : `Comprar e instalar (${euros(u.price)})`,
+        detail: euros(u.price),
+        disabled: buyBlocker(cleared(h, p.slot), id, state.money, p.slot) ?? undefined,
+      };
+    });
     options.push({ label: 'Volver' });
     menu.open(u.name, housingQuote(h, id, state.money), options, (i) => {
       if (i === slots.length) return back();
-      const r = buy(state.housing, id, state.money, slots[i].slot);
+      const r = buy(cleared(state.housing, slots[i].slot), id, state.money, slots[i].slot);
       if (!r.ok) return back(r.message);
       menu.close();
       state.as(`Mejora · ${u.name}`, () => {
@@ -1417,17 +1431,27 @@ export class Menus {
     }, () => back());
   }
 
-  /** Cambiar de sitio algo ya puesto: a otra de sus ranuras libres. No cobra ni crea otra. */
+  /**
+   * Cambiar de sitio algo tuyo: a otra de sus ranuras (FUN-06: si está ocupada, lo que hay va al trastero), guardarlo en
+   * el trastero o sacarlo de él. No cobra ni crea otra.
+   */
   private openRelocate(id: string, back: (n?: string) => void): void {
     const { state, menu } = this.services;
     const h = state.housing;
     const u = getUpgrade(id);
     const slots = optionsOf(u, h.home);
-    const options: MenuOption[] = slots.map((p) => ({ label: `Ponerla en ${slotName(h.home, p.slot)}`, disabled: relocate(h, id, p.slot).ok ? undefined : relocate(h, id, p.slot).message }));
+    const at = this.slotOf(id);
+    const options: MenuOption[] = slots.map((p) => {
+      const who = occupant(h, p.slot);
+      const r = replace(h, id, p.slot);
+      return { label: who && who !== id ? `Ponerla en ${slotName(h.home, p.slot)} (${getUpgrade(who).name.toLowerCase()}, al trastero)` : `Ponerla en ${slotName(h.home, p.slot)}`, disabled: r.ok ? undefined : r.message };
+    });
+    if (at) options.push({ label: 'Guardarla en el trastero' });
     options.push({ label: 'Volver' });
-    menu.open(u.name, `Ahora está en ${slotName(h.home, this.slotOf(id)!)}. Moverla no cuesta nada.`, options, (i) => {
-      if (i === slots.length) return back();
-      const r = relocate(state.housing, id, slots[i].slot);
+    const intro = at ? `Ahora está en ${slotName(h.home, at)}. Moverla o guardarla no cuesta nada; lo que sustituya vuelve a su sitio al guardarla.` : 'Está en el trastero. Sacarla no cuesta nada.';
+    menu.open(u.name, intro, options, (i) => {
+      if (i === options.length - 1) return back();
+      const r = i === slots.length ? putAway(state.housing, id) : replace(state.housing, id, slots[i].slot);
       if (!r.ok) return back(r.message);
       menu.close();
       this.installed(r.housing, [r.message], u.name);

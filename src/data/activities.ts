@@ -156,6 +156,28 @@ export const PLACE_ACTIVITIES: readonly ActivityDef[] = [
     effects: { energy: 12 },
     lines: ['Te acurrucas con la manta y un libro que llevabas semanas empezando.', 'A la tercera página ya no estás en el salón.'],
   },
+  // FUN-06 · Los muebles que sustituyen a los de casa (data/housing.ts): un rato mejor, sin pasarse.
+  {
+    id: 'read-bed',
+    name: 'Leer en la cama (30 min)',
+    minutes: 30,
+    effects: { energy: 6, mood: 4 },
+    lines: ['Te metes bajo el nórdico con un libro. Fuera puede pasar lo que quiera.'],
+  },
+  {
+    id: 'sofa-velvet',
+    name: 'Tumbarte en el sofá de terciopelo (30 min)',
+    minutes: 30,
+    effects: { energy: 10, mood: 5 },
+    lines: ['Te hundes en el terciopelo con los pies en alto. Media hora que parece una tarde libre.'],
+  },
+  {
+    id: 'desk-plan',
+    name: 'Ordenar la semana en el escritorio (30 min)',
+    minutes: 30,
+    effects: { energy: -2, mood: 4 },
+    lines: ['Con el flexo encendido apuntas lo que toca esta semana. Visto en papel, parece menos.'],
+  },
   // Parque de Bomberos de la Ronda (data/services.ts 'fire-desk'): gratis, sólo pasa el rato. Cuentan lo que hay, no
   // simulan salidas ni emergencias.
   {

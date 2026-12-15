@@ -36,5 +36,12 @@ export function collectionRows(input: CollectionInput, pieces: readonly Collecti
   });
 }
 
+/** FUN-06 · La estantería de colección de casa: lo que tienes, en sus baldas; sin nada aún, su línea de siempre (`empty`). */
+export function shelfLines(rows: readonly CollectionRow[], empty: readonly string[]): string[] {
+  const owned = rows.filter((r) => r.owned).map((r) => r.piece.name);
+  if (!owned.length) return [...empty, 'Las piezas de la Colección que encuentres (Bolsa → Colección) acabarán aquí.'];
+  return [`En las baldas: ${owned.join(', ')}.`, `${owned.length} de ${rows.length} piezas. Cada una con su historia de dónde salió.`];
+}
+
 /** La regla del valor, para enseñarla tal cual. */
 export const VALUE_RULE = `Vale lo que pagaste. En Segunda Vuelta, con tique, dan el ${Math.round(RESALE_RATE * 100)} % (hasta ${RESALE_CAP} €). Las rarezas salen en su puesto algunos domingos y, vendidas, no vuelven esa jornada.`;

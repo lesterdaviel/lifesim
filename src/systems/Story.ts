@@ -140,6 +140,11 @@ export interface Cond {
   home?: string;
   /** Tienes esa mejora instalada en tu casa de ahora (data/housing.ts UPGRADES). */
   has?: string;
+  /**
+   * FUN-06 · Tienes esa mejora puesta y aún no se ha fijado en ella (no hay `seenEvent(id)` en su historia). Una apertura
+   * con esto, al decirse, lo anota (openerFor `seen`): cada cosa de la casa se comenta una vez por persona.
+   */
+  unseen?: string;
   /** SOCIAL-02 · Sólo hasta ese día de partida (incluido): «en los primeros siete días». */
   maxDay?: number;
   /** SOCIAL-02 · Sólo desde esa hora del día, HH:MM (un reloj que salta por encima la cumple igual, más tarde). */
@@ -449,6 +454,8 @@ export function matches(s: NamedStory, c: Cond, profile: SocialProfile, now: Sto
   if (c.contact !== undefined && profile.contactExchanged !== c.contact) return false;
   if (c.home && now.home !== c.home) return false;
   if (c.has && !now.owned?.includes(c.has)) return false;
+  const unseen = c.unseen;
+  if (unseen && (!now.owned?.includes(unseen) || s.events.some((e) => e.id === seenEvent(unseen)))) return false;
   if (c.maxDay !== undefined && now.day > c.maxDay) return false;
   if (c.after !== undefined && now.minute < minuteOf(c.after)) return false;
   const quiet = c.quiet;
@@ -655,9 +662,16 @@ export const planLineFresh = (queued: { day: number; until: string }, now: Pick<
 // CHARLAS
 // ================================================================
 
-/** Lo primero que dice al hablar, si su historia tiene algo que sacar. */
-export function openerFor(s: NamedStory, def: StoryDef, profile: SocialProfile, now: StoryNow, gameDay: number): string | undefined {
+/** FUN-06 · El suceso que deja en su historia haberse fijado en una mejora de tu casa (Cond.unseen). */
+export const seenEvent = (upgrade: string): string => `visto:${upgrade}`;
+
+/**
+ * Lo primero que dice al hablar, si su historia tiene algo que sacar. Si es lo que comenta de una cosa de tu casa
+ * (Cond.unseen), `seen` recibe cuál, para anotarlo y no repetirlo.
+ */
+export function openerFor(s: NamedStory, def: StoryDef, profile: SocialProfile, now: StoryNow, gameDay: number, seen?: (upgrade: string) => void): string | undefined {
   const o = def.openers.find((x) => matches(s, x.when, profile, now, `opener:${x.text[0]}`));
+  if (o?.when.unseen) seen?.(o.when.unseen);
   return o && fill(pickOf(o.text, `${def.npc}:opener:${now.day}:${now.minute}`), s, def, gameDay);
 }
 

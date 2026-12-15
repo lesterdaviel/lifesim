@@ -16,7 +16,7 @@ import {
 import { routineFor, whereabouts, whereaboutsIn } from '../src/systems/Characters.ts';
 import {
   acceptPlan, beatAfterTalk, cancelStoryPlan, chooseBeat, createStory, dayStart, minuteOf, openerFor, phoneStory, planSummary,
-  presentBeat, routineOn, watchPlan, type NamedStory, type ReadyBeat,
+  presentBeat, routineOn, watchPlan, noteEvent, seenEvent, type NamedStory, type ReadyBeat,
 } from '../src/systems/Story.ts';
 import { createSocialProfile, grantContact, type SocialProfile } from '../src/systems/Social.ts';
 import { createInitialState, restore, SaveSystem, type SaveStorage } from '../src/systems/SaveSystem.ts';
@@ -48,7 +48,13 @@ for (const u of UPGRADES) {
     const slot = SLOTS[homeId]?.[p.slot];
     assert.ok(slot, `${u.id}/${homeId}: ranura ${p.slot} desconocida`);
     const inside = (tx: number, ty: number): boolean => tx >= slot.tx && tx < slot.tx + slot.w && ty >= slot.ty && ty < slot.ty + slot.h;
-    const base = baseLocation(getHome(homeId).location);
+    // FUN-06 · Lo que sustituye a un mueble de la casa (Placement.replaces) se mide contra la casa sin él: esas casillas
+    // tienen que tener algo de la casa que quitar, y lo de la mejora, quedar en ellas sobre suelo libre como lo demás.
+    const raw = baseLocation(getHome(homeId).location);
+    const gone = new Set((p.replaces ?? []).map((t) => `${t.tx},${t.ty}`));
+    for (const k of gone) assert.ok([...raw.props, ...(raw.spots ?? [])].some((q) => `${q.tx},${q.ty}` === k), `${u.id}/${homeId}: sustituye ${k}, donde no hay nada`);
+    const keep = <T extends { tx: number; ty: number }>(xs: readonly T[] = []): T[] => xs.filter((q) => !gone.has(`${q.tx},${q.ty}`));
+    const base = gone.size ? { ...raw, id: `${raw.id}~${u.id}`, props: keep(raw.props), spots: keep(raw.spots) } : raw;
     for (const prop of p.props) {
       const w = PROPS[prop.kind].tilesWide ?? 1;
       for (let x = prop.tx; x < prop.tx + w; x++) {
@@ -56,7 +62,9 @@ for (const u of UPGRADES) {
         // Lo de pared (un cuadro) va sobre la pared; lo de suelo, sobre suelo libre.
         const onWall = ['painting', 'mirror', 'window', 'wall-shelf', 'clock'].includes(prop.kind);
         assert.equal(isWalkable(base, x, prop.ty), !onWall, `${u.id}/${homeId}: ${prop.kind} mal colocado en ${x},${prop.ty}`);
-        for (const [pid, pt] of Object.entries(base.points ?? {})) assert.ok(!(pt.tx === x && pt.ty === prop.ty), `${u.id}/${homeId}: tapa el punto ${pid}`);
+        // Un asiento sobre el sofá de la casa sigue siéndolo sobre el que lo sustituye (los dos son para subirse).
+        const seat = gone.has(`${prop.tx},${prop.ty}`) && PROPS[prop.kind].mount && raw.props.some((q) => q.kind === prop.kind && q.tx === prop.tx && q.ty === prop.ty);
+        if (!seat) for (const [pid, pt] of Object.entries(base.points ?? {})) assert.ok(!(pt.tx === x && pt.ty === prop.ty), `${u.id}/${homeId}: tapa el punto ${pid}`);
         for (const s of base.spots ?? []) assert.ok(!(s.tx === x && s.ty === prop.ty), `${u.id}/${homeId}: tapa ${s.name}`);
       }
     }
@@ -284,7 +292,8 @@ installAll(startHousing());
   profile = kept.profile;
   assert.equal(watchPlan(story, profile, def, { day: visitDay, minute: minuteOf('19:50') }, true), null, 'la visita se celebra dos veces');
   // Reconoce una mejora (el sofá, el primero que tienes) sin sustituir el diálogo: es su primera frase al hablar.
-  assert.match(openerFor(story, def, profile, now(visitDay, '20:00', 'olmo7', owned), visitDay) ?? '', /sofá/, 'no reconoce el sofá');
+  // FUN-06 · Como en el juego (WorldScene): lo que comenta queda anotado en su historia, y al día siguiente lo recuerda.
+  assert.match(openerFor(story, def, profile, now(visitDay, '20:00', 'olmo7', owned), visitDay, (u) => noteEvent(story, seenEvent(u), now(visitDay, '20:00'))) ?? '', /sofá/, 'no reconoce el sofá');
   assert.match(openerFor(story, def, profile, now(visitDay, '20:00', 'olmo7', ['cuadro-carmen']), visitDay) ?? '', /cuadro/, 'no reconoce el cuadro');
   assert.doesNotMatch(openerFor(story, def, profile, now(visitDay, '20:00', 'olmo7', []), visitDay) ?? '', /sofá|cuadro|lámpara/, 'inventa una mejora');
   // Una actividad compartida al hablar, una vez, y se recuerda.

@@ -559,6 +559,56 @@ function drawShelf(ctx: Ctx): void {
   }
 }
 
+/** FUN-06 · Cama con cabecero de madera clara, dos almohadas y nórdico mostaza con su doblez. */
+function drawBedNordic(ctx: Ctx): void {
+  px(ctx, PALETTE.wood, 1, 2, 14, 4);
+  px(ctx, PALETTE.woodLit, 1, 2, 14, 1);
+  px(ctx, PALETTE.woodDark, 2, 6, 12, 26);
+  px(ctx, PALETTE.white, 3, 7, 5, 6);
+  px(ctx, PALETTE.white, 8, 7, 5, 6);
+  px(ctx, shade(PALETTE.white, -0.12), 3, 12, 10, 1);
+  const duvet = '#c99a3a';
+  px(ctx, duvet, 2, 14, 12, 17);
+  px(ctx, shade(duvet, 0.15), 2, 14, 12, 3);
+  px(ctx, shade(duvet, -0.12), 2, 17, 12, 1);
+  px(ctx, shade(duvet, -0.08), 7, 18, 1, 13);
+  px(ctx, shade(duvet, -0.18), 2, 30, 12, 1);
+}
+
+/** FUN-06 · Escritorio de roble con flexo, la pantalla de siempre y la cajonera. */
+function drawDeskOak(ctx: Ctx): void {
+  const oak = '#b98a52';
+  px(ctx, PALETTE.ink, 6, 2, 7, 6);
+  px(ctx, PALETTE.glass, 7, 3, 5, 4);
+  px(ctx, PALETTE.glassLit, 7, 3, 5, 1);
+  px(ctx, PALETTE.metal, 2, 3, 1, 5);
+  px(ctx, PALETTE.amber, 2, 2, 3, 2);
+  px(ctx, oak, 1, 8, 14, 4);
+  px(ctx, shade(oak, 0.18), 1, 8, 14, 1);
+  px(ctx, shade(oak, -0.2), 10, 12, 4, 4);
+  px(ctx, shade(oak, 0.1), 11, 13, 2, 1);
+  px(ctx, shade(oak, -0.25), 2, 12, 2, 4);
+}
+
+/** FUN-06 · Estantería de nogal con baldas abiertas: una cámara, discos, una caja de reloj, libros tumbados y una planta. */
+function drawShelfCollection(ctx: Ctx): void {
+  const walnut = '#5e3f2c';
+  px(ctx, shade(walnut, -0.15), 2, 4, 12, 28);
+  px(ctx, walnut, 3, 5, 10, 26);
+  for (let i = 0; i < 3; i++) px(ctx, shade(walnut, 0.2), 3, 12 + i * 8, 10, 1);
+  // Balda de arriba: cámara y planta.
+  px(ctx, PALETTE.ink, 4, 8, 4, 3);
+  px(ctx, PALETTE.glassLit, 5, 9, 1, 1);
+  px(ctx, PALETTE.leaf, 10, 7, 2, 3);
+  px(ctx, PALETTE.brick, 10, 10, 2, 2);
+  // En medio: discos de canto y la caja del reloj.
+  for (let d = 0; d < 3; d++) px(ctx, ['#2b2b33', '#7a4a52', '#4f6f8a'][d], 4 + d, 15, 1, 5);
+  px(ctx, '#d9c7a0', 9, 17, 3, 3);
+  // Abajo: libros tumbados.
+  px(ctx, '#4f8a7a', 4, 26, 7, 2);
+  px(ctx, '#c08a4a', 5, 24, 6, 2);
+}
+
 function drawPlant(ctx: Ctx): void {
   const leaf = shade(PALETTE.leaf, -0.04);
   px(ctx, PALETTE.brick, 5, 11, 6, 5);
@@ -1163,9 +1213,13 @@ export function buildTextures(scene: Phaser.Scene): void {
   make(scene, 'prop-sign-0', TILE, TILE * 2, drawSign);
   SIGN_FACES.forEach((f, i) => make(scene, `prop-sign-${i + 1}`, TILE, TILE * 2, (ctx) => drawSignFace(ctx, f)));
   make(scene, 'prop-planter', TILE, TILE, drawPlanter);
-  make(scene, 'prop-bed', TILE, TILE * 2, drawBed);
-  make(scene, 'prop-desk', TILE, TILE, drawDesk);
-  make(scene, 'prop-shelf', TILE, TILE * 2, drawShelf);
+  make(scene, 'prop-bed-0', TILE, TILE * 2, drawBed);
+  make(scene, 'prop-desk-0', TILE, TILE, drawDesk);
+  make(scene, 'prop-shelf-0', TILE, TILE * 2, drawShelf);
+  // FUN-06 · Las que se compran para sustituirlas (data/housing.ts).
+  make(scene, 'prop-bed-1', TILE, TILE * 2, drawBedNordic);
+  make(scene, 'prop-desk-1', TILE, TILE, drawDeskOak);
+  make(scene, 'prop-shelf-1', TILE, TILE * 2, drawShelfCollection);
   make(scene, 'prop-plant', TILE, TILE, drawPlant);
   make(scene, 'prop-table', TILE, TILE, drawTable);
   // Variante 0; la 1 (cajas de Decathlon) la hace world/StoreArt.buildStoreTextures.

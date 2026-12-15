@@ -122,19 +122,27 @@ export const SLOTS: Readonly<Record<string, Readonly<Record<string, Slot>>>> = {
     'salon-lectura': { name: 'el rincón de lectura', tx: 13, ty: 10, w: 3, h: 3 },
     'pared-salon': { name: 'la pared del salón', tx: 18, ty: 7, w: 3, h: 2 },
     'esquina-salon': { name: 'la esquina del salón', tx: 16, ty: 10, w: 3, h: 3 },
+    // FUN-06 · Los muebles de la casa: la ranura es el sitio del de siempre, y lo que va ahí lo sustituye (Placement.replaces).
+    cama: { name: 'el sitio de la cama', tx: 19, ty: 3, w: 1, h: 1 },
+    sofa: { name: 'el sitio del sofá', tx: 2, ty: 10, w: 3, h: 1 },
+    escritorio: { name: 'el escritorio del dormitorio', tx: 16, ty: 2, w: 1, h: 1 },
+    estanteria: { name: 'la estantería del salón', tx: 20, ty: 9, w: 1, h: 2 },
   },
   estudio: {
     'pared-dormitorio': { name: 'la pared de la cama', tx: 7, ty: 1, w: 2, h: 2 },
     'esquina-salon': { name: 'la esquina del salón', tx: 11, ty: 8, w: 2, h: 2 },
+    cama: { name: 'el sitio de la cama', tx: 12, ty: 3, w: 1, h: 1 },
   },
   ronda8: {
     'pared-dormitorio': { name: 'la pared del dormitorio', tx: 10, ty: 1, w: 1, h: 2 },
     'esquina-salon': { name: 'la esquina del salón', tx: 15, ty: 8, w: 2, h: 2 },
     despacho: { name: 'el rincón del despacho', tx: 16, ty: 2, w: 1, h: 2 },
+    cama: { name: 'el sitio de la cama', tx: 12, ty: 3, w: 1, h: 1 },
   },
   mayor17: {
     'pared-dormitorio': { name: 'la pared de la cama', tx: 11, ty: 1, w: 1, h: 2 },
     'esquina-salon': { name: 'la esquina de la salita', tx: 12, ty: 6, w: 1, h: 1 },
+    cama: { name: 'el sitio de la cama', tx: 12, ty: 3, w: 1, h: 1 },
   },
 };
 
@@ -144,6 +152,11 @@ export interface Placement {
   props: readonly PropPlacement[];
   spots?: readonly SpotDef[];
   inspects?: readonly InspectDef[];
+  /**
+   * FUN-06 · Casillas del mueble de siempre que esto sustituye: lo de la casa en esas casillas (mueble, sitio donde hacer
+   * algo, algo que mirar) se quita mientras esto esté puesto, y vuelve al guardarlo. Mismas casillas, misma colisión.
+   */
+  replaces?: readonly { tx: number; ty: number }[];
 }
 
 export interface UpgradeDef {
@@ -161,7 +174,20 @@ export interface UpgradeDef {
   placements: Readonly<Record<string, Placement | readonly Placement[]>>;
   /** Dónde se vende: 'casa' (el ordenador del catálogo del hogar) y/o una tienda (SpotDef.housing). Por defecto, 'casa'. */
   sold?: readonly string[];
+  /**
+   * FUN-06 · Lo que dice quien viene de visita la primera vez que se fija en ella (data/visits.ts visitOpeners); cada
+   * cosa, una vez por persona. Sin esto (las que tienen frase propia en cada historia), lo dice su VisitText.
+   */
+  guest?: readonly string[];
 }
+
+/** FUN-06 · La cama nueva en cada casa: la misma casilla que la de siempre (y su sitio para dormir), con algo más que hacer. */
+const bed = (tx: number): Placement => ({
+  slot: 'cama',
+  replaces: [{ tx, ty: 3 }],
+  props: [{ kind: 'bed', tx, ty: 3, variant: 1 }],
+  spots: [{ tx, ty: 3, name: 'Cama', activities: ['nap', 'sleep', 'read-bed'] }],
+});
 
 export const UPGRADES: readonly UpgradeDef[] = [
   {
@@ -263,6 +289,69 @@ export const UPGRADES: readonly UpgradeDef[] = [
       ],
       mayor17: { slot: 'esquina-salon', props: [{ kind: 'plant', tx: 12, ty: 6 }], inspects: [{ tx: 12, ty: 7, name: 'Monstera', lines: ['La salita es pequeña y la monstera, no. Se llevan bien.'] }] },
     },
+    guest: ['¿Y esa monstera? Le da otra vida a la casa. Riégala poco, que se ahogan.', 'Hala, qué planta. Ya no parece un piso de paso.'],
+  },
+  // FUN-06 · Muebles que sustituyen a los de la casa (Placement.replaces): en Velarde y desde el ordenador de casa.
+  {
+    id: 'cama-nordica',
+    name: 'Cama con nórdico',
+    kind: 'funcional',
+    price: 140,
+    sold: ['casa', 'velarde'],
+    text: 'Cabecero de madera clara, colchón nuevo y un nórdico mostaza. Sustituye a la cama de la casa; se duerme igual, y ahora apetece leer en ella: 30 minutos, +6 de energía y algo de ánimo.',
+    placements: { olmo7: bed(19), estudio: bed(12), ronda8: bed(12), mayor17: bed(12) },
+    guest: ['Qué cama más apetecible. Con ese nórdico yo no saldría de casa.', 'Has cambiado la cama, ¿no? Ahora el dormitorio parece de revista.'],
+  },
+  {
+    id: 'sofa-terciopelo',
+    name: 'Sofá de terciopelo',
+    kind: 'funcional',
+    price: 120,
+    sold: ['casa', 'velarde'],
+    text: 'Terciopelo verde botella y cojines de verdad. Sustituye al sofá del salón: tumbarse un rato descansa más (30 minutos, +10 de energía y mejor ánimo).',
+    placements: {
+      olmo7: {
+        slot: 'sofa',
+        replaces: [{ tx: 3, ty: 10 }, { tx: 2, ty: 10 }],
+        props: [{ kind: 'sofa', tx: 3, ty: 10, variant: 1 }],
+        spots: [{ tx: 2, ty: 10, name: 'Sofá de terciopelo', activities: ['sofa-velvet'] }],
+      },
+    },
+    guest: ['Este sofá es nuevo. Y es de terciopelo. Me lo quedo.', 'Uf, qué blandito. Avísame si me duermo.'],
+  },
+  {
+    id: 'escritorio-roble',
+    name: 'Escritorio de roble',
+    kind: 'funcional',
+    price: 85,
+    sold: ['casa', 'velarde'],
+    text: 'Un escritorio de roble con flexo y cajonera. Sustituye al del dormitorio (el ordenador sigue en su sitio): ordenar la semana ahí sienta bien, 30 minutos y algo de ánimo.',
+    placements: {
+      olmo7: {
+        slot: 'escritorio',
+        replaces: [{ tx: 16, ty: 2 }],
+        props: [{ kind: 'desk', tx: 16, ty: 2, variant: 1 }],
+        spots: [{ tx: 15, ty: 2, name: 'Escritorio de roble', activities: ['desk-plan'] }],
+      },
+    },
+    guest: ['Qué escritorio más serio. Ahí dan ganas de hacer cosas importantes.', 'Ese flexo es precioso. ¿Trabajas desde aquí?'],
+  },
+  {
+    id: 'estanteria-coleccion',
+    name: 'Estantería de colección',
+    kind: 'expresiva',
+    price: 70,
+    sold: ['casa', 'velarde'],
+    text: 'Una estantería de nogal con baldas abiertas. Sustituye a la del salón y en ella se ve lo que vas coleccionando (las piezas de la Colección que tengas).',
+    placements: {
+      olmo7: {
+        slot: 'estanteria',
+        replaces: [{ tx: 20, ty: 9 }],
+        props: [{ kind: 'shelf', tx: 20, ty: 9, variant: 1 }],
+        inspects: [{ tx: 20, ty: 10, name: 'Estantería de colección', lines: ['Baldas de nogal esperando algo que poner.'], collection: true }],
+      },
+    },
+    guest: ['¿Todo esto lo has encontrado tú? Esa estantería tiene más historia que muchos museos.', 'Me encanta la estantería. Cada cosa parece tener su anécdota.'],
   },
 ];
 

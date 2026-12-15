@@ -1,5 +1,5 @@
-import type { Beat, Opener, PlanDef, StoryMessage } from '../systems/Story.ts';
-import { HOMES, seatsFor, type HomeDef } from './housing.ts';
+import { seenEvent, type Beat, type Opener, type PlanDef, type StoryMessage } from '../systems/Story.ts';
+import { HOMES, UPGRADES, seatsFor, type HomeDef } from './housing.ts';
 
 /**
  * La visita a casa del jugador (systems/Story + data/housing.ts), compartida por quien tiene historia. Cada personaje
@@ -88,20 +88,22 @@ export function visitBeats(t: VisitText): { invite: Beat[]; share: Beat; gather:
   };
 }
 
-/** Lo que reconoce de la casa: en el momento de la visita y al día siguiente. Delante de las aperturas genéricas. */
+/**
+ * Lo que reconoce de la casa: en el momento de la visita y al día siguiente. Delante de las aperturas genéricas.
+ * FUN-06 · Cada cosa puesta se comenta una vez por persona (Cond.unseen, anotado con Story.seenEvent): en cada visita, la
+ * primera que aún no había visto; vista ya toda, la frase de siempre. Al día siguiente, lo que vio la víspera.
+ */
 export function visitOpeners(t: VisitText): Opener[] {
   const during = { event: 'visita', days: 0 };
   const after = { event: 'visita', days: 1 };
+  const own: [string, readonly string[], readonly string[]][] = [['sofa-lectura', t.notices.sofa, t.next.sofa], ['cuadro-carmen', t.notices.cuadro, t.next.cuadro], ['lampara-pie', t.notices.lampara, t.next.lampara]];
   return [
     { when: { recent: { event: GATHERING_EVENTS.both, days: 0 } }, text: t.gathering.both },
     { when: { recent: { event: GATHERING_EVENTS.solo, days: 0 } }, text: t.gathering.solo },
-    { when: { recent: during, has: 'sofa-lectura' }, text: t.notices.sofa },
-    { when: { recent: during, has: 'cuadro-carmen' }, text: t.notices.cuadro },
-    { when: { recent: during, has: 'lampara-pie' }, text: t.notices.lampara },
+    ...own.map(([id, text]): Opener => ({ when: { recent: during, unseen: id }, text })),
+    ...UPGRADES.filter((u) => u.guest).map((u): Opener => ({ when: { recent: during, unseen: u.id }, text: u.guest! })),
     { when: { recent: during }, text: t.notices.plain },
-    { when: { ago: after, has: 'sofa-lectura' }, text: t.next.sofa },
-    { when: { ago: after, has: 'cuadro-carmen' }, text: t.next.cuadro },
-    { when: { ago: after, has: 'lampara-pie' }, text: t.next.lampara },
+    ...own.map(([id, , text]): Opener => ({ when: { ago: { event: seenEvent(id), days: 1 } }, text })),
     { when: { ago: after }, text: t.next.plain },
   ];
 }

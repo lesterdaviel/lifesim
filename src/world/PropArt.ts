@@ -578,8 +578,7 @@ function drawWardrobe(ctx: Ctx): void {
   px(ctx, PALETTE.amber, 9, 16, 1, 3);
 }
 
-function drawSofa(ctx: Ctx): void {
-  const c = '#4f6f8a';
+function drawSofa(ctx: Ctx, c = '#4f6f8a'): void {
   px(ctx, shade(c, -0.12), 0, 3, TILE * 2, 12);
   px(ctx, c, 1, 3, TILE * 2 - 2, 6);
   px(ctx, shade(c, 0.08), 3, 9, 12, 4);
@@ -1200,7 +1199,13 @@ export function buildPropTextures(scene: Phaser.Scene): void {
   make(scene, 'prop-futsal-goal', TILE, TILE * 2, drawFutsalGoal);
 
   make(scene, 'prop-wardrobe', TILE, TILE * 2, drawWardrobe);
-  make(scene, 'prop-sofa', TILE * 2, TILE, drawSofa);
+  make(scene, 'prop-sofa-0', TILE * 2, TILE, (ctx) => drawSofa(ctx));
+  // FUN-06 · El de terciopelo verde botella que sustituye al del salón (data/housing.ts), con dos cojines mostaza.
+  make(scene, 'prop-sofa-1', TILE * 2, TILE, (ctx) => {
+    drawSofa(ctx, '#2f5a46');
+    px(ctx, '#c99a3a', 4, 5, 4, 4);
+    px(ctx, '#c99a3a', 24, 5, 4, 4);
+  });
   make(scene, 'prop-tv', TILE * 2, TILE, drawTv);
   make(scene, 'prop-weight-bench', TILE, TILE, drawWeightBench);
   make(scene, 'prop-lockers', TILE * 2, TILE * 2, drawLockers);

@@ -540,6 +540,8 @@ export interface InspectDef {
   venue?: string;
   /** CAS-09 · id del pop-up (data/playerStall.ts): con E se alquila el puesto propio y se ven sus cuentas (Menus.openStallBoard). */
   stallDesk?: string;
+  /** FUN-06 · La estantería de colección de casa (data/housing.ts): con E se ven las piezas de la Colección que tienes. */
+  collection?: true;
 }
 
 /**
