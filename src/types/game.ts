@@ -956,6 +956,8 @@ export interface GameStateData {
   secrets?: Readonly<Record<string, number>>;
   /** FUN-01 · récords, retos y torneos del salón recreativo (systems/ArcadeLeague). Opcional, sin migración. */
   arcade?: import('../systems/ArcadeLeague.ts').ArcadeState;
+  /** FUN-07 · conjuntos guardados y lo que la gente ya ha visto (systems/Outfits). */
+  outfits?: import('../systems/Outfits.ts').OutfitState;
   /** VID-13 · edad y etapa (systems/LifeStage). Opcional, sin migración: sin la clave, 25 años desde el día cargado. */
   lifeStage?: import('../systems/LifeStage.ts').LifeStageState;
   /** VID-14 · modo de vida (systems/Biography). Opcional, sin migración: sin la clave, 'free'. */

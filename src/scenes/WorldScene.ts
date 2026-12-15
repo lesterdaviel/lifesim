@@ -234,6 +234,7 @@ import { getItem } from '../data/items';
 import { giftBlocker, giftsIn, giveGift, MEAL, mealBlocker, shareMeal } from '../systems/Gifts';
 import { secretAt, secretEntry, type SecretSpot } from '../systems/UrbanSecrets';
 import { collectionRows, shelfLines } from '../systems/Collection';
+import { lookRemark } from '../systems/Outfits';
 import { ARCADE_GAMES, DRILL_LEVEL_PER, levelFor, reactions, settlePlay, TOURNAMENT, type ArcadeGame, type ArcadeMode } from '../systems/ArcadeLeague';
 import { getActivity } from '../data/activities';
 import { URBAN_SECRETS } from '../data/urbanSecrets';
@@ -5395,6 +5396,16 @@ export class WorldScene extends Phaser.Scene {
             }
           : {};
 
+      // FUN-07 · Si te ve con otra ropa (y hace días que no te la comenta), lo dice: por tu conjunto si el sitio y la
+      // hora le pegan, o sólo el cambio. Delante de su charla, si su historia no tenía otra cosa que sacar.
+      // Con algo de su historia que decir, la ropa espera a otra charla (no se anota como vista).
+      let remark = {};
+      if (!('opener' in told && told.opener)) {
+        const look = lookRemark(state.outfits, id, state.appearanceOf('player'), { place, hour: state.hour, day: state.day });
+        state.outfits = look.state;
+        if (look.line) remark = { opener: look.line };
+      }
+
       return new Conversation(
         {
           who:
@@ -5418,6 +5429,8 @@ export class WorldScene extends Phaser.Scene {
           social,
 
           ...told,
+
+          ...remark,
 
           ...when,
         },

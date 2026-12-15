@@ -46,6 +46,7 @@ import { parseBikes } from './Cycling.ts';
 import { parseDiary } from './Diary.ts';
 import { parseSecrets } from './UrbanSecrets.ts';
 import { parseArcade } from './ArcadeLeague.ts';
+import { parseOutfits } from './Outfits.ts';
 import { parseLifeStage, startLifeStage } from './LifeStage.ts';
 import { parseLifeMode } from './Biography.ts';
 import { parseNpcLife } from './NpcAging.ts';
@@ -471,6 +472,8 @@ function parseState(value: unknown): GameStateData | null {
     ...(s.secrets === undefined ? {} : { secrets: parseSecrets(s.secrets) }),
     // FUN-01 · sin salón guardado carga sin la clave; lo mal formado se descarta (systems/ArcadeLeague.parseArcade).
     ...(s.arcade === undefined ? {} : { arcade: parseArcade(s.arcade) }),
+    // FUN-07 · sin conjuntos guardados carga sin la clave (systems/Outfits.parseOutfits).
+    ...(s.outfits === undefined ? {} : { outfits: parseOutfits(s.outfits) }),
     // VID-13 · sin la clave (SAVE_VERSION sigue en 12) carga sin ella: vuelve igual y GameState pone 25 años desde el día
     // cargado. Una dañada se lee como 25 años, contando los 7 días desde el día cargado.
     ...(s.lifeStage === undefined ? {} : { lifeStage: parseLifeStage(s.lifeStage, Math.floor(total / 1440) + 1) }),

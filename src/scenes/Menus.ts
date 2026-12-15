@@ -52,7 +52,8 @@ import { buyGarment, buysItem, resaleOffer, resaleValue, sellGarment, sellItem, 
 import { addLine, linesOf, payBasket, removeLine, total as basketTotal } from '../systems/Basket';
 import { priceFactor, valueIn, zoneOf } from '../systems/Reputation';
 import { REPUTATION_TRIGGERS } from '../data/reputation';
-import { CATEGORIES, getGarment, getStore, RESALE_KINDS } from '../data/retail';
+import { CATEGORIES, GARMENTS, getGarment, getStore, RESALE_KINDS } from '../data/retail';
+import { applyOutfit, lookOf, OUTFIT_STYLES, saveOutfit, wornStyle, type Look, type OutfitStyle } from '../systems/Outfits';
 import { collectionRows, VALUE_RULE } from '../systems/Collection';
 import {
   ARCADE_GAMES, boardOf, canChallenge, inTournament, levelFor, regularScore, REGULARS, TOURNAMENT, tournamentDone, weekOf as arcadeWeek,
@@ -2950,6 +2951,8 @@ export class Menus {
       { label: 'Sin gafas', detail: current.glasses ? '' : 'así', disabled: current.glasses ? undefined : 'No llevas gafas.' },
       { label: 'Sin gorra', detail: current.cap ? '' : 'así', disabled: current.cap ? undefined : 'No llevas gorra.' },
       { label: 'Sin bufanda', detail: current.scarf ? '' : 'así', disabled: current.scarf ? undefined : 'No llevas bufanda.' },
+      // FUN-07 · conjuntos guardados (systems/Outfits): ponerse uno o guardar lo que llevas.
+      { label: 'Conjuntos', detail: `${Object.keys(state.outfits.saved).length} guardados` },
       { label: 'Cerrar' },
     );
     const inked = current.tattoos?.length ?? 0;
@@ -2961,12 +2964,50 @@ export class Menus {
         menu.close();
         return;
       }
+      if (i === options.length - 2) return this.openOutfits();
       const next = i < owned.length ? wear(current, owned[i].id) : takeOff(current, (['top', 'bottom', 'shoes', 'glasses', 'cap', 'scarf'] as const)[i - owned.length]);
       state.setAppearance('player', next);
       clock.advanceMinutes(2);
       this.host.persist();
       this.openWardrobe('Listo.', i);
     }, undefined, note, selected);
+  }
+
+  /**
+   * FUN-07 · Los conjuntos del armario: hasta uno por etiqueta (casual, deportivo, formal, de noche), que pones tú; el
+   * juego no decide qué va con qué. Ponerse uno cuesta los mismos 2 minutos que cambiarse una prenda; guardar, nada.
+   */
+  openOutfits(note = '', selected = 0): void {
+    const { state, menu, clock } = this.services;
+    const outfits = state.outfits;
+    const styles = Object.keys(OUTFIT_STYLES) as OutfitStyle[];
+    const current = state.appearanceOf('player');
+    const worn = wornStyle(outfits, current);
+    const nameOf = (id: string): string => GARMENTS.find((g) => g.id === id)?.name.toLowerCase() ?? 'una prenda que ya no está';
+    const pieces = (look: Look): string => Object.values(look).map((id) => nameOf(id!)).join(', ') || 'lo de siempre';
+    const options: MenuOption[] = [
+      ...styles.map((st): MenuOption => {
+        const look = outfits.saved[st];
+        return { label: `Ponerte el conjunto ${OUTFIT_STYLES[st]}`, detail: !look ? 'sin guardar' : worn === st ? 'puesto' : pieces(look), disabled: !look ? 'Aún no has guardado ninguno así.' : worn === st ? 'Ya lo llevas puesto.' : undefined };
+      }),
+      ...styles.map((st): MenuOption => ({ label: `Guardar lo que llevas como ${OUTFIT_STYLES[st]}`, detail: outfits.saved[st] ? 'sustituye al guardado' : 'libre' })),
+      { label: 'Volver al armario' },
+    ];
+    const text = `Lo que llevas: ${pieces(lookOf(current))}. Las etiquetas las eliges tú; ninguna es la buena.`;
+    menu.open('Conjuntos', text, options, (i) => {
+      if (i === options.length - 1) return this.openWardrobe();
+      if (i >= styles.length) {
+        const st = styles[i - styles.length];
+        state.outfits = saveOutfit(state.outfits, st, state.appearanceOf('player'));
+        this.host.persist();
+        return this.openOutfits(`Guardado como conjunto ${OUTFIT_STYLES[st]}.`, i);
+      }
+      const r = applyOutfit(state.appearanceOf('player'), outfits.saved[styles[i]]!, state.wardrobe);
+      state.setAppearance('player', r.appearance);
+      clock.advanceMinutes(2);
+      this.host.persist();
+      this.openOutfits(r.missing.length ? `Puesto, menos ${r.missing.map(nameOf).join(', ')}: ya no lo tienes.` : `Te pones el conjunto ${OUTFIT_STYLES[styles[i]]}.`, i);
+    }, () => this.openWardrobe(), note, selected);
   }
 
   // ----------------------------------------------------------- tatuajes

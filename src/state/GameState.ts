@@ -46,6 +46,7 @@ import { bikeShareCharge, rentPublicBike as addPublicBike, type BikesState, type
 import { readyNotice, type WorkshopOutcome, type WorkshopState } from '../systems/BikeWorkshop';
 import { BIKE_SHARE_FARE } from '../data/bikeShare';
 import { emptyArcade, type ArcadeState } from '../systems/ArcadeLeague';
+import { emptyOutfits, type OutfitState } from '../systems/Outfits';
 import { addEntries, diaryFromGatherings, diaryFromJobChange, diaryFromProjects, emptyDiary, type Diary, type NewDiaryEntry } from '../systems/Diary';
 import { buildBiography, endsAtAge, lifeEndEntry, parseLifeMode, type Biography, type LifeMode } from '../systems/Biography';
 import { advance as advanceStage, canAdvance, lifeStageEntry, lifeStageEntryId, parseLifeStage, type AdvanceContext, type LifeStageState } from '../systems/LifeStage';
@@ -221,6 +222,8 @@ export class GameState extends Phaser.Events.EventEmitter {
   private _secrets: Record<string, number>;
   /** FUN-01 · el salón recreativo (systems/ArcadeLeague). Sin partidas, el snapshot no lleva la clave. */
   private _arcade: ArcadeState | undefined;
+  /** FUN-07 · conjuntos guardados y cómo te vio cada quien (systems/Outfits). Sin nada, el snapshot no lleva la clave. */
+  private _outfits: OutfitState | undefined;
   /** VID-13 · edad y etapa (systems/LifeStage). Siempre definido: se serializa siempre. */
   private _lifeStage: LifeStageState;
   /** VID-14 · modo de vida y cierre (systems/Biography). Sin la clave: 'free' y sin cerrar. */
@@ -382,6 +385,7 @@ export class GameState extends Phaser.Events.EventEmitter {
     this._diary = structuredClone(initial.diary ?? emptyDiary());
     this._secrets = { ...(initial.secrets ?? {}) };
     this._arcade = initial.arcade === undefined ? undefined : structuredClone(initial.arcade);
+    this._outfits = initial.outfits === undefined ? undefined : structuredClone(initial.outfits);
     // Sin la clave (partida anterior a VID-13): 25 años, y los 7 días cuentan desde hoy.
     this._lifeStage = parseLifeStage(initial.lifeStage, initial.day);
     this._lifeMode = parseLifeMode(initial.lifeMode);
@@ -630,6 +634,15 @@ export class GameState extends Phaser.Events.EventEmitter {
 
   set arcade(s: ArcadeState) {
     this._arcade = structuredClone(s);
+  }
+
+  // FUN-07 · conjuntos guardados (systems/Outfits).
+  get outfits(): OutfitState {
+    return structuredClone(this._outfits ?? emptyOutfits());
+  }
+
+  set outfits(s: OutfitState) {
+    this._outfits = structuredClone(s);
   }
 
   /** Apunta lo confirmado; nada nuevo (ids ya apuntados), ni copia ni aviso. */
@@ -1899,6 +1912,7 @@ export class GameState extends Phaser.Events.EventEmitter {
       ...(this._diary.entries.length === 0 ? {} : { diary: structuredClone(this._diary) }),
       ...(Object.keys(this._secrets).length === 0 ? {} : { secrets: { ...this._secrets } }),
       ...(this._arcade === undefined ? {} : { arcade: structuredClone(this._arcade) }),
+      ...(this._outfits === undefined ? {} : { outfits: structuredClone(this._outfits) }),
       lifeStage: { ...this._lifeStage },
       // Sin la clave se lee 'free': sólo se escribe 'full' (así un guardado en 'free' no cambia).
       ...(this._lifeMode === 'full' ? { lifeMode: this._lifeMode } : {}),
