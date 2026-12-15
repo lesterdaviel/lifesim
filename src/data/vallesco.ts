@@ -716,4 +716,11 @@ const WIDE: LocationDef = { ...WIDENED, props: [...WIDENED.props, ...MEDIAN, at(
 // HD-03: la manzana piloto del acabado urbano, ya en coordenadas ensanchadas. De la mediana de la avenida a la
 // primera mitad del Parque del Olmo, entre la Calle Tintoreros y el Pasaje del Reloj: la plazuela del metro,
 // Olmo 7 y Olmo 11, la acera sur de la avenida con sus dos pasos y la Calle del Olmo con sus coches aparcados.
-export const VALLESCO: LocationDef = { ...WIDE, props: [...WIDE.props, ...dress(WIDE)], finish: 'hd04' };
+// FUN-04 · la barra del Concierto de barrio (data/popups.ts 'concierto-barrio'), en coordenadas ya ensanchadas: dos tiles
+// libres de la acera del Carmen a la derecha de la columna de altavoces, con sitio a su derecha para quien atiende.
+export const VALLESCO: LocationDef = {
+  ...WIDE,
+  props: [...WIDE.props, ...dress(WIDE)],
+  finish: 'hd04',
+  stallAnchors: [{ id: 'carmen.acera.stall.01', tx: 97, ty: 53, type: 'stall', capacity: 2 }],
+};

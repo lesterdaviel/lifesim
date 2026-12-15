@@ -4,6 +4,7 @@ import { weekIndex } from './Calendar.ts';
 import { hashSeed, seededRng } from './MetroDaily.ts';
 import { SHELTER_RAIN } from './StreetSurvival.ts';
 import { matchPhase } from './Match.ts';
+import { activePopUp } from './PopUps.ts';
 import type { Weather } from './Weather.ts';
 
 /** Ms reales que tarda en extender la manta o sacar la guitarra, y en recogerlo todo. Con lluvia, la mitad. */
@@ -35,6 +36,7 @@ export function actOn(act: StreetAct, clock: ActClock, weather: Pick<Weather, 'r
   const rng = seededRng(hashSeed('street-act', act.id, clock.day));
   if (rng() >= act.presence) return false;
   if (weather.rain >= SHELTER_RAIN) return false;
+  if (act.popup && activePopUp(act.location, clock)?.id !== act.popup) return false;
   if (act.match) {
     const phase = matchPhase(clock);
     return !!phase && act.match.includes(phase);

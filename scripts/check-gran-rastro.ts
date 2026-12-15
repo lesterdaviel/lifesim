@@ -53,17 +53,24 @@ for (const day of [7, 14, 21, 70]) {
   for (const [h, m] of [[17, 0], [18, 0], [23, 30]] as const) assert.notEqual(visiblePopUp(ID, at(day, h, m))?.id, def.id, `día ${day} ${h}:${m}: sin recoger`);
 }
 
-// ------------------------------------------------ de lunes a sábado, nada
+// ------------------------------------------------ de lunes a sábado, ni Rastro ni nada que no sea de su día
+// FUN-04: el Casco tiene ahora el Mercadillo nocturno (viernes) y el Festival gastronómico (sábado) en las mismas
+// anclas; lo que no puede haber es el Rastro, ni ningún evento fuera de los días que dice su definición.
 for (let day = 1; day <= 8 * 7; day++) {
   if (weekIndex(day) === SUNDAY) continue;
   for (let h = 0; h < 24; h += 0.5) {
     const c = at(day, Math.floor(h), (h % 1) * 60);
-    assert.equal(visiblePopUp(ID, c), undefined, `día ${day} ${h}: puestos fuera del domingo`);
-    assert.equal(activePopUp(ID, c), undefined, `día ${day} ${h}: rastro fuera del domingo`);
+    const seen = visiblePopUp(ID, c);
+    assert.notEqual(seen?.id, def.id, `día ${day} ${h}: puestos del Rastro fuera del domingo`);
+    assert.notEqual(activePopUp(ID, c)?.id, def.id, `día ${day} ${h}: rastro fuera del domingo`);
+    const owner = h < 6 ? day - 1 : day;
+    if (seen) assert.ok(seen.days.includes(weekIndex(owner)), `día ${day} ${h}: ${seen.id} fuera de sus días`);
   }
 }
 // CAS-06: el domingo también sale la Sobremesa del Rastro; el Rastro sigue siendo uno por semana.
-assert.ok(upcoming(ID, 1, 28).every((e) => weekIndex(e.day) === SUNDAY) && upcoming(ID, 1, 28).filter((e) => e.id === def.id).length === 4, 'el calendario no es un domingo por semana');
+// FUN-04: los eventos del viernes y del sábado no cuentan aquí; el Rastro y su Sobremesa, sí, y sólo en domingo.
+const sundays = upcoming(ID, 1, 28).filter((e) => e.id === def.id || e.id === 'sobremesa-rastro');
+assert.ok(sundays.every((e) => weekIndex(e.day) === SUNDAY) && sundays.filter((e) => e.id === def.id).length === 4, 'el calendario no es un domingo por semana');
 
 // ------------------------------------------------ dónde: ni puertas, ni puntos, ni red, ni calzada, ni limpieza
 const doors = new Set<string>();
@@ -135,7 +142,9 @@ assert.equal(dry?.state, 'active', 'el tablón no dice que está en marcha');
 // ------------------------------------------------ basura de después: surge 2 de 15:00 a 18:00 (systems/Litter)
 for (const [h, m] of [[15, 30], [17, 30]] as const) assert.equal(popUpLitter(ID, at(7, h, m)), 2, `domingo ${h}:${m}: sin basura de más`);
 for (const [h, m] of [[8, 0], [18, 30]] as const) assert.equal(popUpLitter(ID, at(7, h, m)), 1, `domingo ${h}:${m}: basura de más`);
-for (let day = 1; day <= 4 * 7; day++) if (weekIndex(day) !== SUNDAY) assert.equal(popUpLitter(ID, at(day, 16)), 1, `día ${day} 16:00: basura de más`);
+// FUN-04: el Festival gastronómico del sábado también deja basura al recoger; aquí sólo cuentan los días sin evento.
+const otherStalls = new Set(upcoming(ID, 1, 4 * 7).filter((e) => e.id !== def.id && e.id !== 'sobremesa-rastro').map((e) => e.day));
+for (let day = 1; day <= 4 * 7; day++) if (weekIndex(day) !== SUNDAY && !otherStalls.has(day)) assert.equal(popUpLitter(ID, at(day, 16)), 1, `día ${day} 16:00: basura de más`);
 assert.equal(popUpLitter('district', at(7, 16)), 1, 'basura de más en el distrito');
 forceWeather({ rain: 0.9, cloud: 1, celsius: 12, wet: 0.9 });
 assert.equal(popUpLitter(ID, at(7, 16)), 1, 'con lluvia, basura de mercadillo');

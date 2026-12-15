@@ -186,6 +186,72 @@ export function popUpLitter(location: string, clock: PopUpClock): number {
 /** Paseantes de más en la calle ahora. */
 export const popUpCrowd = (location: string, clock: PopUpClock): number => activePopUp(location, clock)?.extra ?? 0;
 
+// ---------------------------------------------------------------- FUN-04 · descubrir los eventos
+
+const hhmm = (h: number): string => `${String(Math.floor(h % 24)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
+/** «20:00–00:00»: el horario de un evento como lo dicen el tablón, el móvil y la gente. */
+export const hoursText = (def: PopUpDef): string => `${hhmm(def.hours[0])}–${hhmm(def.hours[1])}`;
+
+/** Por qué un puesto de evento ya no vende: lo dice el evento de hoy que lo usa (varios comparten anclas). */
+export function eventClosedLine(location: string, anchor: string, clock: PopUpClock): string {
+  const def = today(location, clock).slots.map((s) => s.def).find((d) => d.stalls?.vendors?.some((v) => v.anchor === anchor));
+  return def ? `${def.name}: este puesto vende de ${hoursText(def)}. Ya ha recogido.` : 'Hoy no hay puesto aquí.';
+}
+
+export interface CityHappening {
+  def: PopUpDef;
+  /** Día de su jornada (la madrugada cuenta con su noche). */
+  day: number;
+  /** En marcha ahora, o aún por empezar (hoy o mañana). */
+  now: boolean;
+}
+
+/**
+ * Los eventos de toda la ciudad que están en marcha o empiezan en las próximas `hours` horas, en orden: los que ya
+ * están, primero. Lo leen el móvil (Hoy) y la charla de calle; no guarda nada. Los que ya han cerrado o la lluvia ha
+ * suspendido no salen.
+ */
+export function happenings(clock: PopUpClock, hours = 24): CityHappening[] {
+  const owner = nightOwner(clock.day, clock.hour);
+  const t = (clock.day - owner) * 24 + clock.hour + clock.minute / 60;
+  const out: (CityHappening & { at: number })[] = [];
+  for (const location of new Set(POPUPS.map((p) => p.location))) {
+    const live = activePopUp(location, clock);
+    for (const s of upcoming(location, owner, 2)) {
+      const def = POPUPS.find((p) => p.id === s.id)!;
+      if (live?.id === def.id && s.day === owner) {
+        out.push({ def, day: s.day, now: true, at: -1 });
+        continue;
+      }
+      const at = (s.day - owner) * 24 + def.hours[0];
+      if (at > t && at - t <= hours) out.push({ def, day: s.day, now: false, at });
+    }
+  }
+  return out.sort((a, b) => a.at - b.at).map(({ def, day, now }) => ({ def, day, now }));
+}
+
+/** Cómo lo cuenta alguien: «Esta noche hay Mercadillo nocturno en Casco Antiguo, de 20:00 a 00:00». */
+export function happeningLine(h: CityHappening, clock: PopUpClock): string {
+  const where = getLocation(h.def.location).name;
+  if (h.now) return `Ahora mismo hay ${h.def.name} en ${where}, hasta las ${hhmm(h.def.hours[1])}.`;
+  const owner = nightOwner(clock.day, clock.hour);
+  const when = h.day === owner ? (h.def.hours[0] >= 19 ? 'esta noche' : 'hoy') : 'mañana';
+  return `${when.charAt(0).toUpperCase()}${when.slice(1)} hay ${h.def.name} en ${where}, de ${hoursText(h.def).replace('–', ' a ')}.`;
+}
+
+/**
+ * Lo que saca de primeras alguien de la calle (la charla de systems/Chat, `opener`): un evento de la ciudad de hoy o
+ * mañana, a una de cada tres personas (por su clave, siempre la misma) y sólo la primera vez que se habla con ella.
+ * Sin eventos cerca, nada.
+ */
+export function eventGossip(who: string, firstChat: boolean, clock: PopUpClock): string | undefined {
+  if (!firstChat || hashSeed('event-gossip', who) % 3 !== 0) return undefined;
+  const list = happenings(clock, 30);
+  if (!list.length) return undefined;
+  const h = list[hashSeed('event-gossip-pick', who) % list.length];
+  return `¿Te has enterado? ${happeningLine(h, clock)}`;
+}
+
 /** Los eventos de los próximos `days` días desde `fromDay`, para el inspector y las pruebas. */
 export function upcoming(location: string, fromDay: number, days: number): { day: number; id: string }[] {
   const out: { day: number; id: string }[] = [];

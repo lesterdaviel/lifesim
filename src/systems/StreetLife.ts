@@ -914,6 +914,14 @@ export class StreetLife {
       this.arrive(a);
       // Iba a ver una manta o a un artista que ya ha recogido: no hay nada que mirar, sigue su camino.
       if (a.rule?.act && a.staying && !this.actWorking(a.rule.act)) this.moveOn(a, clock);
+      // FUN-04 · igual si llega a un evento que ya ha cerrado.
+      else if (a.rule?.popup && a.staying && activePopUp(this.loc.id, clock)?.id !== a.rule.popup) this.moveOn(a, clock);
+      return;
+    }
+    // FUN-04 · su evento ya no está en marcha (ha cerrado o lo ha suspendido la lluvia): no hay nada que ver, se va,
+    // aunque el grupo no haya llegado entero (como con la manta o el artista que recoge).
+    if (a.rule?.popup && activePopUp(this.loc.id, clock)?.id !== a.rule.popup) {
+      this.moveOn(a, clock);
       return;
     }
     // Nadie del grupo se queda atrás: la parada empieza a contar cuando han llegado todos.

@@ -211,6 +211,8 @@ export const ROLE_AFFINITY: Readonly<Record<string, { interests?: readonly Inter
   'popup-queue': { interests: ['fashion', 'skating', 'technology', 'gaming'], ages: [16, 40] },
   'popup-dj': { interests: ['music', 'nightlife'], ages: [18, 45] },
   'popup-art': { interests: ['art', 'photography', 'cinema', 'reading'] },
+  // FUN-04 · quien va a comer al Mercadillo nocturno o al Festival gastronómico.
+  'popup-food': { interests: ['food', 'travelling', 'photography'] },
   tourist: { interests: ['travelling', 'photography'] },
   // Vida de barrio: los bancos de la mañana son de los mayores; la plaza de madrugada y la fuente de noche, de gente joven; el bar, de adultos.
   'plaza-elders': { ages: [62, 99] },
@@ -230,7 +232,7 @@ export const ROLE_AFFINITY: Readonly<Record<string, { interests?: readonly Inter
 /** Lo que hace en el barrio quien no vive aquí: nada que salga de un portal. */
 export const VISITOR_ROLES: ReadonlySet<string> = new Set([
   'tourist', 'stroller', 'passer', 'coffee', 'terrace', 'brunch', 'diner', 'carmen-browse', 'carmen-couple',
-  'window-shopper', 'metro-arrival', 'park-stroll', 'carmen-hang', 'carmen-outfit', 'carmen-prenight', 'bar-smoke', 'popup-market', 'popup-queue', 'popup-dj', 'popup-art', 'club-queue', 'club-goer', 'club-smoke', 'club-leaving',
+  'window-shopper', 'metro-arrival', 'park-stroll', 'carmen-hang', 'carmen-outfit', 'carmen-prenight', 'bar-smoke', 'popup-market', 'popup-queue', 'popup-dj', 'popup-art', 'popup-food', 'club-queue', 'club-goer', 'club-smoke', 'club-leaving',
   'street-cleaner', 'maintenance', 'courier', 'work-break', 'ride-wait',
 ]);
 

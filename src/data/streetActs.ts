@@ -48,6 +48,8 @@ export interface StreetAct {
    * Sin él (o montando y recogiendo), se charla.
    */
   offers?: import('./services.ts').OfferId;
+  /** FUN-04 · sólo mientras está en marcha ese evento de su sitio (data/popups.ts, systems/PopUps.activePopUp). */
+  popup?: string;
 }
 
 const WEEKEND = [4, 5, 6] as const;
@@ -109,4 +111,6 @@ export const STREET_ACTS: readonly StreetAct[] = [
   },
   // CAS-07 · el Rastro del domingo (data/popups.ts 'gran-rastro'): música sólo con el mercado.
   { id: 'cas-guitarra-rastro', location: 'casco-antiguo', kind: 'music', label: 'Alguien tocando la guitarra en el Rastro', line: 'Rumba para los que regatean. Si os gusta, la funda está abierta.', pitch: ['CAS_ACT_GUITAR'], kit: [['guitar', 'case']], presence: 0.8, shifts: [[10, 14.5]], days: [6] },
+  // FUN-04 · el Mercadillo nocturno del viernes (data/popups.ts 'mercado-nocturno'): la misma esquina, sólo con mercadillo.
+  { id: 'cas-guitarra-noche', location: 'casco-antiguo', kind: 'music', label: 'Alguien tocando en el mercadillo nocturno', line: 'Boleros para cenar de pie. La funda, abierta como siempre.', pitch: ['CAS_ACT_GUITAR'], kit: [['guitar', 'case']], presence: 0.85, shifts: [[20, 23.5]], days: [4], popup: 'mercado-nocturno' },
 ];

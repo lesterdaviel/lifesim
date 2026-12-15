@@ -136,6 +136,9 @@ export interface ChatInput {
 
   /** Lo primero que saca tras saludar (un recuerdo, un plan, un enfado): sustituye a la frase de relación. */
   opener?: string;
+
+  /** FUN-04 · sólo gente anónima: un evento de la ciudad que cuenta de primeras (systems/PopUps.eventGossip). */
+  news?: string;
 }
 
 export interface ChatContext {
@@ -267,7 +270,7 @@ export function actOf(
   }
 
   if (
-    /terrace|brunch|coffee|diner|customer|takeaway/.test(
+    /terrace|brunch|coffee|diner|customer|takeaway|popup-food/.test(
       r,
     )
   ) {
@@ -659,10 +662,11 @@ export function buildContext(
         ? i.flags ?? []
         : [],
 
+    // FUN-04: la gente anónima no hereda recuerdos, pero puede contar un evento de la ciudad (`news`, PopUps.eventGossip).
     opener:
       i.named
         ? i.opener
-        : undefined,
+        : i.news,
   };
 }
 

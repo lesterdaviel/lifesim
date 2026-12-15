@@ -32,6 +32,7 @@ import { forToday, opportunities, opportunityInput } from '../systems/Opportunit
 import { getCatalog } from '../data/catalogs';
 import { destinationsFrom, getStop } from '../systems/Transit';
 import { getLocation } from '../systems/LocationSystem';
+import { happeningLine, happenings, hoursText } from '../systems/PopUps';
 import { diaryDetail, diaryRow, sortedEntries } from '../systems/Diary';
 import { daysToAdvance, stageOf } from '../systems/LifeStage';
 import { identityLine, pron } from '../systems/PlayerIdentity';
@@ -650,6 +651,18 @@ export class PhoneScreen {
     guide.append(toggle);
     const parts: HTMLElement[] = [head, ul];
     if (can.childElementCount) parts.push(el('p', 'phone__note', 'Puedes hacer'), can);
+    // FUN-04 · lo que pasa en la ciudad hoy y mañana (systems/PopUps.happenings): sólo se lee, como el tablón.
+    const clock = { day: s.day, hour: s.hour, minute: s.minute };
+    const city = happenings(clock, 30).slice(0, 4);
+    if (city.length) {
+      const list = el('ul', 'phone__list');
+      for (const h of city) {
+        const li = el('li', `phone__row${h.now ? ' is-unread' : ''}`);
+        li.append(rowText(h.def.name, happeningLine(h, clock)), el('span', 'phone__row-meta', h.now ? 'Ahora' : hoursText(h.def)));
+        list.append(li);
+      }
+      parts.push(el('p', 'phone__note', 'En la ciudad'), list);
+    }
     this.screenEl.replaceChildren(...parts, el('p', 'phone__note', 'Cómo vas'), progress, el('p', 'phone__note', 'Guía'), guide);
   }
 

@@ -30,6 +30,8 @@ export const PIECE_SIZE: Readonly<Record<PopUpPiece, readonly [number, number]>>
   'stall-clothes': [32, 30],
   'stall-books': [32, 30],
   'stall-junk': [32, 30],
+  'stall-food': [32, 30],
+  amp: [16, 22],
 };
 
 /** Ruido determinista para la mercancía del Gran Rastro: cada familia con su grano, sin recuadros alternos. */
@@ -180,6 +182,55 @@ function drawJunkStall(ctx: Ctx): void {
   }
   px(ctx, PALETTE.woodLit, 24, 25, 6, 4);
   px(ctx, shade(PALETTE.woodLit, -0.2), 24, 28, 6, 1);
+}
+
+/**
+ * FUN-04 · comida: toldo rojo y crema, tira de bombillas bajo el faldón, plancha con lo que se hace, una olla con su
+ * vapor y la pizarra del precio. El vapor y los panes con ruido determinista: ninguno se repite cada dos tiles.
+ */
+function drawFoodStall(ctx: Ctx): void {
+  const r = lcg(0xf00d);
+  posts(ctx);
+  awning(ctx, 32, PALETTE.brick, '#e6dcc0');
+  // Bombillas: una cada cinco o seis píxeles, con su casquillo.
+  for (let x = 3; x < 30; x += 5 + Math.floor(r() * 2)) {
+    px(ctx, PALETTE.metal, x, 8, 1, 1);
+    px(ctx, PALETTE.amber, x, 9, 1, 1);
+  }
+  table(ctx, 21);
+  // Plancha: chapa oscura con brillo y lo que se hace encima.
+  px(ctx, PALETTE.ink, 3, 18, 13, 3);
+  px(ctx, PALETTE.metalLit, 3, 18, 13, 1);
+  for (let i = 0; i < 5; i++) {
+    const x = 4 + Math.floor(r() * 10);
+    px(ctx, PALETTE.amberDim, x, 19, 2, 1);
+    px(ctx, PALETTE.woodLit, x, 18, 2, 1);
+  }
+  // Olla con tapa y vapor.
+  px(ctx, PALETTE.metal, 19, 15, 7, 6);
+  px(ctx, PALETTE.metalLit, 19, 15, 2, 6);
+  px(ctx, shade(PALETTE.metal, -0.2), 18, 14, 9, 1);
+  ctx.globalAlpha = 0.45;
+  for (let i = 0; i < 4; i++) px(ctx, PALETTE.white, 20 + Math.floor(r() * 5), 10 + i, 1, 1);
+  ctx.globalAlpha = 1;
+  // Pizarra del precio colgada del frente.
+  px(ctx, PALETTE.ink, 12, 23, 7, 4);
+  px(ctx, PALETTE.white, 13, 24, 4, 1);
+  px(ctx, PALETTE.white, 13, 25, 2, 1);
+}
+
+/** FUN-04 · columna de altavoces del concierto: caja negra con dos conos y un pie metálico. */
+function drawAmp(ctx: Ctx): void {
+  px(ctx, PALETTE.metal, 7, 18, 2, 4);
+  px(ctx, PALETTE.outline, 2, 0, 12, 18);
+  px(ctx, '#2a2830', 3, 1, 10, 16);
+  px(ctx, '#3a3a44', 3, 1, 10, 1);
+  for (const [y, s] of [[3, 4], [10, 6]] as const) {
+    const x = 8 - s / 2;
+    px(ctx, PALETTE.ink, x, y, s, s);
+    px(ctx, '#4a4a56', x + 1, y + 1, s - 2, s - 2);
+  }
+  px(ctx, PALETTE.metal, 4, 21, 8, 1);
 }
 
 export { VENDOR_LOOKS };
@@ -410,5 +461,7 @@ export function buildPopUpTextures(scene: Phaser.Scene): void {
   make(scene, pieceKey('stall-clothes'), sw, sh, drawClothesStall);
   make(scene, pieceKey('stall-books'), sw, sh, drawBooksStall);
   make(scene, pieceKey('stall-junk'), sw, sh, drawJunkStall);
+  make(scene, pieceKey('stall-food'), sw, sh, drawFoodStall);
+  make(scene, pieceKey('amp'), PIECE_SIZE.amp[0], PIECE_SIZE.amp[1], drawAmp);
   VENDOR_LOOKS.forEach((look, i) => make(scene, vendorKey(i), VENDOR_SIZE[0], VENDOR_SIZE[1], (ctx) => drawVendor(ctx, look)));
 }

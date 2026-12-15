@@ -49,7 +49,10 @@ export class PopUpView {
   private readonly clock: () => PopUpClock;
   private readonly hour: () => number;
   private readonly groups = new Map<string, Group>();
-  /** Vendedores de los puestos que venden (CAS-03), por id de ancla; se ven sólo en horario de venta. */
+  /**
+   * Vendedores de los puestos que venden (CAS-03), por evento y ancla (`evento:ancla`: FUN-04 reutiliza las anclas del
+   * Rastro otros días); se ven sólo en horario de venta.
+   */
   private readonly vendors = new Map<string, Phaser.GameObjects.Image>();
   private current: string | null = null;
   private nextCheck = 0;
@@ -102,7 +105,7 @@ export class PopUpView {
           const right = free(s.tx + 2, s.ty) || !free(s.tx - 1, s.ty);
           const vx = right ? (s.tx + 2) * TILE + 5 : (s.tx - 1) * TILE + TILE - 5;
           const v = scene.add.image(vx, baseY, vendorKey(this.vendors.size)).setOrigin(0.5, 1).setDepth(standing(baseY)).setVisible(false);
-          this.vendors.set(s.id, v);
+          this.vendors.set(`${p.id}:${s.id}`, v);
         }
       }
       const group: Group = { def: p, pieces, lights: [], shown: p.stalls ? 0 : undefined };
@@ -125,6 +128,14 @@ export class PopUpView {
         for (let i = 0; i < 3; i++) {
           group.lights.push(scene.add.image((90.5 + i * 2) * TILE, 49.5 * TILE, 'fx-light').setDepth(LIGHT_DEPTH).setBlendMode(Phaser.BlendModes.ADD).setScale(1.1).setVisible(false));
         }
+      } else if (p.glow === 'gallery' && p.stalls) {
+        // FUN-04 · mercadillo de noche: una luz cálida bajo cada toldo, en el orden de los puestos (se encienden con ellos).
+        for (const s of stalls) {
+          const [w] = PIECE_SIZE[s.piece];
+          const spot = scene.add.image(s.tx * TILE + w / 2, (s.ty + 1) * TILE - 20, 'fx-light').setDepth(LIGHT_DEPTH).setBlendMode(Phaser.BlendModes.ADD).setTint(0xffc878).setScale(0.6).setVisible(false);
+          LightDepth.of(scene).light(spot, (s.ty + 1) * TILE);
+          group.lights.push(spot);
+        }
       } else if (p.glow === 'gallery') {
         // Un foco cálido sobre cada caballete.
         for (const prop of p.props) {
@@ -140,10 +151,11 @@ export class PopUpView {
 
   private show(id: string | null): void {
     for (const [gid, g] of this.groups) {
-      // Los puestos de anclas se encienden poco a poco en reveal().
-      const on = gid === id && !g.def.stalls;
+      // Los puestos de anclas se encienden poco a poco en reveal(); las piezas de `props` (las primeras), de golpe.
+      const props = g.pieces.length - (g.stallBodies?.length ?? 0);
       if (g.def.stalls) g.shown = 0;
-      for (const piece of g.pieces) {
+      for (const [i, piece] of g.pieces.entries()) {
+        const on = gid === id && i < props;
         piece.img.setVisible(on);
         piece.shadow.setVisible(on);
         if (piece.body) (piece.body.body as Phaser.Physics.Arcade.StaticBody).enable = on;
@@ -209,7 +221,7 @@ export class PopUpView {
         this.retryPending(shown);
       }
       if (this.vendors.size) {
-        const open = new Set(stallVendors(this.location, this.clock()).map((s) => s.id));
+        const open = new Set(stallVendors(this.location, this.clock()).map((s) => `${id}:${s.id}`));
         for (const [sid, v] of this.vendors) v.setVisible(open.has(sid));
       }
     }
@@ -219,9 +231,11 @@ export class PopUpView {
     const on = night > 0.2;
     g.booth?.setVisible(on).setAlpha(night * (0.75 + 0.25 * Math.sin(time / 180)));
     const beat = Math.floor(time / 500);
+    // Las luces de los puestos (mercadillo de noche), sólo sobre los que ya están montados.
+    const lit = g.def.glow === 'gallery' && g.def.stalls ? (g.shown ?? 0) : g.lights.length;
     g.lights.forEach((l, i) => {
-      l.setVisible(on);
-      if (!on) return;
+      l.setVisible(on && i < lit);
+      if (!on || i >= lit) return;
       if (g.def.glow === 'dj') {
         // Cada foco cambia de color y se desplaza un poco con el compás, y late entre pulso y pulso.
         l.setTint(DJ_COLORS[(beat + i) % DJ_COLORS.length]);

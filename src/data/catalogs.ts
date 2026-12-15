@@ -254,6 +254,27 @@ export const CATALOGS: readonly Catalog[] = [
     id: 'rastro-pequenos', greeting: 'Chapas a dos, llaveros a cuatro. Coge sin miedo.', checkout: true,
     products: [item('rastro-badge', 'Chapa de solapa', 2), item('rastro-keyring', 'Llavero antiguo', 4)],
   },
+  // FUN-04 · los puestos de comida de los eventos urbanos (data/popups.ts vendors): precio de feria, uno por toque.
+  {
+    id: 'noche-bocatas', greeting: 'Bocadillo recién hecho. El de tortilla vuela.',
+    products: [item('sandwich', 'Bocadillo', 4), item('tapa-tortilla', 'Pincho de tortilla', 3), item('cola', 'Refresco de cola', 2.5), item('water', 'Agua', 1.5)],
+  },
+  {
+    id: 'noche-dulces', greeting: 'Helado artesano y polos. Hoy hay de limón.',
+    products: [item('ice-cream', 'Helado de cucurucho', 3), item('ice-lolly', 'Polo de limón', 2), item('water', 'Agua fría', 1.5)],
+  },
+  {
+    id: 'festi-tapas', greeting: 'Prueba la tortilla del concurso. Y las bravas, que pican lo justo.',
+    products: [item('tapa-tortilla', 'Pincho de tortilla de concurso', 3.5), item('tapa-bravas', 'Ración de bravas', 5), item('cola', 'Refresco de cola', 2.5), item('water', 'Agua', 1.5)],
+  },
+  {
+    id: 'feria-fruta', greeting: 'Fruta del día, lavada y lista para comer andando.',
+    products: [item('fruit', 'Bolsa de fruta', 2.5), item('water', 'Agua', 1.5)],
+  },
+  {
+    id: 'concierto-barra', greeting: 'Agua y refrescos. Sin vaso de cristal, que se baila.',
+    products: [item('water', 'Agua', 1.5), item('cola', 'Refresco de cola', 2.5)],
+  },
   // El mostrador de para llevar de cada pizzería, hamburguesería y sushi (data/foodVenues.ts).
   ...FOOD_VENUE_CATALOGS,
 ];

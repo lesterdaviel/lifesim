@@ -147,7 +147,7 @@ import { offCamera, settleNamed, type StuckWatch } from '../systems/Recovery';
 import { lodOf, updateDue, type LodStamp, type SimLod } from '../systems/NpcVitality';
 import { pickTarget, tileAhead, wallBetween, type Candidate as PickCandidate } from '../systems/Interaction';
 import { PlayerInput } from '../systems/PlayerInput';
-import { stallVendors } from '../systems/PopUps';
+import { eventClosedLine, eventGossip, stallVendors } from '../systems/PopUps';
 import { isOpen as isStallOpen } from '../systems/PlayerStall';
 import { PLAYER_STALL } from '../data/playerStall';
 import { recordTransitionError } from '../systems/VenueAudit';
@@ -5335,6 +5335,9 @@ export class WorldScene extends Phaser.Scene {
             ? 1
             : 0,
 
+        // FUN-04 · a veces cuenta un evento de la ciudad de hoy o mañana (la primera vez que se le habla).
+        news: eventGossip(key, this.chatLog.chatsWith(key) === 0, this.clockNow()),
+
         ...when,
       },
 
@@ -6263,9 +6266,14 @@ export class WorldScene extends Phaser.Scene {
    * Por qué no atiende ahora un puesto que va con el partido (TerminalDef.serves: systems/Concourse.kioskService) o
    * que no tiene a nadie detrás (TerminalDef.staff), o null si atiende.
    */
-  /** Por qué ya no vende un puesto del rastro (systems/PopUps.stallVendors), o null si vende. */
+  /**
+   * Por qué ya no vende un puesto de un evento (systems/PopUps.stallVendors), o null si vende. FUN-04: una misma ancla
+   * la usan varios eventos (el Rastro, el Mercadillo nocturno…): lo dice el de hoy (systems/PopUps.eventClosedLine).
+   */
   private vendorClosed(anchorId: string): string | null {
-    return stallVendors(this.services.state.locationId, this.clockNow()).some((s) => s.id === anchorId) ? null : 'El Rastro vende los domingos de 9:00 a 15:00.';
+    const c = this.clockNow();
+    const loc = this.services.state.locationId;
+    return stallVendors(loc, c).some((s) => s.id === anchorId) ? null : eventClosedLine(loc, anchorId, c);
   }
 
   private stallClosed(t: Extract<Interactable, { kind: 'terminal' }>): string[] | null {

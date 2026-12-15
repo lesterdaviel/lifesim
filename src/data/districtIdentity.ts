@@ -51,7 +51,7 @@ export const ROLE_GROUPS: readonly (readonly [RegExp, RoleGroup])[] = [
   [/^(carmen-(browse|outfit|hang|wait)|window-shopper|shopper|late-shop|sneaker|tattoo|piercing|popup-(market|art|queue)|kiosk|errands|bakery|stall-|ticket)/, 'retail'],
   [/^(hoops|calisthenics|cali-|court-|gym|jogger|skate|fan-|futsal)/, 'sport'],
   [/^(commuter|metro-arrival|office|bus|returning|passer)/, 'commute'],
-  [/^(terrace|brunch|coffee|diner|bar-terrace|rincon-breakfast|ice-cream)/, 'food'],
+  [/^(terrace|brunch|coffee|diner|bar-terrace|rincon-breakfast|ice-cream|popup-food)/, 'food'],
   [/^(tourist|hotel-|stadium-)/, 'tourism'],
   [/^(after-work|friends-)/, 'social'],
   [/^(street-cleaner|maintenance|courier|work-break|ride-wait|doorman|shift-|police|steward)/, 'work'],

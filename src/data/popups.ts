@@ -30,7 +30,10 @@ export type PopUpPiece =
   | 'stall-fruit'
   | 'stall-clothes'
   | 'stall-books'
-  | 'stall-junk';
+  | 'stall-junk'
+  // FUN-04: puesto de comida (plancha, olla y toldo a rayas) y la columna de altavoces del concierto de barrio.
+  | 'stall-food'
+  | 'amp';
 
 export interface PopUpProp {
   piece: PopUpPiece;
@@ -196,5 +199,59 @@ export const POPUPS: readonly PopUpDef[] = [
     id: 'sobremesa-rastro', name: 'Sobremesa del Rastro', location: 'casco-antiguo',
     days: [6], hours: [17, 20.5], chance: 1, extra: 8, outdoor: true, setup: 0, teardown: 0,
     props: [],
+  },
+  // ------------------------------------------------------------ FUN-04 · eventos urbanos especiales
+  // Mercadillo nocturno: viernes de ocho a medianoche, en las anclas de la plaza (las del Rastro, otro día). Comida,
+  // fruta y baratijas bajo luz cálida; una guitarra (data/streetActs.ts 'cas-guitarra-noche') sólo con el mercadillo.
+  // Monta desde las siete, con la Concentración vecinal (17–20) ya fuera de sus casillas (data/protests.ts slots).
+  {
+    id: 'mercado-nocturno', name: 'Mercadillo nocturno', location: 'casco-antiguo',
+    days: [4], hours: [20, 0], chance: 0.5, extra: 12, outdoor: true, setup: 1, teardown: 1, glow: 'gallery',
+    props: [],
+    stalls: {
+      types: ['market'],
+      families: ['stall-food', 'stall-fruit', 'stall-junk'],
+      vendors: [
+        { anchor: 'casco.plaza.market.01', name: 'Puesto de bocadillos', piece: 'stall-food', catalog: 'noche-bocatas' },
+        { anchor: 'casco.plaza.market.04', name: 'Puesto de artesanía', piece: 'stall-junk', catalog: 'manta-artesania' },
+        { anchor: 'casco.plaza.market.10', name: 'Puesto de dulces y helados', piece: 'stall-food', catalog: 'noche-dulces' },
+        { anchor: 'casco.plaza.market.13', name: 'Puesto de fruta', piece: 'stall-fruit', catalog: 'feria-fruta' },
+      ],
+    },
+  },
+  // Festival gastronómico: sábado de once a tres y media, a lo largo de la Calle Mayor y la del Rastro (las anclas
+  // 'stall'). Recoge a las 16:30, antes de que la Concentración vecinal del sábado (17–20) ponga su policía en (28,14).
+  {
+    id: 'festival-gastronomico', name: 'Festival gastronómico', location: 'casco-antiguo',
+    days: [5], hours: [11, 15.5], chance: 0.4, extra: 14, outdoor: true, setup: 1.5, teardown: 1,
+    props: [],
+    stalls: {
+      types: ['stall'],
+      families: ['stall-food', 'stall-fruit'],
+      vendors: [
+        { anchor: 'casco.calleMayor.stall.03', name: 'Puesto de tortillas', piece: 'stall-food', catalog: 'festi-tapas' },
+        { anchor: 'casco.calleMayor.stall.07', name: 'Puesto de bocadillos', piece: 'stall-food', catalog: 'noche-bocatas' },
+        { anchor: 'casco.calleMayor.stall.09', name: 'Puesto de fruta', piece: 'stall-fruit', catalog: 'feria-fruta' },
+        { anchor: 'casco.calleSecundaria.stall.02', name: 'Puesto de helados', piece: 'stall-food', catalog: 'noche-dulces' },
+        { anchor: 'casco.calleSecundaria.stall.06', name: 'Puesto de tapas', piece: 'stall-food', catalog: 'festi-tapas' },
+      ],
+    },
+  },
+  // Concierto de barrio: domingo por la tarde-noche en la acera del Carmen, mesa de mezclas con dos columnas de
+  // altavoces, focos de color sobre donde se baila y una barra de bebidas en su ancla (data/vallesco.ts). Monta a las
+  // 20:00, con el mercadillo vintage del domingo recogido hace una hora (weekPlan no los solapa).
+  {
+    id: 'concierto-barrio', name: 'Concierto de barrio', location: 'district',
+    days: [6], hours: [20.5, 23], chance: 0.35, extra: 10, outdoor: true, setup: 0.5, glow: 'dj',
+    props: [
+      { piece: 'amp', tx: 90, ty: 53, solid: 1 },
+      { piece: 'booth', tx: 92, ty: 53, solid: 2 },
+      { piece: 'amp', tx: 95, ty: 53, solid: 1 },
+    ],
+    stalls: {
+      types: ['stall'],
+      families: ['stall-food'],
+      vendors: [{ anchor: 'carmen.acera.stall.01', name: 'Barra del concierto', piece: 'stall-food', catalog: 'concierto-barra' }],
+    },
   },
 ];
