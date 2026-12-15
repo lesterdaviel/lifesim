@@ -14,6 +14,8 @@ export const RARE_BY_VENDOR: Readonly<Record<string, readonly string[]>> = {
   'rastro-camaras': ['rastro-camera-slr'],
   'rastro-retro': ['rastro-figure'],
   'rastro-vintage': ['cazadora-ante'],
+  // FUN-02 · relojes y objetos de la ciudad.
+  'rastro-antiguedades': ['rastro-wristwatch', 'rastro-tram-plate', 'rastro-metro-ticket'],
 };
 
 const RARE_IDS = new Set(Object.values(RARE_BY_VENDOR).flat());
@@ -67,6 +69,7 @@ export const MOOD_BY_VENDOR: Readonly<Record<string, Mood>> = {
   'rastro-libros': 'blando',
   'rastro-retro': 'normal',
   'rastro-vintage': 'duro',
+  'rastro-antiguedades': 'blando',
 };
 
 export const HAGGLE_OFFERS = [0.1, 0.2, 0.3] as const;

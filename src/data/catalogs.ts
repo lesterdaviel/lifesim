@@ -244,7 +244,11 @@ export const CATALOGS: readonly Catalog[] = [
   },
   {
     id: 'rastro-antiguedades', greeting: 'Esto tiene más años que tú y que yo juntos.', checkout: true,
-    products: [item('rastro-pocketwatch', 'Reloj de bolsillo de latón', 38)],
+    // FUN-02 · las tres últimas son rarezas (systems/Rastro.RARE_BY_VENDOR): algunos domingos sí y otros no.
+    products: [
+      item('rastro-pocketwatch', 'Reloj de bolsillo de latón', 38), item('rastro-wristwatch', 'Reloj de pulsera automático', 70),
+      item('rastro-tram-plate', 'Placa de parada del tranvía', 50), item('rastro-metro-ticket', 'Billete de la inauguración del metro', 28),
+    ],
   },
   {
     id: 'rastro-retro', greeting: 'Funcionan todos. Si alguno no, se sopla.', checkout: true,

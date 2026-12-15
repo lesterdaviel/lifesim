@@ -39,6 +39,10 @@ export const GIFTS: Readonly<Record<string, Omit<SocialDelta, 'romance' | 'attra
   'rastro-book-signed': { friendship: 6, trust: 2, mood: 9, given: 'Le das el libro firmado. Pasa el dedo por la firma, sin tocar la tinta.' },
   'rastro-camera-slr': { friendship: 8, trust: 3, mood: 12, given: 'Le das la réflex. Mira por el visor y enfoca tu cara despacio.' },
   'rastro-figure': { friendship: 7, trust: 2, mood: 11, given: 'Le das la figura. No la saca de la caja: así vale más, te explica.' },
+  // FUN-02 · rarezas del puesto de antigüedades (data/collection.ts).
+  'rastro-wristwatch': { friendship: 7, trust: 2, mood: 10, given: 'Le das el reloj. Se lo pone y escucha el tictac con la muñeca pegada a la oreja.' },
+  'rastro-tram-plate': { friendship: 6, trust: 2, mood: 9, given: 'Le das la placa. Lee «Plaza de la Fuente» y te cuenta quién le contó lo del tranvía.' },
+  'rastro-metro-ticket': { friendship: 5, trust: 2, mood: 8, given: 'Le das el billete. Lo mira a contraluz, buscando el agujero del picado.' },
 };
 
 /** La nota que deja en su memoria: así se sabe si ya hubo regalo hoy. */

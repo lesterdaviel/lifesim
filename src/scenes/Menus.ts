@@ -53,6 +53,7 @@ import { addLine, linesOf, payBasket, removeLine, total as basketTotal } from '.
 import { priceFactor, valueIn, zoneOf } from '../systems/Reputation';
 import { REPUTATION_TRIGGERS } from '../data/reputation';
 import { CATEGORIES, getGarment, getStore, RESALE_KINDS } from '../data/retail';
+import { collectionRows, VALUE_RULE } from '../systems/Collection';
 import { agreedPrice, haggle, HAGGLE_OFFERS, markHaggled, markSold, MOOD_BY_VENDOR, rareStatus } from '../systems/Rastro';
 import * as PlayerStall from '../systems/PlayerStall';
 import { PLAYER_STALL } from '../data/playerStall';
@@ -506,6 +507,10 @@ export class Menus {
         ? { label: 'Paquete cerrado', detail: `${dest}, antes de las 23:59 de ${when}`, disabled: `Se entrega en ${dest}.` }
         : { label: 'Paquete cerrado · vencido', detail: 'tirarlo' });
     }
+    // FUN-02 · la colección (systems/Collection): se abre su lista; siempre está, aunque no tengas ninguna pieza.
+    const rows = collectionRows({ inventory: wallet.inventory, paidItems: state.paidItems, wardrobe: state.wardrobe, paid: state.paid });
+    const collectionAt = options.length;
+    options.push({ label: 'Colección', detail: `${rows.filter((r) => r.owned).length} de ${rows.length}` });
     // VID-07 · cómo vas de tensión, sólo de lectura (systems/Wellbeing).
     options.push({ label: tensionLine(tensionBand(state.wellbeing)), disabled: 'Andar, el deporte y una charla la bajan; el trabajo la sube.' });
     // LIFE-02 · hambre y bienestar, sólo de lectura (systems/Needs).
@@ -517,9 +522,13 @@ export class Menus {
     const shop = buyer && allLocations().find((l) => l.racks?.some((r) => r.store === buyer.storeId));
     const street = shop?.portals.find((p) => !p.train)?.to.location;
     const resold = buyer ? ` Lo de segunda mano lo recompra ${buyer.store}${street ? ` (${getLocation(street).name})` : ''}, con tique.` : '';
-    // Siempre van las líneas de tensión, hambre, bienestar y salud y «Cerrar»: con sólo esas cinco, no llevas nada.
-    const text = options.length === 5 ? 'No llevas nada encima.' : `Lo que llevas encima.${resold}`;
+    // Siempre van la colección, las líneas de tensión, hambre, bienestar y salud y «Cerrar»: con sólo esas seis, no llevas nada.
+    const text = options.length === 6 ? 'No llevas nada encima.' : `Lo que llevas encima.${resold}`;
     menu.open('Bolsa', text, options, (i) => {
+      if (i === collectionAt) {
+        this.openCollection();
+        return;
+      }
       if (alley?.status === 'expired' && i === alleyAt) {
         const o = discardErrand(state.alley);
         if (o.ok) {
@@ -552,6 +561,32 @@ export class Menus {
       }
       this.openBag(`${result.message}${effect}`, i);
     }, undefined, note, selected ?? Math.max(0, options.findIndex((o) => !o.disabled)));
+  }
+
+  /**
+   * FUN-02 · La colección, desde la Bolsa: cada pieza con si la tienes, lo que pagaste y lo que darían por ella
+   * (systems/Collection). Elegir una cuenta qué es y dónde buscarla. Comprar, regalar o revender se hace donde
+   * siempre (su puesto del Rastro, hablando con alguien, Segunda Vuelta): aquí sólo se consulta.
+   */
+  openCollection(note = '', selected = 0): void {
+    const { state, menu } = this.services;
+    const rows = collectionRows({ inventory: state.wallet.inventory, paidItems: state.paidItems, wardrobe: state.wardrobe, paid: state.paid });
+    const options: MenuOption[] = rows.map((r) => ({
+      label: `${r.owned ? '◆' : '◇'} ${r.piece.name}`,
+      detail: r.owned
+        ? (r.paid === undefined ? 'la tienes · sin tique' : `la tienes · ${euros(r.paid)} → ${euros(r.resale)}`)
+        : `${r.piece.category}${r.piece.rare ? ' · rareza' : ''}`,
+    }));
+    options.push({ label: 'Volver a la bolsa' });
+    menu.open('Colección', note || VALUE_RULE, options, (i) => {
+      const r = rows[i];
+      if (!r) {
+        this.openBag();
+        return;
+      }
+      const about = r.piece.kind === 'garment' ? getGarment(r.piece.id).description : getItem(r.piece.id).use ?? '';
+      this.openCollection(`${r.piece.name}. ${about} ${r.owned ? 'La tienes.' : `Dónde: ${r.piece.where}`}`, i);
+    }, undefined, undefined, selected);
   }
 
   // ---------------------------------------------------------------- tren
