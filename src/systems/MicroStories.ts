@@ -69,7 +69,11 @@ export const COOLDOWN_STORY_DAYS = 14;
 export const COOLDOWN_ACTOR_DAYS = 10;
 export const COOLDOWN_GLOBAL_DAYS = 3;
 export const RESPONSE_WINDOW_DAYS = 3;
-export const MAX_STORIES = 12;
+/**
+ * Cuántas se recuerdan. Tiene que cubrir el enfriamiento más largo (90 días desde que acaba, data/microStories.ts) a
+ * una cada COOLDOWN_GLOBAL_DAYS: con menos, una historia se olvida antes de cumplirlo y se repite.
+ */
+export const MAX_STORIES = 40;
 export const MAX_STEPS = 8;
 export const MAX_CATCHUP_DAYS = 3;
 

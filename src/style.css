@@ -3009,6 +3009,67 @@ body.has-touch .kick__help {
 }
 
 
+/* El remate del corro de rimas (ui/RapPanel): cuatro pulsos que se encienden con la base. Sin parpadeos: cambian de color
+   y se quedan; el cuarto, el que se toca, lleva el borde ámbar desde el principio. */
+.rap .kick__said {
+  min-height: 2.6em;
+}
+
+.rap__pulses {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.rap__pulses[hidden] {
+  display: none;
+}
+
+.rap__pulse {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  border: 2px solid rgba(232, 227, 218, 0.22);
+  background: rgba(232, 227, 218, 0.06);
+  color: rgba(232, 227, 218, 0.6);
+  font: 700 17px var(--ui-mono);
+}
+
+.rap__pulse:last-child {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.rap__pulse.is-on {
+  background: rgba(240, 180, 106, 0.22);
+  color: var(--white);
+}
+
+.rap__pulse.is-now {
+  background: var(--amber);
+  color: #0e0f16;
+}
+
+.rap__tap {
+  width: 100%;
+}
+
+/* Con el dedo, donde el diálogo: por encima del botón de acción, que es el que remata. */
+body.has-touch .rap {
+  bottom: calc(max(25px, calc(env(safe-area-inset-bottom) + 10px)) + clamp(64px, 18vmin, 84px) + 40px);
+}
+
+body.has-touch .rap__tap {
+  display: none;
+}
+
+@media (orientation: landscape) and (max-height: 480px) {
+  body.has-touch .rap {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: min(560px, 54vw);
+  }
+}
+
 /* Alpha-06 · online (ui/OnlinePanel): el botón, bajo el de la pausa, y el panel a la izquierda, sin tapar el centro. */
 .online-button {
   position: absolute;

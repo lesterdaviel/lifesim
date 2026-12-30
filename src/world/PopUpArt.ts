@@ -32,6 +32,7 @@ export const PIECE_SIZE: Readonly<Record<PopUpPiece, readonly [number, number]>>
   'stall-junk': [32, 30],
   'stall-food': [32, 30],
   amp: [16, 22],
+  speaker: [16, 13],
 };
 
 /** Ruido determinista para la mercancía del Gran Rastro: cada familia con su grano, sin recuadros alternos. */
@@ -231,6 +232,20 @@ function drawAmp(ctx: Ctx): void {
     px(ctx, '#4a4a56', x + 1, y + 1, s - 2, s - 2);
   }
   px(ctx, PALETTE.metal, 4, 21, 8, 1);
+}
+
+/** «A ras de suelo» · altavoz portátil: caja baja con asa, un cono y el piloto encendido. */
+function drawSpeaker(ctx: Ctx): void {
+  px(ctx, PALETTE.metal, 5, 0, 6, 1);
+  px(ctx, PALETTE.metal, 5, 1, 1, 2);
+  px(ctx, PALETTE.metal, 10, 1, 1, 2);
+  px(ctx, PALETTE.outline, 2, 2, 12, 11);
+  px(ctx, '#2a2830', 3, 3, 10, 9);
+  px(ctx, '#3a3a44', 3, 3, 10, 1);
+  px(ctx, PALETTE.ink, 5, 5, 6, 6);
+  px(ctx, '#4a4a56', 6, 6, 4, 4);
+  px(ctx, PALETTE.metalLit, 7, 7, 1, 1);
+  px(ctx, PALETTE.amber, 12, 4, 1, 1);
 }
 
 export { VENDOR_LOOKS };
@@ -463,5 +478,6 @@ export function buildPopUpTextures(scene: Phaser.Scene): void {
   make(scene, pieceKey('stall-junk'), sw, sh, drawJunkStall);
   make(scene, pieceKey('stall-food'), sw, sh, drawFoodStall);
   make(scene, pieceKey('amp'), PIECE_SIZE.amp[0], PIECE_SIZE.amp[1], drawAmp);
+  make(scene, pieceKey('speaker'), PIECE_SIZE.speaker[0], PIECE_SIZE.speaker[1], drawSpeaker);
   VENDOR_LOOKS.forEach((look, i) => make(scene, vendorKey(i), VENDOR_SIZE[0], VENDOR_SIZE[1], (ctx) => drawVendor(ctx, look)));
 }

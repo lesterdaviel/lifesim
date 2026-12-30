@@ -33,7 +33,9 @@ export type PopUpPiece =
   | 'stall-junk'
   // FUN-04: puesto de comida (plancha, olla y toldo a rayas) y la columna de altavoces del concierto de barrio.
   | 'stall-food'
-  | 'amp';
+  | 'amp'
+  // «A ras de suelo»: el altavoz portátil del corro. De aquí sale su base (WorldScene.updateSound).
+  | 'speaker';
 
 export interface PopUpProp {
   piece: PopUpPiece;
@@ -253,5 +255,14 @@ export const POPUPS: readonly PopUpDef[] = [
       families: ['stall-food'],
       vendors: [{ anchor: 'carmen.acera.stall.01', name: 'Barra del concierto', piece: 'stall-food', catalog: 'concierto-barra' }],
     },
+  },
+  // «A ras de suelo»: el corro de rimas del Parque del Olmo, todos los miércoles (el único día sin otro evento en este
+  // mapa) de 19 a 21, en el césped entre los bancos y la pista (tiles 53–59 × 55–59; el paseo, fila 57, queda libre).
+  // Se junta desde las 18. La gente no sale de `extra`: son los de data/streetActs.ts 'corro-olmo', cada uno en su
+  // sitio. Las rondas y el turno del jugador, en systems/Rap.
+  {
+    id: 'a-ras-de-suelo', name: 'A ras de suelo', location: 'district',
+    days: [2], hours: [19, 21], chance: 1, extra: 0, outdoor: true, setup: 1,
+    props: [{ piece: 'speaker', tx: 54, ty: 55, solid: 1 }],
   },
 ];

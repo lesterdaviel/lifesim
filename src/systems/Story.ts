@@ -134,6 +134,8 @@ export interface Cond {
   ago?: { event: string; days: number };
   /** Lo que se eligió en esa decisión (Effect.decision). */
   decision?: readonly [string, string];
+  /** Esa decisión se tomó, eligiera lo que eligiera: un hecho que no caduca con la lista de lo vivido (MAX_EVENTS). */
+  decided?: string;
   /** Si ya tenéis vuestros números (systems/Social.contactExchanged). */
   contact?: boolean;
   /** Vives en esa casa (data/housing.ts HOMES). */
@@ -224,6 +226,8 @@ export interface PlanDef {
   requires?: Cond;
   /** FUN-08 · Además de `days`: sólo los días en que pasa algo que no es suyo (el mercadillo, systems/PopUps). */
   on?: (day: number) => boolean;
+  /** Quien tiene que estar también (data/npcs.ts): sólo se propone para un día en que va (StoryNow.comes). */
+  with?: string;
   /** Lo que pasa si vas o si faltas, en vez de lo de siempre (StoryDef.kept/missed): un hito, una reparación. */
   kept?: { say: readonly string[]; then: Effect };
   missed?: Effect;
@@ -424,12 +428,14 @@ export interface StoryNow {
   sheFree?: (npc: string, day: number, minute: number) => boolean;
   /** FUN-08 · Si el jugador ya tiene ese día, de `from` a `until`, un plan quedado con otra persona (no `npc`). */
   booked?: (npc: string, day: number, from: number, until: number) => boolean;
+  /** Si esa persona va ese día a su plan con otros (systems/NpcAging.outingStatus): PlanDef.with. */
+  comes?: (npc: string, day: number) => boolean;
 }
 
 /** FUN-08 · El plan cae ese día y ninguno de los dos tiene ya algo a esa hora: ella (su rutina) ni el jugador (otro plan). */
 function bothFree(def: StoryDef, plan: PlanDef, day: number, now: StoryNow): boolean {
   const from = minuteOf(plan.from);
-  return (plan.on?.(day) ?? true) && (now.sheFree?.(def.npc, day, from) ?? true) && !(now.booked?.(def.npc, day, from, minuteOf(plan.until)) ?? false);
+  return (plan.on?.(day) ?? true) && (!plan.with || (now.comes?.(plan.with, day) ?? true)) && (now.sheFree?.(def.npc, day, from) ?? true) && !(now.booked?.(def.npc, day, from, minuteOf(plan.until)) ?? false);
 }
 
 /** Si se cumple. `salt` separa las tiradas y las esperas de cosas distintas el mismo día. */
@@ -451,6 +457,7 @@ export function matches(s: NamedStory, c: Cond, profile: SocialProfile, now: Sto
   const ago = c.ago;
   if (ago && !s.events.some((e) => e.id === ago.event && now.day - e.day === ago.days)) return false;
   if (c.decision && s.decisions[c.decision[0]] !== c.decision[1]) return false;
+  if (c.decided && !Object.hasOwn(s.decisions, c.decided)) return false;
   if (c.contact !== undefined && profile.contactExchanged !== c.contact) return false;
   if (c.home && now.home !== c.home) return false;
   if (c.has && !now.owned?.includes(c.has)) return false;

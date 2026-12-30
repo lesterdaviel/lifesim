@@ -23,6 +23,8 @@ export interface StandHook {
   react(a: Agent, time: number): AmbientPlacement | undefined;
   /** Su ropa y lo que dice, si no es la de siempre (quien viene con el rival). */
   dress(a: Agent): { look: NpcLook; line: string } | undefined;
+  /** Lo que se mueve en su sitio, en px (el corro de rimas: un paso adelante, la cabeza al compás). */
+  nudge?(a: Agent, time: number): { dx: number; dy: number } | undefined;
 }
 
 /** Margen en px alrededor de la cámara dentro del cual la gente ya tiene sprite. */
@@ -165,6 +167,11 @@ export class CrowdView {
       else if (sprite.isTinted) sprite.clearTint();
       const lift = settled ? (seatAt(a.point)?.lift ?? (a.act?.kit.includes('pedestal') ? PEDESTAL_LIFT : 0)) : 0;
       sprite.place({ tx: a.x + ox, ty: a.y + oy, dir: a.dir, moving: a.moving, activity, lift, carry: a.carry, drink: a.drink, ambient }, time);
+      const nudge = settled && !a.talking ? this.stand?.nudge?.(a, time) : undefined;
+      if (nudge) {
+        if (nudge.dx) sprite.shiftX(nudge.dx);
+        if (nudge.dy) sprite.setY(sprite.y + nudge.dy);
+      }
     }
     // Las cosas de quien ya no está a la vista (o se ha ido del barrio), fuera.
     for (const [id, kit] of this.kits) {

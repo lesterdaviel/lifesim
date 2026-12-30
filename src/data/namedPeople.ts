@@ -74,6 +74,11 @@ export const NAMED_PEOPLE: Readonly<Record<string, NamedIdentity>> = {
   kike: m(52, { trans: false, presentation: 'masculine', orientation: 'gay', interests: ['food', 'travelling'], temperament: 'extrovertido', fashion: 'casual', work: 'vende en los mercados del norte', from: 'fuera' }),
   ines: w(70, { trans: false, presentation: 'feminine', orientation: 'heterosexual', interests: ['cinema', 'reading'], temperament: 'tranquilo', fashion: 'casual', work: 'jubilada', from: 'fuera' }),
   dani: { age: 24, gender: 'nonbinary', pronouns: 'elle', trans: true, presentation: 'androgynous', orientation: 'pansexual', interests: ['music', 'skating', 'gaming'], temperament: 'bromista', fashion: 'streetwear', work: 'estudia y reparte por las tardes', from: 'fuera' },
+  // «A ras de suelo»: vienen al parque los miércoles. Nadie los tiene en otra rutina ni en un puesto de trabajo.
+  vela: w(33, { trans: false, presentation: 'feminine', orientation: 'bisexual', interests: ['music', 'nightlife', 'art'], temperament: 'extrovertido', fashion: 'streetwear', work: 'monta sonido en salas pequeñas y lleva «A ras de suelo»', from: 'fuera' }),
+  tiza: m(28, { trans: false, presentation: 'masculine', orientation: 'heterosexual', interests: ['music', 'photography'], temperament: 'curioso', fashion: 'streetwear', work: 'pinta rótulos y rima los miércoles', from: 'fuera' }),
+  errata: w(26, { trans: false, presentation: 'androgynous', orientation: 'lesbian', interests: ['music', 'reading'], temperament: 'bromista', fashion: 'alternative', work: 'corrige textos y rima los miércoles', from: 'fuera' }),
+  nudo: m(30, { trans: false, presentation: 'masculine', orientation: 'gay', interests: ['music', 'cycling'], temperament: 'tranquilo', fashion: 'streetwear', work: 'da clases de percusión y rima los miércoles', from: 'fuera' }),
 };
 
 export interface NamedRelationship {

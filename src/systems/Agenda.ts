@@ -30,6 +30,10 @@ import { PLAN_KINDS, placeName, planStart, type PhoneState, type SocialPlan } fr
 import type { StoryState } from './Story.ts';
 import type { SocialState } from './Social.ts';
 import type { Ticket } from './Tickets.ts';
+import { RAP_PLACE } from '../data/rapCareer.ts';
+import type { RapState } from './Rap.ts';
+import { rapDates } from './RapCareer.ts';
+import { reserveDate, type CirclesState } from './Circles.ts';
 import { buildOf, bodyLine, type Fitness } from './Fitness.ts';
 
 /**
@@ -434,6 +438,10 @@ export interface AgendaInput {
   stories: StoryState;
   tickets: readonly Ticket[];
   parish?: ParishState;
+  /** Las plazas aceptadas en «A ras de suelo» (systems/RapCareer). */
+  rap?: RapState | undefined;
+  /** El turno que te guarda Vela en el corro abierto (systems/Circles). */
+  circles?: CirclesState | undefined;
 }
 
 const pointWhere = (name: string, id: string): Where => {
@@ -530,6 +538,12 @@ export function commitments(input: AgendaInput): Commitment[] {
     const start = at(story.plan.day, fh, fm);
     // GPI-01 · una quedada para hablar (PlanDef.talk) se cumple al hablarle, no por estar al lado: se dice.
     out.push({ key: `visit:${npc}:${story.plan.day}:${story.plan.id}`, kind: 'visit', title: `Quedada con ${nameOf(npc)}${plan.talk ? ' (háblale al llegar)' : ''}`, start, close: at(story.plan.day, uh, um), where: pointWhere(plan.place, plan.point) });
+  }
+
+  // «A ras de suelo»: la plaza o la sesión aceptadas, con el margen para presentarse.
+  const reserve = reserveDate(input.circles);
+  for (const d of [...rapDates(input.rap), ...(reserve ? [reserve] : [])]) {
+    out.push({ key: d.key, kind: 'plan', title: d.title, start: at(d.day, 0) + d.from, close: at(d.day, 0) + d.until, where: pointWhere(capital(RAP_PLACE), 'CORRO_HOST') });
   }
 
   // Partidos con entrada: hay que estar en el asiento al saque.

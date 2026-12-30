@@ -162,7 +162,7 @@ export class MobileControls {
       pointer = e.pointerId;
       capture(el, e.pointerId);
       el.classList.add('is-pressed');
-      this.input.press(name);
+      this.input.press(name, e.timeStamp);
     });
     const up = (e: PointerEvent): void => {
       if (e.pointerId !== pointer) return;

@@ -2,6 +2,8 @@ import type { StoryDef } from '../systems/Story.ts';
 import { ADA_STORY } from './adaStory.ts';
 import { AMAIA_STORY } from './amaiaStory.ts';
 import { visitBeats, visitMessages, visitOpeners, visitPlans, type VisitText } from './visits.ts';
+import { CIRCLES, INTRO } from './circles.ts';
+import { outingOn } from '../systems/Characters.ts';
 import { socialPlanBeats, socialPlanDefs, socialPlanMessages, socialPlanOpeners } from './socialPlans.ts';
 
 /**
@@ -75,6 +77,7 @@ export const SARA_STORY: StoryDef = {
     sara_presentation_asked: 'Le invitó a la presentación del lookbook en Retales.',
     sara_presented: 'Fue a la presentación del lookbook.',
     sara_arc_done: 'El arco del lookbook se cerró.',
+    sara_noche: 'Le presentó a Ángel en la Órbita (data/circles.ts, círculo nocturno).',
     sara_tarde: 'Fue a la tarde en el Pausa y hablaron tranquilos (SOCIAL-02).',
   },
   baseMood: 64,
@@ -108,6 +111,21 @@ export const SARA_STORY: StoryDef = {
     },
     ...visitPlans(VISIT),
     ...socialPlanDefs('sara'),
+    // El círculo nocturno (data/circles.ts): te presenta a Ángel una noche en que él va a la Órbita con Vela. La rutina
+    // de ella es la de salir de fiesta contigo (data/socialPlans.ts).
+    [INTRO.plan]: {
+      routine: 'plan-salir-fiesta', point: CIRCLES.nocturno.point, from: '23:00', until: '23:30', place: 'Órbita', days: [3, 5],
+      on: (day) => outingOn('noche-orbita', day) === 'kept', with: INTRO.npc,
+      talk: {
+        ask: '¡Has venido! Mira, este es Ángel. Ángel, con quien salí el otro día. ¿Qué hacemos?',
+        minutes: 90, cost: 8,
+        choices: [
+          { label: 'Una ronda en la barra con los dos', reply: ['Vale, pero la siguiente la paga Ángel.'], then: { set: ['sara_noche'], social: { trust: 3, friendship: 2 }, event: INTRO.plan, decision: [`${INTRO.plan}-charla`, 'ronda'] }, wellbeing: 3 },
+          { label: 'A la pista los tres', reply: ['¡Eso! Ángel, tú primero, que te haces de rogar.'], then: { set: ['sara_noche'], social: { friendship: 4 }, event: INTRO.plan, decision: [`${INTRO.plan}-charla`, 'pista'] }, wellbeing: 5 },
+          { label: 'Saludar y no quedarme mucho', reply: ['Vale. Con que os conozcáis me vale.'], then: { set: ['sara_noche'], social: { friendship: 1 }, event: INTRO.plan, decision: [`${INTRO.plan}-charla`, 'saludo'] } },
+        ],
+      },
+    },
     // SOCIAL-02 · Una tarde con Sara: dentro del Pausa. Se llega de 19:00 a 19:30 y cuenta al hablarle (talk); sin
     // llegar a tiempo, el plantón de siempre (StoryDef.missed).
     tarde: {
@@ -343,6 +361,17 @@ export const SARA_STORY: StoryDef = {
         },
         // Sin efecto social: quedarse en casa no es un desaire.
         { label: 'Prefiero quedarme en casa', reply: ['Vale, ya quedaremos otro día.'], then: { decision: ['tarde', 'no'], event: 'tarde-rechazada' } },
+      ],
+    },
+    {
+      // El círculo nocturno: sólo a quien ya ha salido con ella a la Órbita, para una noche en que Ángel va. Antes
+      // que las visitas: sólo vale la víspera, y ellas pueden esperar.
+      id: INTRO.plan, phone: true, offer: INTRO.plan, offerIn: 1, ttl: 0,
+      when: { flags: ['sara_met'], notFlags: ['sara_conflict', 'sara_noche'], minState: 'FRIEND', plan: 'none', decided: CIRCLES.nocturno.facts[0], cooldown: 4, after: '10:00' },
+      say: ['Como ya saliste conmigo a Órbita, te quiero presentar a alguien: Ángel va {cuando}. ¿Te vienes?'],
+      choices: [
+        { label: 'Vale, preséntamelo', inDays: 1, busy: ['Uy, a esa hora no puede ser. Otra noche.'], reply: ['¡Bien! Nos vemos {cuando} en la barra de Órbita. Te va a caer genial.'], then: { decision: [INTRO.plan, 'si'], event: `${INTRO.plan}-quedada` } },
+        { label: 'Esta vez no puedo', reply: ['Vale, gracias por decírmelo. Ángel va mucho: ya habrá otra noche.'], then: { decision: [INTRO.plan, 'no'], event: `${INTRO.plan}-rechazada` } },
       ],
     },
     ...VISIT_BEATS.invite,

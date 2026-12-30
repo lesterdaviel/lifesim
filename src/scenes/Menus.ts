@@ -1291,7 +1291,7 @@ export class Menus {
   /** VID-13 · lo pendiente de la agenda (systems/Agenda), como lo lee el móvil: lo que puede bloquear el avance. */
   private pendingCommitments(): Commitment[] {
     const s = this.services.state.snapshot;
-    return commitments({ now: this.services.state.absMinute(), job: s.job ?? null, study: s.study!, household: s.household!, phone: s.phone!, stories: s.stories ?? {}, tickets: s.tickets ?? [], parish: s.parish });
+    return commitments({ now: this.services.state.absMinute(), job: s.job ?? null, study: s.study!, household: s.household!, phone: s.phone!, stories: s.stories ?? {}, tickets: s.tickets ?? [], parish: s.parish, rap: s.rap, circles: s.circles });
   }
 
   /**

@@ -158,7 +158,8 @@ export class PopUpView {
         const on = gid === id && i < props;
         piece.img.setVisible(on);
         piece.shadow.setVisible(on);
-        if (piece.body) (piece.body.body as Phaser.Physics.Arcade.StaticBody).enable = on;
+        // Si se monta encima del jugador, su cuerpo espera a que se aparte (update), como los puestos.
+        if (piece.body) (piece.body.body as Phaser.Physics.Arcade.StaticBody).enable = on && !this.overlapsPlayer(piece.body);
       }
       for (const z of g.stallBodies ?? []) (z.body as Phaser.Physics.Arcade.StaticBody).enable = false;
       g.pending?.clear();
@@ -216,6 +217,9 @@ export class PopUpView {
       const id = now?.def.id ?? null;
       if (id !== this.current) this.show(id);
       const shown = id ? this.groups.get(id) : undefined;
+      for (const { body } of shown?.pieces ?? []) {
+        if (body && !(body.body as Phaser.Physics.Arcade.StaticBody).enable && !this.overlapsPlayer(body)) (body.body as Phaser.Physics.Arcade.StaticBody).enable = true;
+      }
       if (now && shown?.def.stalls) {
         this.reveal(shown, piecesShown(now.progress, shown.stallBodies?.length ?? 0));
         this.retryPending(shown);

@@ -18,7 +18,7 @@ import { CHARACTERS, type CharacterDef, type Routine } from '../data/characters.
 import { homesFor, type NpcHome } from '../data/npcHomes.ts';
 import { getNpc } from '../data/npcs.ts';
 import { MAX_AGE } from './LifeStage.ts';
-import { adoptDef } from './Characters.ts';
+import { adoptDef, outingOn } from './Characters.ts';
 import { weekIndex } from './Calendar.ts';
 import { hashSeed, seededRng } from './MetroDaily.ts';
 import { routineOn, type NamedStory, type StoryState } from './Story.ts';
@@ -141,11 +141,32 @@ export interface ForcedContext {
 export function forcedFor(npc: string, day: number, ctx: ForcedContext): string | undefined {
   const fixed = ctx.story ? routineOn(ctx.story, day) : mateRoutineId(ctx.roommate, npc, day);
   if (fixed !== undefined) return fixed;
-  const life = ctx.npcLife?.npcs[npc];
+  const own = ageRoutine(npc, day, ctx.npcLife);
+  if (own !== undefined || !ctx.npcLife || ctx.story) return own;
+  // Había quedado con alguien que hoy no puede: nadie va solo a un plan de dos.
+  const outing = baseDef(npc)?.routines.find((r) => r.outing && r.days.includes(weekIndex(day)))?.outing;
+  if (!outing || outingOn(outing, day) !== 'kept' || outingStatus(outing, day, ctx.npcLife) === 'kept') return undefined;
+  return turnoOptions(npc).find((r) => r.days.includes(weekIndex(day)))?.id;
+}
+
+/** La rutina que manda por su edad (jubilado, o su turno los días de su calendario). */
+function ageRoutine(npc: string, day: number, state: NpcLifeState | undefined): string | undefined {
+  const life = state?.npcs[npc];
   if (!life || life.withdrawn) return undefined;
   if (life.retired) return retiredRoutine(npc)?.id;
   if (life.turno && turnoOptions(npc).find((r) => r.id === life.turno)?.days.includes(weekIndex(day))) return life.turno;
   return undefined;
+}
+
+/**
+ * Cómo queda ese día un plan entre personajes: sale, lo anula la lluvia o a uno le han cambiado el turno. Null si ese día
+ * no habían quedado, o si alguno ya no sale (jubilado o retirado): entonces no hay plan que contar.
+ */
+export function outingStatus(outing: string, day: number, life: NpcLifeState | undefined): 'kept' | 'lluvia' | 'turno' | null {
+  const going = CHARACTERS.filter((c) => c.routines.some((r) => r.outing === outing && r.days.includes(weekIndex(day))));
+  const on = going.length ? outingOn(outing, day) : null;
+  if (!on || going.some((c) => life?.npcs[c.npc]?.withdrawn || life?.npcs[c.npc]?.retired)) return null;
+  return on === 'kept' && going.some((c) => ageRoutine(c.npc, day, life) !== undefined) ? 'turno' : on;
 }
 
 // ---------------------------------------------------------------- el avance

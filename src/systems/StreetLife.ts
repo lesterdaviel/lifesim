@@ -32,7 +32,7 @@ import { FREEZING_BELOW, HEAVY_RAIN, outdoorAppeal, SCORCHING_ABOVE, weatherAt, 
 import type { StreetSurvivor, SurvivalState } from '../data/streetSurvival.ts';
 import { planFor, survivorsOf, type SurvivalPlan } from './StreetSurvival.ts';
 import type { StreetAct } from '../data/streetActs.ts';
-import { actOn, actsOf, PACK_MS, SETUP_MS, workState, working } from './StreetActs.ts';
+import { actOn, actsOf, castAt, crewSize, PACK_MS, SETUP_MS, workState, working } from './StreetActs.ts';
 import { aheadBlocked, nearestReachable, offCamera, RECOVERY, StuckWatch, tileKey, type RecoveryLevel } from './Recovery.ts';
 import { Litter } from './Litter.ts';
 import { PROPS } from '../world/tiles.ts';
@@ -324,6 +324,9 @@ interface Candidate {
   weight: number;
 }
 
+/** Lo que dura un corro con su gente (StreetAct.crew), de juntarse a recoger, en minutos: quien entra a trabajar en ese rato no va. */
+const CREW_SHIFT_MIN = 240;
+
 /**
  * La gente de una calle mientras el jugador está en ella. Igual que Crowd en
  * los locales: fuera de cámara no se simula nada, al volver se reconstruye
@@ -422,6 +425,8 @@ export class StreetLife {
   /** Paseantes que caben de verdad: el objetivo, sin pasar del tope duro contando a todos los demás. */
   /** Cupo de identidades revisado con las decisiones de afluencia; deja hueco a servicios y sucesos. */
   private identityBudget = IDENTITIES.length;
+  /** Qué MC va primero en el corro de hoy (índice de StreetAct.crew.cast), si lo decide lo que tiene quedado el jugador. */
+  lead: number | undefined;
 
   private within(walkers: number): number {
     return Math.max(0, Math.min(walkers, Math.floor(this.identityBudget * this.budget), this.ceiling - (this.agents.length - this.walkers().length)));
@@ -1444,7 +1449,8 @@ export class StreetLife {
 
   /** Recoge y se va por el borde más cercano; si iba de camino, primero llega a donde iba. */
   private survivorLeaves(a: Walker): void {
-    const edge = this.nearestEdge({ tx: Math.round(a.x), ty: Math.round(a.y) });
+    // Quien ha venido al corro vuelve a su portal; los demás, por el borde.
+    const edge = (a.gig && this.doorOf(a.gig.def, a.gig.member)) ?? this.nearestEdge({ tx: Math.round(a.x), ty: Math.round(a.y) });
     const out = a.point && edge ? routeThrough([a.point, edge]) : null;
     this.release(a);
     a.vanish = true;
@@ -1486,8 +1492,9 @@ export class StreetLife {
    */
   private actShift(clock: Clock, instant: boolean): void {
     for (const def of actsOf(this.loc.id)) {
-      const on = actOn(def, clock, this.weather);
+      const size = crewSize(def, this.ceiling);
       def.pitch.forEach((spot, member) => {
+        const on = member < size && actOn(def, clock, this.weather, member);
         const a = this.agents.find((w) => w.gig?.def === def && w.gig.member === member && !w.vanish);
         if (on && !a) this.addAct(def, member, spot, clock, instant);
         else if (!on && a && !a.talking) this.packUp(a);
@@ -1498,17 +1505,23 @@ export class StreetLife {
   private addAct(def: StreetAct, member: number, spot: string, clock: Clock, instant: boolean): void {
     if (this.agents.some((o) => !o.vanish && (o.point === spot || o.stayPoint === spot))) return;
     const at = this.pointAt(spot);
-    const edge = this.nearestEdge(at);
+    const edge = this.doorOf(def, member) ?? this.nearestEdge(at);
     // Con su propio azar (de ese puesto y ese día): que venga o no venga no cambia a nadie más de la calle.
     const shared = this.rng;
     this.rng = seededRng(hashSeed('street-act-walk', def.id, member, clock.day));
-    const look = this.pickLook(undefined, at, this.usedLooks());
+    const who = def.crew && castAt(def.crew, member, clock.day, this.lead);
+    const cast = who === undefined ? undefined : def.crew!.cast[who];
+    const used = this.usedLooks();
+    if (cast) for (const p of IDENTITIES) if (p.gender !== cast.gender) used.add(p.index);
+    // Quien tiene turno en su trabajo mientras dura el evento no está en el corro, aunque aún no haya empezado.
+    if (def.crew) for (const p of IDENTITIES) for (let t = this.now; p.work && t < this.now + CREW_SHIFT_MIN; t += 30) if (workingAt(p.work, t)) used.add(p.index);
+    const look = this.pickLook(undefined, at, used);
     const a = this.newWalker(undefined, instant || !edge ? at : this.pointAt(edge), [], look);
     this.rng = shared;
     if (!a) return;
-    Object.assign(a, { kind: 'street', role: `act-${def.kind}`, label: def.label, line: def.line, gig: { def, member }, act: { kind: def.kind, kit: def.kit[member] ?? [] } });
+    Object.assign(a, { kind: 'street', role: `act-${def.kind}`, label: cast?.label ?? def.label, line: cast?.line ?? def.line, gig: { def, member }, ...(cast ? { npc: cast.npc } : {}), act: { kind: def.kind, kit: def.kit[member] ?? [] } });
     // Cargado con la manta, el altavoz o la guitarra: un poco más despacio.
-    a.speed *= 0.85;
+    if (!def.crew) a.speed *= 0.85;
     this.claimSpot(a, spot);
     if (instant || !edge) {
       this.settleAct(a, true);
@@ -1517,6 +1530,27 @@ export class StreetLife {
     const path = routeThrough([edge, spot]);
     a.path = path ? path.slice(1) : this.gridPath(a, at);
     a.state = 'MOVE';
+  }
+
+  /** El portal del que baja (y al que vuelve) quien viene a un corro (StreetAct.crew). */
+  private doorOf(def: StreetAct, member: number): string | undefined {
+    return def.crew?.from[member % def.crew.from.length];
+  }
+
+  /** Quien tiene ese sitio de un puesto o de un corro, si ya está en él (ni llegando ni recogiendo). */
+  gigAt(id: string, member: number): Walker | undefined {
+    return this.agents.find((a) => a.gig?.def.id === id && a.gig.member === member && a.staying && !a.vanish && working(a.state));
+  }
+
+  /** Manda a quien ocupa ese sitio de un corro a otro punto (cede el suyo) o de vuelta. False si no está o ya se va. */
+  moveGig(id: string, member: number, spot: string): boolean {
+    const a = this.agents.find((w) => w.gig?.def.id === id && w.gig.member === member && !w.vanish);
+    if (!a || a.state === 'PACK') return false;
+    this.claimSpot(a, spot);
+    a.staying = false;
+    a.state = 'MOVE';
+    a.path = this.gridPath(a, this.pointAt(spot));
+    return true;
   }
 
   /** En su sitio: monta (o, si el jugador llega con todo ya montado, a trabajar). */
@@ -1554,7 +1588,8 @@ export class StreetLife {
       if (a.path.length > 0 || a.vanish) return;
     }
     if (a.vanish) return;
-    if (!a.staying) return this.settleAct(a, false);
+    // Al corro se llega y se está: no hay nada que montar.
+    if (!a.staying) return this.settleAct(a, !!a.gig!.def.crew);
     if (a.state !== 'SETUP' && a.state !== 'PACK') return;
     a.timer -= deltaMs;
     if (a.timer > 0) return;

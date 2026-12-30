@@ -52,6 +52,11 @@ export class TimeSystem {
     this.held = false;
   }
 
+  /** Lo retiene ya, sin salto: leer y contestar en el corro de rimas no se come la noche (WorldScene lo suelta igual). */
+  hold(): void {
+    this.held = true;
+  }
+
   update(deltaMs: number): void {
     if (this.paused || this.held) return;
     const step = Math.min(deltaMs, MAX_FRAME_MS);

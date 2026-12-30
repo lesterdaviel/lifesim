@@ -29,6 +29,8 @@ export interface Services {
   sparPanel: import('./ui/SparPanel').SparPanel;
   /** FIGHT-01 · el panel de la pelea clandestina (ui/FightPanel). */
   fightPanel: import('./ui/FightPanel').FightPanel;
+  /** El remate del corro de rimas (ui/RapPanel): la marca y los cuatro pulsos. */
+  rapPanel: import('./ui/RapPanel').RapPanel;
   /** VID-04: atender a un cliente en Decathlon (ui/AttentionPanel). Abierto, el mundo y el reloj esperan. */
   attention: import('./ui/AttentionPanel').AttentionPanel;
   /** Null si METRO_CONFIG.debug está apagado. */

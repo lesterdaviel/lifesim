@@ -195,7 +195,8 @@ function eventEntries(location: string, districts: readonly string[], c: WorldCl
   // Quien actúa ahora en la calle (música, baile, estatua): sólo mientras está. Los vendedores de manta no se anuncian.
   const weather = weatherAt(c.day, c.hour + c.minute / 60);
   for (const act of STREET_ACTS) {
-    if (act.location !== location || act.kind === 'vendor' || !actOn(act, c, weather)) continue;
+    // Un corro (`crew`) ya sale como su evento.
+    if (act.location !== location || act.kind === 'vendor' || act.crew || !actOn(act, c, weather)) continue;
     out.push({ label: act.label, detail: 'ahora', note: prefixOf(districtAt(location)) + `${act.label}: ahora mismo, en la calle.`, state: 'active', order: -1 });
   }
   return out.sort((x, y) => x.order - y.order);

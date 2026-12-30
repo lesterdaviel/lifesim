@@ -49,6 +49,8 @@ import { parseArcade } from './ArcadeLeague.ts';
 import { parseOutfits } from './Outfits.ts';
 import { parseSports } from './SportsLeague.ts';
 import { parsePhotos } from './Photos.ts';
+import { parseRapSave } from './RapCareer.ts';
+import { parseCircles } from './Circles.ts';
 import { parseLifeStage, startLifeStage } from './LifeStage.ts';
 import { parseLifeMode } from './Biography.ts';
 import { parseNpcLife } from './NpcAging.ts';
@@ -480,6 +482,10 @@ function parseState(value: unknown): GameStateData | null {
     ...(s.sports === undefined ? {} : { sports: parseSports(s.sports) }),
     // FUN-09 · sin álbum carga sin la clave; lo que no cumple los límites se descarta (systems/Photos.parsePhotos).
     ...(s.photos === undefined ? {} : { photos: parsePhotos(s.photos) }),
+    // «A ras de suelo» · sin haber participado carga sin la clave; lo mal formado se descarta (systems/Rap.parseRap).
+    ...(s.rap === undefined ? {} : { rap: parseRapSave(s.rap) }),
+    // A quién conoces · una partida anterior carga sin la clave; lo dañado se descarta pieza a pieza (Circles.parseCircles).
+    ...(s.circles === undefined ? {} : { circles: parseCircles(s.circles, Math.floor(total / 1440) + 1) }),
     // VID-13 · sin la clave (SAVE_VERSION sigue en 12) carga sin ella: vuelve igual y GameState pone 25 años desde el día
     // cargado. Una dañada se lee como 25 años, contando los 7 días desde el día cargado.
     ...(s.lifeStage === undefined ? {} : { lifeStage: parseLifeStage(s.lifeStage, Math.floor(total / 1440) + 1) }),

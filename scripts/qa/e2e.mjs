@@ -235,6 +235,53 @@ export const CASES = [
     regression: 'mobile, work-tasks.',
   },
   {
+    id: 'corro', title: '«A ras de suelo»: cartel, corro, ronda de los MC, ganar, perder, dejarlo, lluvia, cierre y recargar',
+    requirement: 'Los miércoles de 19 a 21 hay corro en el Parque del Olmo; se llega andando desde casa, el cartel dice la próxima cita, se ve una ronda sin participar y se puede ganar, perder o dejar el turno sin que una edición pague dos veces.',
+    input: 'Fixture: seco, víspera a las 18:00 delante de casa. S y D (CDP) hasta el cartel y E. Fixture: miércoles 18:50; D por el paseo hasta el corro. Junto a Vela (59,57): E → opciones con 1–4; réplicas buenas; otra E; F5 + Continuar. Miércoles siguiente: réplicas malas. El tercero: 3 (dejarlo), Esc entre réplicas, F5 a medias y lluvia forzada a mitad de turno. El cuarto: 20:57 hasta las 21:40.',
+    expected: 'Cartel con fecha; público con sitios únicos y frases de los MC; el reloj no corre leyendo; ganar: edición apuntada, +6 de ánimo y +10 min una vez; perder: diálogo propio y sin premio; dejarlo, F5 o lluvia: nada apuntado y el jugador anda; al cerrar, ni gente, ni base, ni cuerpo del altavoz.',
+    negative: 'Con el turno ya jugado no se ofrece otro; F5 no repite el premio; bajo la lluvia no hay corro.',
+    regression: 'check-corro, check-urban-events, boot-move, save.',
+  },
+  {
+    id: 'duelo', title: 'El duelo del corro: la respuesta, el cuarto pulso, pausas, recarga, sin compás y empate',
+    requirement: 'La marca se ve antes de empezar y no cambia; se remata una sola vez en el cuarto pulso, con la base o en silencio; pausar, ocultar la pestaña o perder el foco reinicia la entrada sin puntuar; recargar conserva lo resuelto; sin compás se llega al mismo final; el empate pide una réplica más.',
+    input: 'Fixture: seco, miércoles 19:20 junto a Vela. E y 1–4. En la entrada: botón de pausa, visibilitychange y blur emulados, doble E en el cuarto pulso, F5. Sonido apagado. Miércoles siguientes: sin compás, y los puntos justos de la marca.',
+    expected: 'Pulsos a menos de 25 ms de la base; 0 puntos tras cada interrupción; doble toque: un turno; mismo rival, marca, puntos, ataque y orden tras F5; sin compás, victoria; empate con +3 de ánimo y sin victoria.',
+    negative: 'Un toque fuera del pulso o ninguno no suma (caso corro); el segundo toque no hace nada.',
+    regression: 'check-duelo, check-corro, corro, corro-mobile.',
+  },
+  {
+    id: 'duelo-mobile', title: 'El duelo del corro en móvil 390×844 y girado a 844×390, con el dedo',
+    requirement: 'El botón de acción remata igual que la E y los textos se leen enteros en vertical y en apaisado.',
+    input: 'Emulación táctil 390×844; giro a 844×390 y vuelta con un ataque abierto y en la entrada. Dedo en las réplicas y en «Rematar».',
+    expected: 'Nada cortado ni fuera de la pantalla; el panel no tapa el botón; edición ganada; el joystick mueve después.',
+    negative: 'El texto no cambia al girar.',
+    regression: 'corro-mobile, mobile.',
+  },
+  {
+    id: 'corro-mobile', title: '«A ras de suelo» en móvil 390×844: botón de acción, opciones tocadas y joystick',
+    requirement: 'Lo mismo con los controles táctiles y sin que los textos se salgan de la pantalla.',
+    input: 'Emulación 390×844 táctil. Fixture: miércoles 19:20 junto a Vela. Dedo en el botón de acción → toque en «Pedir turno» → toque en cada réplica buena. Joystick.',
+    expected: 'Las tres opciones de cada ataque caben en pantalla; edición ganada una vez; el joystick mueve después.',
+    negative: 'Otra vez el botón de acción: sin «Pedir turno».',
+    regression: 'corro, mobile.',
+  },
+  {
+    id: 'circulos', title: 'A quién conoces: el turno que guarda Vela, el plantón y el perdón, y Sara te presenta a Ángel en Órbita',
+    requirement: 'Animar en una edición hace que Vela te guarde turno en la siguiente y diga por qué; ir, faltar y pedir perdón cambian lo que pasa; haber salido con Sara a Órbita trae otra invitación, en la que se conoce a Ángel; Ángel y Vela quedan sin el jugador y lo cuentan.',
+    input: 'Fixture: miércoles 19:20 junto a Vela. E y «Animar al corro»; jueves, P → Mensajes → Vela → 1; F5; miércoles siguiente E y «Ocupar tu turno guardado» con tres réplicas; otra oferta aceptada y no ir; el miércoles de después, pedir perdón. Fixture: Sara amiga y con la decisión de aquella noche; P → Sara → 1; la noche siguiente, E delante de Sara en la barra; al otro día, E con Ángel.',
+    expected: 'Mensaje con el hecho y la fecha; turno en la agenda; saludo de Vela con el motivo; confianza +4 al ir y −8 al faltar; sin turnos hasta pedir perdón; Ángel y Vela en la barra; número de Ángel; «Anoche…» una vez.',
+    negative: 'Antes de animar no hay turno guardado ni mensaje; la falta a Vela no cambia la historia de Sara.',
+    regression: 'check-circles, corro, sara-tarde.',
+  },
+  {
+    id: 'circulos-mobile', title: 'A quién conoces en móvil 390×844: contestar a Vela y a Sara con el dedo y la noche en Órbita',
+    requirement: 'El mismo recorrido con el botón de acción y toques.',
+    input: 'Emulación 390×844 táctil, los mismos fixtures. Botón del móvil → Mensajes → hilo → respuesta; botón de acción y toque en cada opción.',
+    expected: 'Lo mismo que en circulos.', negative: 'Lo mismo que en circulos.',
+    regression: 'corro-mobile, sara-tarde-mobile.',
+  },
+  {
     id: 'shift', title: 'Turno de Decathlon y salario exactamente una vez',
     status: 'blocked', ticket: 'V2-05-SHIFT', critical: false,
     justification: 'No obligatorio: no está en la lista manual de CLAUDE.md; lo cubren check-decathlon, check-jobs y check-attendance sin navegador. Queda NO VERIFICADO en navegador hasta V2-05-SHIFT.',
@@ -298,7 +345,7 @@ async function harness(artifacts, mobile) {
       await sleep(150);
     }
   };
-  const KEYS = { W: ['w', 'KeyW', 87], A: ['a', 'KeyA', 65], S: ['s', 'KeyS', 83], D: ['d', 'KeyD', 68], E: ['e', 'KeyE', 69], Escape: ['Escape', 'Escape', 27], '+': ['+', 'Equal', 187], '-': ['-', 'Minus', 189], Enter: ['Enter', 'Enter', 13], 1: ['1', 'Digit1', 49], 2: ['2', 'Digit2', 50], 3: ['3', 'Digit3', 51], 4: ['4', 'Digit4', 52], F: ['f', 'KeyF', 70], Space: [' ', 'Space', 32], I: ['i', 'KeyI', 73] };
+  const KEYS = { W: ['w', 'KeyW', 87], A: ['a', 'KeyA', 65], S: ['s', 'KeyS', 83], D: ['d', 'KeyD', 68], E: ['e', 'KeyE', 69], Escape: ['Escape', 'Escape', 27], '+': ['+', 'Equal', 187], '-': ['-', 'Minus', 189], Enter: ['Enter', 'Enter', 13], 1: ['1', 'Digit1', 49], 2: ['2', 'Digit2', 50], 3: ['3', 'Digit3', 51], 4: ['4', 'Digit4', 52], F: ['f', 'KeyF', 70], Space: [' ', 'Space', 32], I: ['i', 'KeyI', 73], P: ['p', 'KeyP', 80] };
   const key = (type, name) => { const [k, code, kc] = KEYS[name]; return send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: kc, nativeVirtualKeyCode: kc, text: type === 'keyDown' && k.length === 1 ? k : undefined }); };
   const holdKeys = async (names, ms) => { step(`teclas ${names.join('+')} ${ms} ms`); for (const n of names) await key('keyDown', n); await sleep(ms); for (const n of names) await key('keyUp', n); };
   // 180 ms: una pulsación humana. Con swiftshader el juego va a pocos fps y una de 90 ms puede caer entre dos fotogramas.
@@ -332,7 +379,8 @@ async function harness(artifacts, mobile) {
     }, `botón «${text}»`, 15_000, text);
     await click(at[0], at[1]);
   };
-  const shot = async (name) => { const { data } = await send('Page.captureScreenshot', { format: 'png' }); const f = join(artifacts, `${name}.png`); writeFileSync(f, Buffer.from(data, 'base64')); return f.replace(/\\/g, '/').slice(root.length + 1); };
+  /** `clip`: un recorte ampliado [x, y, ancho, alto, veces]. */
+  const shot = async (name, clip) => { const { data } = await send('Page.captureScreenshot', { format: 'png', ...(clip ? { clip: { x: clip[0], y: clip[1], width: clip[2], height: clip[3], scale: clip[4] } } : {}) }); const f = join(artifacts, `${name}.png`); writeFileSync(f, Buffer.from(data, 'base64')); return f.replace(/\\/g, '/').slice(root.length + 1); };
   const reload = async () => { step('F5 (Page.reload)'); await send('Page.reload', { ignoreCache: false }); await sleep(300); };
   const close = async () => { ws.close(); chrome.kill(); await sleep(400); if (!flag('keep')) try { rmSync(profile, { recursive: true, force: true }); } catch { /* Chrome suelta el perfil tarde: es temporal */ } };
   return { send, evaluate, page, waitFor, holdKeys, press, click, clickText, touchHold, shot, reload, step, trace, consoleLog, close, profile, artifacts };
@@ -1618,7 +1666,561 @@ async function saraTarde(h, ev, touch) {
   h.step(`F5: ${JSON.stringify({ plan: r.plan, friendship: r.friendship, trust: r.trust, money: r.money })}`);
 }
 
+// --- «A ras de suelo» · el corro de rimas (systems/Rap, world/CorroView). La acción entra siempre como tecla o dedo reales.
+const corroRead = (h) => h.page(async () => {
+  const S = lifesim.services, st = S.state, W = lifesim.game.scene.getScene('World');
+  const gigs = W.streetSystem.agents.filter((a) => a.gig?.def.id === 'corro-olmo');
+  const here = gigs.filter((a) => a.staying && a.state === 'PERFORM');
+  const group = W.popUps.groups.get('a-ras-de-suelo');
+  const text = document.querySelector('.dialogue__text')?.textContent ?? '';
+  return {
+    day: st.day, abs: (st.day - 1) * 1440 + st.hour * 60 + st.minute, clock: `${st.hour}:${String(st.minute).padStart(2, '0')}`, mood: st.needs?.mood ?? null, rap: st.rap,
+    rep: st.reputation, dlg: S.dialogue.isOpen, choices: [...S.dialogue.choices], text, held: S.clock.isHeld,
+    gigs: gigs.length, here: here.length, spots: new Set(here.map((a) => a.point)).size,
+    speaker: !!group?.pieces[0].img.visible, body: !!group?.pieces[0].body.body.enable, beat: S.audio.stats().beat,
+    turn: W.rap ? { ready: W.rap.ready, n: W.rap.battle.turns.length, releasing: W.rap.releasing } : null, busy: W.player.isBusyTraining,
+    shout: W.shouts.pool.filter((t) => t.visible).map((t) => t.text), tile: [Math.floor(W.player.x / 16), Math.floor((W.player.y - 1) / 16)],
+  };
+});
+/** Fixture: el miércoles número `week` (0 es el primero), a esa hora, en ese tile; el tiempo, forzado. */
+async function corroPlace(h, week, hour, minute, tx = 59, ty = 57, facing = 'up', rain = 0) {
+  await h.page(async (day, rain) => {
+    const { forceWeather } = await import('/src/systems/Weather.ts');
+    forceWeather({ rain, cloud: rain ? 1 : 0, celsius: 18, wet: rain });
+    lifesim.services.state.setClock(day, 12, 0);
+  }, week * 7 + 3, rain);
+  // Por casa: teleport dentro del mismo sitio no rehace la escena, y la gente saldría toda de golpe tras el salto de reloj.
+  await place(h, 'home', 6, 3, 'up', hour, minute);
+  await place(h, 'district', tx, ty, facing, hour, minute);
+}
+/** Habla con Vela (hasta 3 pulsaciones, como alleyOpen) y espera sus opciones. */
+async function corroAsk(h, d) {
+  for (let i = 1; i <= 3; i++) {
+    await d.open();
+    const c = await h.waitFor(() => { const c = lifesim.services.dialogue.choices; return c.includes('Seguir paseando') ? [...c] : null; }, 'las opciones de Vela', 3_000).catch(() => null);
+    if (c) return c;
+    h.step(`Vela, pulsación ${i}: ${JSON.stringify(await corroRead(h))}`);
+    await closeTalk(h);
+  }
+  ok(false, 'en 3 pulsaciones Vela no pregunta');
+}
+/** Lee lo que diga Vela (E o el botón, línea a línea) hasta el ataque con sus réplicas. */
+async function corroPrompt(h, d) {
+  for (let i = 0; i < 10; i++) {
+    const c = await h.waitFor(() => { const D = lifesim.services.dialogue; return D.isOpen ? [...D.choices, ''] : null; }, 'el ataque con sus réplicas', 15_000);
+    if (c.includes('Dejar el centro')) return c.slice(0, -1);
+    await d.open(); await pause(120);
+  }
+  ok(false, 'no llega el siguiente ataque');
+}
+/** El botón de la réplica que vale `points` (0–2) en el ataque de ahora, leído de los datos. */
+const corroSlot = (h, points) => h.page(async (points) => {
+  const { exchange } = await import('/src/systems/Rap.ts');
+  return exchange(lifesim.game.scene.getScene('World').rap.battle).options.findIndex((o) => o.points === points) + 1;
+}, points);
+/** Espera a que la entrada esté en marcha y duerme hasta `at` ms del cuarto pulso. Devuelve cuándo empezó. */
+async function corroCue(h, at = 0) {
+  await h.waitFor(() => lifesim.game.scene.getScene('World').rap?.count, 'la entrada de cuatro pulsos', 5_000);
+  const left = await h.page(() => lifesim.game.scene.getScene('World').rap.count.start + 2000 - performance.now());
+  if (left + at > 0) await pause(left + at);
+}
+/** Contesta: la réplica de `points` y, si hay entrada, el toque a `at` ms del cuarto pulso (null: no toca). */
+async function corroAnswer(h, d, points, at = 0) {
+  await corroPrompt(h, d);
+  const n = await h.page(() => lifesim.game.scene.getScene('World').rap.battle.turns.length);
+  await d.pick(await corroSlot(h, points));
+  if (at !== false) { await corroCue(h, at ?? 0); if (at !== null) await d.open(); }
+  return h.waitFor((n) => { const W = lifesim.game.scene.getScene('World'), t = W.rap?.battle.turns; return t?.length > n ? { ...t[n], panel: document.querySelector('#rap-panel').innerText.replace(/\s+/g, ' ') } : null; }, 'el intercambio resuelto', 5_000, n);
+}
+const corroFree = (h) => h.waitFor(() => { const W = lifesim.game.scene.getScene('World'); return !W.rap && !W.player.isBusyTraining; }, 'los controles sueltos', 8_000);
+/** Cierra lo que Vela explica y comprueba que el jugador vuelve a andar. */
+async function corroWalks(h, d) {
+  await h.waitFor(() => lifesim.services.dialogue.isOpen || !lifesim.game.scene.getScene('World').rap, 'lo que diga Vela', 6_000);
+  for (let i = 0; i < 8 && (await h.page(() => lifesim.services.dialogue.isOpen)); i++) await d.open();
+  await corroFree(h);
+  const a = await read(h); await d.hold('A', 500); const b = await read(h);
+  ok(a.x - b.x > 8, `el jugador no anda después: ${a.x} → ${b.x}`);
+}
+/** Pide turno (o sigue el que dejó) y elige cómo se remata: 1 al compás, 2 sin compás. Devuelve lo que Vela dice de la marca. */
+async function corroTurn(h, d, mode = 1, label = 'Pedir turno') {
+  const c = await corroAsk(h, d);
+  ok(c.includes(label), `Vela no ofrece «${label}»: ${c.join('|')}`);
+  await d.pick(c.indexOf(label) + 1);
+  const intro = await h.waitFor(() => { const t = document.querySelector('.dialogue__text')?.textContent ?? ''; return /Su marca es/.test(t) ? t : null; }, 'la marca del rival', 5_000);
+  for (let i = 0; i < 6 && !(await h.page(() => lifesim.services.dialogue.choices.includes('Ahora no'))); i++) { await d.open(); await pause(120); }
+  await d.pick(mode);
+  return intro;
+}
+async function corroCase(h, ev) {
+  await newGame(h);
+  const d = await alleyDrive(h, false);
+  const snap = async (name) => ev.push(`captura: ${await h.shot(name)}`);
+  // A · desde el portal de casa, andando, hasta el cartel; y el mismo sitio un martes, para comparar.
+  await corroPlace(h, 6 / 7, 19, 30, 57, 57); // día 9: martes, misma hora y encuadre que el corro
+  await snap('antes-martes-1930');
+  await corroPlace(h, 1, 19, 30, 57, 57);
+  await snap('despues-miercoles-1930');
+  await h.page(() => lifesim.services.state.setClock(9, 12, 0));
+  await place(h, 'home', 6, 3, 'up', 18, 0);
+  await place(h, 'district', 41, 51, 'down', 18, 0);
+  await h.holdKeys(['S'], 1_900);
+  await h.press('E');
+  await h.waitFor(() => lifesim.services.dialogue.isOpen, 'el cartel', 4_000);
+  await h.press('E'); await pause(400);
+  const poster = await corroRead(h);
+  ev.push(`cartel en ${poster.tile}, día ${poster.day}: «${poster.text}»`);
+  ok(/mañana, día 10, de 19:00 a 21:00/.test(poster.text), `el cartel no dice la próxima cita: ${poster.text}`);
+  await snap('cartel');
+  await closeTalk(h);
+  await corroPlace(h, 1, 18, 50, 41, 57, 'right');
+  const far = await corroRead(h);
+  await h.holdKeys(['D'], 3_300);
+  await h.waitFor(() => lifesim.services.state.hour >= 19 && lifesim.game.scene.getScene('World').shouts.pool.some((t) => t.visible), 'la primera frase del corro', 20_000);
+  const near = await corroRead(h);
+  ev.push(`andando de ${far.tile} a ${near.tile}, ${near.clock}: ${near.here} en su sitio, base pedida ${far.beat.target} → ${near.beat.target} (suena ${near.beat.gain})`);
+  ok(near.here >= 9 && near.spots === near.here, `corro mal formado: ${JSON.stringify(near)}`);
+  ok(near.beat.target > 0.5 && near.speaker && near.body, 'sin base o sin altavoz junto al corro');
+  // Una ronda sin participar: se oyen los dos MC y Vela, de uno en uno.
+  const heard = new Set();
+  let most = 0;
+  for (let i = 0; i < 70; i++) { const r = await corroRead(h); most = Math.max(most, r.shout.length); r.shout.forEach((t) => heard.add(t)); if (i === 25) await snap('corro-ronda-mc'); await pause(200); }
+  ev.push(`sin participar se leen ${heard.size} frases (como mucho ${most} a la vez): ${[...heard].slice(0, 6).join(' / ')}`);
+  ok(heard.size >= 4, 'no se ve una ronda entre los MC');
+  // B · ganar: el reloj espera leyendo, se paga una vez.
+  await corroPlace(h, 1, 19, 20);
+  const c = await corroAsk(h, d);
+  ok(c.join('|') === 'Mirar una ronda|Animar al corro|Pedir turno|Seguir paseando', `opciones: ${c.join('|')}`);
+  await snap('vela-pregunta');
+  const r0 = await corroRead(h); await pause(3_000); const r1 = await corroRead(h);
+  ok(r0.abs === r1.abs && r1.held, `el reloj corre leyendo: ${r0.clock} → ${r1.clock}`);
+  await d.pick(2);
+  await h.waitFor(() => lifesim.services.state.rap.cheered === 10, 'el ánimo apuntado', 3_000);
+  await pause(300); await snap('corro-animado');
+  await corroPlace(h, 1, 19, 20);
+  ok(!(await corroAsk(h, d)).includes('Animar al corro'), 'se anima dos veces en la misma edición');
+  await d.pick(3); // «Seguir paseando»
+  ev.push(await corroTurn(h, d));
+  await corroPrompt(h, d);
+  await snap('turno-ataque');
+  const w0 = await corroRead(h);
+  for (let i = 0; i < 3; i++) { const t = await corroAnswer(h, d, 2); ok(t.beat, `el toque en el cuarto pulso no cuenta: ${JSON.stringify(t)}`); ev.push(t.panel); if (i === 0) { await pause(600); await snap('turno-replica'); } }
+  await h.waitFor(() => !!lifesim.services.state.rap.editions[10], 'la edición apuntada', 8_000);
+  await h.waitFor(() => lifesim.services.dialogue.isOpen, 'la explicación de Vela', 8_000);
+  const w1 = await corroRead(h);
+  ev.push(`ganar: ${JSON.stringify(w1.rap.editions[10])}, ánimo ${w0.mood} → ${w1.mood}, reloj ${w0.clock} → ${w1.clock}, «${w1.text}»`);
+  await snap('turno-ganado');
+  ok(w1.rap.editions[10].won && w1.mood - w0.mood === 6 && w1.abs - w0.abs === 10, 'ganar no apunta, no paga o no pasa el tiempo justo');
+  await corroWalks(h, d);
+  await corroPlace(h, 1, 19, 50);
+  ok(!(await corroAsk(h, d)).includes('Pedir turno'), 'la misma edición ofrece otro turno');
+  await d.pick(2);
+  await alleyReload(h);
+  const w2 = await corroRead(h);
+  ok(w2.rap.editions[10]?.won && w2.mood <= w1.mood, `F5 cambia o repite el premio: ${JSON.stringify(w2.rap)} ${w1.mood} → ${w2.mood}`);
+  ev.push(`tras F5: ${JSON.stringify(w2.rap)}, ánimo ${w2.mood}`);
+  // Perder, la semana siguiente.
+  await corroPlace(h, 2, 19, 20);
+  await corroTurn(h, d);
+  const l0 = await corroRead(h);
+  for (let i = 0; i < 3; i++) ok(!(await corroAnswer(h, d, 0, i ? null : -600)).beat, 'puntúa un remate fuera de su pulso');
+  await h.waitFor(() => !!lifesim.services.state.rap.editions[17], 'la derrota apuntada', 8_000);
+  await h.waitFor(() => lifesim.services.dialogue.isOpen, 'la explicación de Vela', 8_000);
+  const l1 = await corroRead(h);
+  await snap('turno-perdido');
+  ev.push(`perder: ${JSON.stringify(l1.rap.editions[17])}, ánimo ${l0.mood} → ${l1.mood}, «${l1.text}»`);
+  ok(!l1.rap.editions[17].won && l1.mood <= l0.mood && / 0 de 2\.$/.test(l1.text), `perder da premio o no se explica: ${l1.text}`);
+  await corroWalks(h, d);
+  // Dejarlo con su opción y con Esc; pestaña congelada; F5 a medias: nada apuntado y los controles sueltos.
+  await corroPlace(h, 3, 19, 20);
+  await corroTurn(h, d); await corroPrompt(h, d); await d.pick(4);
+  await corroWalks(h, d);
+  await corroPlace(h, 3, 19, 20);
+  await corroTurn(h, d); await corroAnswer(h, d, 2); await corroPrompt(h, d);
+  // Pestaña oculta y de vuelta, emulada (congelarla de verdad hace que el cliente de Vite recargue la página).
+  const hide = (on) => h.page((on) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => on }); document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event(on ? 'blur' : 'focus')); return true; }, on);
+  await hide(true); await pause(1_500); await hide(false);
+  ok((await corroPrompt(h, d)).length === 4, 'al volver a la pestaña el turno no sigue');
+  await h.press('Escape');
+  await corroWalks(h, d);
+  await corroPlace(h, 3, 19, 20);
+  await corroTurn(h, d, 1, 'Seguir tu turno'); await corroAnswer(h, d, 2); await corroPrompt(h, d);
+  await alleyReload(h);
+  const f = await corroRead(h);
+  ok(!f.rap.editions[24] && !f.busy && !f.turn, `F5 a medias: ${JSON.stringify(f.rap)}`);
+  await corroWalks(h, d);
+  ev.push('dejarlo (opción, Esc), pestaña congelada y F5 a medias: nada apuntado y el jugador anda');
+  // Lluvia fuerte en mitad del turno.
+  await corroPlace(h, 3, 19, 20);
+  await corroTurn(h, d, 1, 'Seguir tu turno'); await corroPrompt(h, d);
+  await h.page(async () => { (await import('/src/systems/Weather.ts')).forceWeather({ rain: 0.9, cloud: 1, celsius: 12, wet: 0.9 }); });
+  await d.pick(await corroSlot(h, 2));
+  await corroWalks(h, d);
+  await snap('lluvia');
+  await h.waitFor(() => lifesim.game.scene.getScene('World').streetSystem.agents.every((a) => a.gig?.def.id !== 'corro-olmo' || a.vanish), 'el corro recogido por la lluvia', 20_000);
+  const rainy = await corroRead(h);
+  ok(!rainy.rap.editions[24] && !rainy.speaker && !rainy.body && rainy.beat.target === 0, `bajo la lluvia queda algo: ${JSON.stringify(rainy)}`);
+  ev.push(`lluvia a mitad: sin apuntar, altavoz ${rainy.speaker}, base ${rainy.beat.target}`);
+  // Cierre: a las nueve recogen y no queda nada.
+  await corroPlace(h, 4, 20, 50); // soltar el fixture ya son unos 5 min de juego: sin tiempo para un turno, pero abierto
+  ok(!(await corroAsk(h, d)).includes('Pedir turno'), 'ofrece turno sin tiempo');
+  await d.pick(await h.page(() => lifesim.services.dialogue.choices.length));
+  await h.waitFor(() => { const st = lifesim.services.state; return st.hour === 21 && st.minute >= 32; }, 'las 21:32', 40_000);
+  await h.waitFor(() => lifesim.game.scene.getScene('World').streetSystem.agents.every((a) => a.gig?.def.id !== 'corro-olmo'), 'que se vaya el último', 60_000);
+  const end = await corroRead(h);
+  await snap('cierre');
+  ok(!end.gigs && !end.speaker && !end.body && end.beat.target === 0 && !end.shout.length, `al cerrar queda algo: ${JSON.stringify(end)}`);
+  ev.push(`cierre ${end.clock}: ${end.gigs} personas, altavoz ${end.speaker}, cuerpo ${end.body}, base ${end.beat.target}`);
+}
+async function corroMobile(h, ev) {
+  await newGame(h);
+  await corroPlace(h, 1, 19, 20);
+  const d = await alleyDrive(h, true);
+  await corroTurn(h, d);
+  for (let i = 0; i < 3; i++) {
+    await corroPrompt(h, d);
+    const out = await h.page(() => [...document.querySelectorAll('.dialogue__choices li, .dialogue__text')].map((e) => e.getBoundingClientRect()).filter((q) => q.left < 0 || q.right > innerWidth || q.top < 0 || q.bottom > innerHeight).length);
+    ok(out === 0, `ataque ${i + 1}: ${out} textos fuera de la pantalla`);
+    if (i === 0) {
+      // Ya con la cámara colocada: los pies de los MC (fila 56) quedan por encima del diálogo.
+      await pause(2_500);
+      const gap = await h.page(() => {
+        const cam = lifesim.game.scene.getScene('World').cameras.main, c = lifesim.game.canvas.getBoundingClientRect(), v = cam.worldView;
+        return document.querySelector('.dialogue__panel').getBoundingClientRect().top - (c.top + ((57 * 16 - v.y) / v.height) * c.height);
+      });
+      ev.push(`diálogo ${Math.round(gap)} px por debajo de los pies de los MC · captura: ${await h.shot('movil-ataque')}`);
+      ok(gap > 0, 'el diálogo tapa a los MC');
+    }
+    ok((await corroAnswer(h, d, 2)).beat, 'el toque con el dedo en el cuarto pulso no cuenta');
+    if (i === 0) { await pause(600); ev.push(`captura: ${await h.shot('movil-replica')}`); }
+  }
+  await h.waitFor(() => !!lifesim.services.state.rap.editions[10], 'la edición apuntada', 8_000);
+  const r = await corroRead(h);
+  ev.push(`táctil: ${JSON.stringify(r.rap.editions[10])}`);
+  ok(r.rap.editions[10].won, 'no gana');
+  await corroWalks(h, d);
+  await corroPlace(h, 1, 19, 50);
+  ok(!(await corroAsk(h, d)).includes('Pedir turno'), 'la misma edición ofrece otro turno');
+}
+
+// --- El duelo del corro · la respuesta y el compás (systems/Rap.stepCount, ui/RapPanel).
+/** Los puntos resueltos y contra qué, como los ve el jugador. */
+const duelRead = (h) => h.page(async () => {
+  const R = await import('/src/systems/Rap.ts');
+  const W = lifesim.game.scene.getScene('World'), st = lifesim.services.state;
+  const b = W.rap?.battle ?? R.openBattle(st.rap, st.day);
+  return { rival: R.rivalOf(st.day), mark: R.markOf(st.day), points: b ? R.pointsOf(b) : null, turns: b ? b.turns.length : null, attack: b && R.exchange(b)?.attack.id, options: b && R.exchange(b)?.options.map((o) => o.text), counting: !!W.rap?.count, open: st.rap.open ?? null, edition: st.rap.editions[st.day] ?? null, mood: st.needs?.mood };
+});
+const duelHide = (h, on) => h.page((on) => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (on ? 'hidden' : 'visible') }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => on }); document.dispatchEvent(new Event('visibilitychange')); return true; }, on);
+/** Textos cortados o fuera de la pantalla entre lo que casa con `sel` (lo que se desplaza dentro de su panel, alcanzable, no cuenta). */
+const cutOff = (h, sel) => h.page((sel) => [...document.querySelectorAll(sel)].filter((e) => e.offsetParent).filter((e) => { const q = e.getBoundingClientRect(); return q.left < 0 || q.right > innerWidth + 1 || q.top < 0 || q.bottom > innerHeight + 1 || e.scrollWidth > e.clientWidth + 1; }).map((e) => e.textContent.slice(0, 40)), sel);
+async function duelCase(h, ev) {
+  await newGame(h);
+  const d = await alleyDrive(h, false);
+  const snap = async (name) => ev.push(`captura: ${await h.shot(name)}`);
+  await corroPlace(h, 1, 19, 20);
+  ev.push(await corroTurn(h, d));
+  // La entrada: suena con la base y se ve; pausa, pestaña oculta y foco perdido la reinician sin puntuar.
+  await corroPrompt(h, d);
+  const zero = await duelRead(h);
+  await d.pick(await corroSlot(h, 2));
+  await corroCue(h, -600);
+  await snap('entrada-pulso-3');
+  const sync = await h.page(() => { const S = lifesim.services, c = lifesim.game.scene.getScene('World').rap.count; const at = S.audio.nextBar(c.start - 1000); return { audio: S.audio.stats().context, gain: S.audio.stats().beat.gain, off: at === null ? null : Math.round((at - c.start) * 10) / 10, lit: document.querySelectorAll('.rap__pulse.is-on').length }; });
+  ev.push(`a 600 ms del cuarto: ${JSON.stringify(sync)}`);
+  ok(sync.lit === 3 && sync.off !== null && Math.abs(sync.off) < 25, `los pulsos no van con la base: ${JSON.stringify(sync)}`);
+  const started = () => h.page(() => lifesim.game.scene.getScene('World').rap?.count?.start ?? null);
+  const again = async (what, before) => {
+    const next = await h.waitFor((b) => { const s = lifesim.game.scene.getScene('World').rap?.count?.start; return s && s !== b ? s : null; }, `otra entrada tras ${what}`, 6_000, before);
+    const r = await duelRead(h);
+    ok(r.turns === 0 && r.points === 0 && r.attack === zero.attack, `${what} puntúa: ${JSON.stringify(r)}`);
+    ev.push(`${what}: la entrada vuelve a empezar (${Math.round(next - before)} ms después) y sigue en 0 puntos`);
+  };
+  let s = await started();
+  if (s === null) { await h.waitFor(() => lifesim.game.scene.getScene('World').rap?.count, 'la entrada', 5_000); s = await started(); }
+  const pauseAt = await h.page(() => { const q = document.querySelector('#pause-button').getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; });
+  await h.click(...pauseAt);
+  await h.waitFor(() => !document.querySelector('#pause').hidden, 'la pausa', 3_000);
+  await pause(3_000);
+  ok((await duelRead(h)).turns === 0 && (await started()) === null, 'en pausa la entrada sigue');
+  await h.press('Escape');
+  await again('la pausa', s);
+  s = await started(); await duelHide(h, true); await pause(3_000); await duelHide(h, false);
+  await again('la pestaña oculta', s);
+  s = await started(); await h.page(() => { window.dispatchEvent(new Event('blur')); return true; }); await pause(3_000);
+  ok((await started()) === null && (await duelRead(h)).turns === 0, 'sin foco la entrada sigue');
+  await h.page(() => { window.dispatchEvent(new Event('focus')); return true; });
+  await again('perder el foco', s);
+  // Doble toque en el cuarto: uno puntúa y el otro no hace nada.
+  await corroCue(h, 0);
+  await h.holdKeys(['E'], 25); await h.holdKeys(['E'], 25);
+  await h.waitFor(() => lifesim.game.scene.getScene('World').rap.battle.turns.length === 1, 'el toque', 3_000);
+  await pause(700); await snap('estallido'); ev.push(`captura: ${await h.shot('estallido-ampliado', [470, 250, 280, 250, 3])}`);
+  const one = await duelRead(h);
+  ev.push(`doble toque: ${one.turns} turno, ${one.points} puntos`);
+  ok(one.turns === 1 && one.points === 3, `doble toque: ${JSON.stringify(one)}`);
+  // Recargar en plena entrada del segundo: mismo rival, marca, puntos, ataque y orden.
+  await corroPrompt(h, d);
+  const before = await duelRead(h);
+  await d.pick(1); await corroCue(h, -1_000);
+  await alleyReload(h);
+  await corroPlace(h, 1, 19, 20);
+  ok(/Llevas 3 en 1 de 3/.test(await corroTurn(h, d, 1, 'Seguir tu turno')), 'Vela no dice lo que llevas');
+  await corroPrompt(h, d);
+  const after = await duelRead(h);
+  for (const k of ['rival', 'mark', 'points', 'turns', 'attack', 'options']) ok(JSON.stringify(before[k]) === JSON.stringify(after[k]), `recargar cambia ${k}: ${JSON.stringify(before[k])} → ${JSON.stringify(after[k])}`);
+  ev.push(`F5 en plena entrada: ${after.rival}, marca ${after.mark}, ${after.points} puntos, ataque «${after.attack}», igual`);
+  // Sin sonido, lo mismo: los pulsos se ven.
+  await h.page(() => { lifesim.services.audio.setLevel('off'); return true; }); await pause(600);
+  const mute = await corroAnswer(h, d, 2);
+  ok(mute.beat, `en silencio no se puede rematar: ${mute.panel}`);
+  ev.push(`sonido apagado: ${mute.panel}`);
+  await h.press('Escape').catch(() => {});
+  for (let i = 0; i < 8 && (await h.page(() => lifesim.services.dialogue.isOpen || !!lifesim.game.scene.getScene('World').rap)); i++) { await h.press('Escape'); await pause(700); }
+  await corroFree(h);
+  // Sin compás: mismo final, sin entrada.
+  await corroPlace(h, 2, 19, 20);
+  await corroTurn(h, d, 2);
+  for (let i = 0; i < 3; i++) { const t = await corroAnswer(h, d, 2, false); ok(t.beat && !(await duelRead(h)).counting, 'sin compás hay entrada o no suma el remate'); if (!i) await snap('sin-compas'); }
+  const free = await duelRead(h);
+  ev.push(`sin compás: ${JSON.stringify(free.edition)}`);
+  ok(free.edition.won && free.edition.points >= 9, `sin compás no se gana: ${JSON.stringify(free)}`);
+  await corroWalks(h, d);
+  // Empate: los puntos justos de la marca y una réplica más, a medias.
+  await corroPlace(h, 3, 19, 20);
+  const plan = await h.page(async () => {
+    const R = await import('/src/systems/Rap.ts'); const day = lifesim.services.state.day;
+    for (let n = 0; n < 27; n++) { let b = R.startBattle(day); const pts = []; for (const p of [n % 3, Math.floor(n / 3) % 3, Math.floor(n / 9)]) { pts.push(R.exchange(b).options[p].points); b = R.answer(b, p, true); } if (R.isExtra(b)) return pts; }
+    return null;
+  });
+  ok(plan, 'esa edición no tiene empate sin compás');
+  await corroTurn(h, d, 2);
+  const m0 = (await duelRead(h)).mood;
+  for (const p of plan) await corroAnswer(h, d, p, false);
+  await corroPrompt(h, d); await snap('desempate');
+  await corroAnswer(h, d, 1, false);
+  const tie = await duelRead(h);
+  ev.push(`empate: ${JSON.stringify(tie.edition)}, ánimo ${m0} → ${tie.mood}`);
+  ok(tie.edition.tied && !tie.edition.won && tie.edition.points === tie.mark && tie.mood - m0 === 3, 'el empate no se reconoce');
+  await corroWalks(h, d);
+}
+async function duelMobile(h, ev) {
+  await newGame(h);
+  await corroPlace(h, 1, 19, 20);
+  const d = await alleyDrive(h, true);
+  await corroTurn(h, d);
+  await corroPrompt(h, d);
+  const turn = async (w, ht) => { await h.send('Emulation.setDeviceMetricsOverride', { width: w, height: ht, deviceScaleFactor: 2, mobile: true }); await pause(900); };
+  const text = await h.page(() => document.querySelector('.dialogue__panel').textContent);
+  await turn(844, 390);
+  ok((await h.page(() => document.querySelector('.dialogue__panel').textContent)) === text, 'al girar cambia el texto');
+  const wide = await h.page(() => { const p = document.querySelector('.dialogue__panel'), q = p.getBoundingClientRect(); return { top: q.top, bottom: q.bottom, h: innerHeight, need: p.scrollHeight, has: p.clientHeight, scrolls: getComputedStyle(p).overflowY }; });
+  ev.push(`apaisado: ${JSON.stringify(wide)} · captura: ${await h.shot('apaisado-ataque')}`);
+  ok(wide.top >= 0 && wide.bottom <= wide.h && (wide.need <= wide.has + 1 || wide.scrolls === 'auto'), 'apaisado: el diálogo se sale');
+  await turn(390, 844);
+  ok(!(await cutOff(h, '.dialogue__text, .dialogue__choices li')).length, 'al volver, textos cortados');
+  await d.pick(await corroSlot(h, 2));
+  await corroCue(h, -900);
+  const cut = await cutOff(h, '#rap-panel .kick__title, #rap-panel .spar__score, #rap-panel .kick__said, .rap__pulse, .touch__label');
+  const act = await h.page(() => { const a = document.querySelector('.touch__action'), p = document.querySelector('#rap-panel').getBoundingClientRect(), q = a.getBoundingClientRect(); return { label: a.innerText.replace(/\s+/g, ' '), free: p.bottom <= q.top }; });
+  ev.push(`remate con el dedo: ${JSON.stringify(act)} · captura: ${await h.shot('movil-entrada')}`);
+  ok(!cut.length && act.free && /Rematar/i.test(act.label), `panel cortado o sobre el botón: ${JSON.stringify({ cut, act })}`);
+  await corroCue(h, 0); await d.open();
+  const t = await h.waitFor(() => lifesim.game.scene.getScene('World').rap.battle.turns[0], 'el toque', 4_000);
+  ok(t.beat, 'el dedo en el cuarto pulso no cuenta');
+  await pause(500); ev.push(`captura: ${await h.shot('movil-reaccion')}`);
+  // Apaisado, el segundo turno entero.
+  await corroPrompt(h, d); await turn(844, 390);
+  const e = await h.page(() => { const q = document.querySelector('.touch__action').getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; });
+  const slot = await corroSlot(h, 2);
+  const at = await h.page((n) => { const li = document.querySelectorAll('.dialogue__choices li')[n - 1]; li.scrollIntoView({ block: 'nearest' }); const q = li.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; }, slot);
+  await h.touchHold(at, at, 120);
+  await corroCue(h, -900);
+  const cut2 = await cutOff(h, '#rap-panel .kick__title, #rap-panel .spar__score, #rap-panel .kick__said, .rap__pulse');
+  ev.push(`captura: ${await h.shot('apaisado-entrada')}`);
+  ok(!cut2.length, `apaisado: cortado ${cut2}`);
+  await corroCue(h, 0); await h.touchHold(e, e, 100);
+  ok((await h.waitFor(() => lifesim.game.scene.getScene('World').rap.battle.turns[1], 'el toque apaisado', 4_000)).beat, 'apaisado, el toque no cuenta');
+  await turn(390, 844);
+  await corroAnswer(h, d, 2);
+  await corroWalks(h, d);
+  const end = await duelRead(h);
+  ev.push(`táctil: ${JSON.stringify(end.edition)}`);
+  ok(end.edition.won, 'no gana');
+}
+
+// --- A quién conoces · systems/Circles y la noche de Órbita. Día, hora y sitio son fixture; hablar y contestar, teclas o dedo.
+const circleRead = (h) => h.page(() => {
+  const st = lifesim.services.state, p = (n) => { const s = st.socialOf(n); return { f: s.friendship, t: s.trust, num: s.contactExchanged, last: s.memories.at(-1)?.note ?? null }; };
+  const sara = st.storyOf('sara', 64);
+  return { day: st.day, clock: `${st.hour}:${String(st.minute).padStart(2, '0')}`, circles: st.circles, rap: st.rap, vela: p('vela'), angel: p('angel'), sara: { ...p('sara'), flags: Object.keys(sara.flags), plan: sara.plan }, rep: JSON.stringify(st.reputation), money: st.money,
+    text: document.querySelector('.dialogue__text')?.textContent ?? '', choices: [...lifesim.services.dialogue.choices], msgs: Object.fromEntries(Object.entries(st.phone.threads).map(([k, t]) => [k, t.messages.at(-1)?.text])) };
+});
+/** Fixture: ese día a esa hora, en casa, y deja correr el reloj hasta que `fn` se cumpla. */
+async function circleDay(h, day, hour, minute, fn, what) {
+  await h.page((day) => { lifesim.services.state.setClock(day, 12, 0); }, day);
+  await place(h, 'home', 6, 3, 'up', hour, minute);
+  if (fn) await h.waitFor(fn, what, 60_000);
+}
+/** Abre el hilo de esa persona con P (o el botón) y contesta la primera opción. */
+async function circleReply(h, name, label, touch, snap) {
+  const tap = async (sel, text) => {
+    const at = await h.waitFor((sel, text) => { const b = [...document.querySelectorAll(sel)].filter((e) => e.offsetParent).find((e) => e.textContent.includes(text)); if (!b) return null; b.scrollIntoView({ block: 'center' }); const q = b.getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; }, `«${text}» en el móvil`, 8_000, sel, text);
+    await pause(500); // lo que tarda una persona en verlo
+    if (touch) await h.touchHold(at, at, 120); else await h.click(at[0], at[1]);
+  };
+  if (touch) await tap('#phone-button', ''); else await h.press('P');
+  await h.waitFor(() => lifesim.services.phone.isOpen, 'el móvil abierto', 5_000); await pause(700); // que acabe de subir
+  await tap('.phone__app', 'Mensajes');
+  await tap('.phone__row', name);
+  await h.waitFor((l) => [...document.querySelectorAll('.phone__reply')].some((b) => b.textContent.includes(l)), `la respuesta «${label}»`, 5_000, label);
+  await snap(`hilo-${name.toLowerCase()}`);
+  if (touch) await tap('.phone__reply', label); else { await pause(500); await h.press('1'); }
+  await h.waitFor((l) => ![...document.querySelectorAll('.phone__reply')].some((b) => b.textContent.includes(l)), 'la respuesta mandada', 5_000, label);
+  await snap(`hilo-${name.toLowerCase()}-contestado`);
+  await h.page(() => { lifesim.services.phone.close(); return true; });
+}
+async function circleCase(h, ev, touch) {
+  await newGame(h);
+  const d = await alleyDrive(h, touch);
+  const snap = async (name) => ev.push(`captura: ${await h.shot(touch ? `m-${name}` : name)}`);
+  // Sin historial: ni turno guardado, ni mensaje.
+  await circleDay(h, 9, 11, 0);
+  await pause(1_500);
+  const zero = await circleRead(h);
+  ok(!zero.circles.reserve && !zero.msgs.vela && !zero.vela.num, `sin haber ido, ya hay algo: ${JSON.stringify(zero.circles)}`);
+  await corroPlace(h, 1, 19, 20);
+  const c = await corroAsk(h, d);
+  ok(c.includes('Pedir turno') && !c.includes('Ocupar tu turno guardado'), `opciones: ${c.join('|')}`);
+  await d.pick(c.indexOf('Animar al corro') + 1);
+  await h.waitFor(() => lifesim.services.state.socialOf('vela').contactExchanged, 'el número de Vela', 4_000);
+  // Al día siguiente, el mensaje con el hecho; se acepta desde el hilo.
+  await circleDay(h, 11, 9, 58, () => lifesim.services.state.circles.reserve?.asked, 'el mensaje de Vela');
+  const offer = await circleRead(h);
+  ev.push(`Vela, día ${offer.day} ${offer.clock}: «${offer.msgs.vela}»`);
+  ok(/animaste al corro/.test(offer.msgs.vela) && offer.circles.reserve.day === 17, 'la invitación no nombra el hecho o la fecha');
+  await circleReply(h, 'Vela', 'Guárdamelo', touch, snap);
+  const yes = await circleRead(h);
+  ok(yes.circles.reserve.status === 'accepted', `no queda aceptado: ${JSON.stringify(yes.circles)}`);
+  await alleyReload(h);
+  ok((await circleRead(h)).circles.reserve?.status === 'accepted', 'F5 pierde el turno guardado');
+  // La noche: Vela lo dice y el turno es el de verdad.
+  await corroPlace(h, 2, 19, 20);
+  await corroAsk(h, d);
+  await snap('vela-turno-guardado');
+  const greet = await circleRead(h);
+  ev.push(`Vela, la noche del turno: «${greet.text}» · ${greet.choices.join(' | ')}`);
+  ok(/animaste al corro/.test(greet.text) && greet.choices.includes('Ocupar tu turno guardado'), 'Vela no lo recuerda');
+  await d.pick(greet.choices.length);
+  await corroTurn(h, d, 2, 'Ocupar tu turno guardado');
+  for (let i = 0; i < 3; i++) await corroAnswer(h, d, 2, false);
+  await h.waitFor(() => !!lifesim.services.state.rap.editions[17], 'la edición apuntada', 8_000);
+  await h.waitFor(() => lifesim.services.dialogue.isOpen, 'la explicación de Vela', 8_000);
+  for (let i = 0; i < 8 && (await h.page(() => lifesim.services.dialogue.isOpen)); i++) await d.open();
+  await corroFree(h);
+  // A la izquierda está la farola: se prueba hacia donde haya sitio.
+  const p0 = await read(h);
+  let p1 = p0;
+  for (const k of ['S', 'D', 'W', 'A']) { await d.hold(k, 400); p1 = await read(h); if (Math.hypot(p1.x - p0.x, p1.y - p0.y) > 6) break; }
+  ok(Math.hypot(p1.x - p0.x, p1.y - p0.y) > 6, 'tras el turno el jugador no se mueve');
+  await closeTalk(h);
+  await h.waitFor(() => !lifesim.services.state.circles.reserve, 'el turno cumplido', 20_000);
+  const kept = await circleRead(h);
+  ev.push(`ir: confianza ${yes.vela.t} → ${kept.vela.t}, «${kept.vela.last}»`);
+  ok(kept.vela.t === yes.vela.t + 8 && kept.circles.missed === undefined, 'ir no cuenta una vez como turno y como cita cumplida');
+  // Otra oferta, aceptada, y no ir.
+  await circleDay(h, 18, 9, 58, () => lifesim.services.state.circles.reserve?.asked, 'otro mensaje de Vela');
+  await circleReply(h, 'Vela', 'Guárdamelo', touch, async () => {});
+  await circleDay(h, 24, 20, 48, () => lifesim.services.state.circles.missed === 24, 'el plantón');
+  const stood = await circleRead(h);
+  ev.push(`faltar: confianza ${kept.vela.t} → ${stood.vela.t}, «${stood.msgs.vela}»`);
+  ok(stood.vela.t === kept.vela.t - 8 && stood.rep === kept.rep, 'el plantón no cuesta lo suyo o toca la reputación del barrio');
+  ok(JSON.stringify(stood.sara) === JSON.stringify(kept.sara), 'el plantón a Vela cambia algo con Sara');
+  await corroPlace(h, 4, 19, 20);
+  const hurt = await corroAsk(h, d);
+  await snap('vela-dolida');
+  ok(hurt[0] === 'Pedirle perdón por el plantón', `sin forma de arreglarlo: ${hurt.join('|')}`);
+  await d.pick(1);
+  await h.waitFor(() => lifesim.services.state.circles.missed === undefined, 'el perdón', 4_000);
+  ev.push(`perdón: «${(await circleRead(h)).text}»`);
+  await closeTalk(h);
+  await circleDay(h, 32, 9, 58, () => lifesim.services.state.circles.reserve?.asked, 'que vuelva a contar contigo');
+  // El otro círculo: Sara, amiga, con la noche de Órbita ya vivida (fixture: la decisión que deja su charla).
+  const eve = await h.page(async () => {
+    const { outingStatus } = await import('/src/systems/NpcAging.ts');
+    const st = lifesim.services.state;
+    let day = 33;
+    while (outingStatus('noche-orbita', day + 1) !== 'kept') day++;
+    const s = structuredClone(st.storyOf('sara', 64));
+    Object.assign(s.flags, { sara_met: 1, sara_friend: 1, sara_tarde: 1, sara_lookbook_asked: 1, sara_presentation_asked: 1, sara_arc_done: 1 });
+    s.decisions['salir-fiesta-charla'] = 'bailar';
+    s.plan = null;
+    s.dayDone = day - 1;
+    st.setStory('sara', s);
+    st.setSocialProfile('sara', { ...st.socialOf('sara'), friendship: 45, trust: 30, encounters: 6, contactExchanged: true });
+    st.money = 50;
+    return day;
+  });
+  await circleDay(h, eve, 11, 25, () => lifesim.services.state.storyOf('sara', 64).offer?.beat === 'circulo-noche', 'la invitación de Sara');
+  const inv = await circleRead(h);
+  ev.push(`Sara, día ${inv.day}: «${inv.msgs.sara}»`);
+  ok(/Como ya saliste conmigo a Órbita/.test(inv.msgs.sara) && !inv.angel.num, 'Sara no dice por qué, o ya conoces a Ángel');
+  await circleReply(h, 'Sara', 'Vale, preséntamelo', touch, snap);
+  await h.page((day) => { lifesim.services.state.setClock(day, 12, 0); }, eve + 1);
+  await place(h, 'club', 3, 6, 'up', 23, 2);
+  const bar = await h.page(() => lifesim.game.scene.getScene('World').characters.filter((c) => ['sara', 'angel', 'vela'].includes(c.def.npc)).map((c) => `${c.def.npc}:${c.now.location}:${c.now.stop.point}:${c.sprite.visible}`));
+  ev.push(`en la barra: ${bar.join(', ')}`);
+  ok(['sara:club:CLUB_BAR_02:true', 'angel:club:CLUB_BAR_04:true', 'vela:club:CLUB_BAR_05:true'].every((x) => bar.includes(x)), 'falta alguien en la barra');
+  await snap('orbita-barra');
+  let open = false;
+  for (let i = 0; i < 4 && !open; i++) {
+    await d.open();
+    open = await h.waitFor(() => lifesim.services.dialogue.choices.includes('A la pista los tres'), 'la presentación', 3_000).then(() => true, () => false);
+    if (!open) { h.step(`Sara, pulsación ${i + 1}: ${JSON.stringify((await circleRead(h)).choices)}`); await closeTalk(h); }
+  }
+  ok(open, 'Sara no presenta a nadie');
+  await snap('orbita-presentacion');
+  await d.pick(1);
+  await h.waitFor(() => lifesim.services.state.socialOf('angel').contactExchanged, 'el número de Ángel', 5_000);
+  const met = await circleRead(h);
+  ev.push(`Ángel: ${JSON.stringify(met.angel)}, «${met.text}», dinero ${inv.money} → ${met.money}`);
+  ok(met.sara.flags.includes('sara_noche') && met.angel.last === 'te conoció en Órbita, con Sara' && met.money === 42, `la noche no deja lo suyo: ${JSON.stringify(met.sara)}`);
+  ok(met.circles.reserve && met.vela.t === (await circleRead(h)).vela.t, 'lo de Sara toca el turno de Vela');
+  await closeTalk(h);
+  // Al día siguiente Ángel cuenta la noche con Vela, una vez.
+  await h.page((day) => { lifesim.services.state.setClock(day, 12, 0); }, eve + 2);
+  await place(h, 'home', 6, 3, 'up', 12, 20);
+  const at = await h.page(() => { const w = lifesim.game.scene.getScene('World').characters.find((c) => c.def.npc === 'angel').now; return { location: w.location, tx: w.tx, ty: w.ty }; });
+  await place(h, at.location, at.tx, at.ty + 1, 'up', 12, 22);
+  let told = '';
+  for (let i = 0; i < 4 && !/con Vela/.test(told); i++) { await d.open(); await pause(1_200); told = (await circleRead(h)).text; if (!/con Vela/.test(told)) await closeTalk(h); }
+  await snap('angel-anoche');
+  ev.push(`Ángel, en ${at.location} (${at.tx},${at.ty}): «${told}»`);
+  ok(/^Anoche estuve con Vela en Órbita/.test(told), 'Ángel no cuenta la noche');
+  await closeTalk(h);
+  await alleyReload(h);
+  const end = await circleRead(h);
+  ok(end.circles.told.angel === eve + 1 && end.angel.num && end.sara.flags.includes('sara_noche'), `F5 pierde algo: ${JSON.stringify(end.circles)}`);
+}
+
 const RUN = {
+  async circulos(h, ev) {
+    await circleCase(h, ev, false);
+  },
+  async 'circulos-mobile'(h, ev) {
+    await circleCase(h, ev, true);
+  },
+  async duelo(h, ev) {
+    await duelCase(h, ev);
+  },
+  async 'duelo-mobile'(h, ev) {
+    await duelMobile(h, ev);
+  },
+  async corro(h, ev) {
+    await corroCase(h, ev);
+  },
+  async 'corro-mobile'(h, ev) {
+    await corroMobile(h, ev);
+  },
   async 'sara-tarde'(h, ev) {
     await saraTarde(h, ev, false);
   },
@@ -2062,7 +2664,7 @@ async function main() {
       const t0 = Date.now(), ev = [];
       let h, status = 'PASS', error = null;
       try {
-        h = await harness(dir, c.id === 'mobile' || c.id === 'doors-mobile' || c.id === 'witness-approach-mobile' || c.id === 'street-fight-mobile' || c.id === 'alley-errand-mobile' || c.id === 'needs-mobile' || c.id === 'work-tasks-mobile' || c.id === 'sara-tarde-mobile');
+        h = await harness(dir, c.id === 'mobile' || c.id.endsWith('-mobile'));
         if (probe) { await newGame(h); console.log(JSON.stringify(await h.evaluate(`(${readFileSync(resolve(probe), 'utf8')})()`, 600_000), null, 2)); }
         else await RUN[c.id](h, ev);
       } catch (e) {

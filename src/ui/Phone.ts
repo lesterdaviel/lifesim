@@ -554,7 +554,7 @@ export class PhoneScreen {
   /** Lo pendiente, leído de donde vive cada cosa (systems/Agenda): no hay otra lista de planes. */
   private agenda(now: number): Commitment[] {
     const s = this.state.snapshot;
-    return commitments({ now, job: s.job ?? null, study: s.study!, household: s.household!, phone: s.phone!, stories: s.stories ?? {}, tickets: s.tickets ?? [], parish: s.parish });
+    return commitments({ now, job: s.job ?? null, study: s.study!, household: s.household!, phone: s.phone!, stories: s.stories ?? {}, tickets: s.tickets ?? [], parish: s.parish, rap: s.rap, circles: s.circles });
   }
 
   /**

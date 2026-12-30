@@ -1,7 +1,7 @@
 // Sin Phaser: lo usan StreetLife (viajes y gente de más), world/PopUpView, el inspector y scripts/check-popups.
 import { POPUPS, type PopUpDef, type PopUpPiece, type StallVendorDef } from '../data/popups.ts';
 import type { StallAnchor } from '../types/game.ts';
-import { nightOwner } from './Calendar.ts';
+import { WEEK, WEEKDAY_LABEL, nightOwner, weekIndex } from './Calendar.ts';
 import { getLocation } from './LocationSystem.ts';
 import { hashSeed, seededRng } from './MetroDaily.ts';
 import { HEAVY_RAIN, weatherAt } from './Weather.ts';
@@ -250,6 +250,31 @@ export function eventGossip(who: string, firstChat: boolean, clock: PopUpClock):
   if (!list.length) return undefined;
   const h = list[hashSeed('event-gossip-pick', who) % list.length];
   return `¿Te has enterado? ${happeningLine(h, clock)}`;
+}
+
+/** Si ese día la lluvia fuerte no lo deja abrir en todo su horario. */
+function rainedOff(def: PopUpDef, day: number): boolean {
+  for (let h = def.hours[0]; h < def.hours[1]; h += 0.25) if (weatherAt(day, h).rain <= HEAVY_RAIN) return false;
+  return def.outdoor;
+}
+
+/**
+ * Lo que dice el cartel de un evento (InspectDef.popup): si está en marcha, si lo ha suspendido la lluvia y la próxima
+ * fecha de verdad, saltando las que la lluvia no va a dejar. Lee el mismo calendario y el mismo tiempo que el evento.
+ */
+export function posterLines(id: string, clock: PopUpClock): string[] {
+  const def = POPUPS.find((p) => p.id === id)!;
+  const hours = `de ${hoursText(def).replace('–', ' a ')}`;
+  const t = clock.hour + clock.minute / 60;
+  if (activePopUp(def.location, clock)?.id === id) return [`${def.name}. Ahora mismo, hasta las ${hhmm(def.hours[1])}.`];
+  const dates = upcoming(def.location, clock.day, 28).filter((e) => e.id === id && !(e.day === clock.day && t >= def.hours[1]));
+  const word = (day: number): string => `${day === clock.day ? 'hoy' : day === clock.day + 1 ? 'mañana' : `el ${WEEKDAY_LABEL[WEEK[weekIndex(day)]]}`}, día ${day}`;
+  const off = dates[0] && (rainedOff(def, dates[0].day) || (dates[0].day === clock.day && t >= def.hours[0])) ? dates[0].day : undefined;
+  const next = dates.find((e) => e.day !== off && !rainedOff(def, e.day));
+  return [
+    ...(off === undefined ? [] : [`${def.name}: suspendido ${word(off)}, por lluvia fuerte.`]),
+    next ? `${off === undefined ? `${def.name}. ` : ''}Próxima cita: ${word(next.day)}, ${hours}.` : `${def.name}: sin fecha por ahora.`,
+  ];
 }
 
 /** Los eventos de los próximos `days` días desde `fromDay`, para el inspector y las pruebas. */

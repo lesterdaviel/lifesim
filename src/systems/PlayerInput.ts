@@ -29,6 +29,8 @@ export class PlayerInput {
   private readonly held = new Set<string>();
   /** Pulsaciones que aún no ha leído el bucle, con los frames que llevan esperando. */
   private readonly pending = new Map<string, number>();
+  /** Cuándo se pulsó cada una (event.timeStamp, el reloj de performance.now()): lo mira el remate al compás (systems/Rap). */
+  private readonly times = new Map<string, number>();
   private context: TouchContext = { action: null, back: false, busy: false };
   private listener: ((c: TouchContext) => void) | null = null;
 
@@ -45,9 +47,11 @@ export class PlayerInput {
     this.toggle('right', this.stick.x > ARROW);
   }
 
-  press(name: string): void {
+  press(name: string, at = performance.now()): void {
     if (this.held.has(name)) return;
     this.held.add(name);
+    // Dos toques antes de que nadie lea: manda la hora del primero.
+    if (!this.pending.has(name)) this.times.set(name, at);
     this.pending.set(name, 0);
   }
 
@@ -65,6 +69,11 @@ export class PlayerInput {
 
   isHeld(name: string): boolean {
     return this.held.has(name);
+  }
+
+  /** Cuándo fue la pulsación que aún no se ha leído, o null. No la gasta. */
+  pressedAt(name: string): number | null {
+    return this.pending.has(name) ? this.times.get(name)! : null;
   }
 
   /** Si se pulsó desde el último frame; la pulsación se gasta al leerla, como JustDown. */

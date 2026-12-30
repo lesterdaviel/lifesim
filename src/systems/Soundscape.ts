@@ -52,6 +52,11 @@ export function mix(at: { x: number; y: number }, emitters: readonly Emitter[]):
   return out;
 }
 
+/** Hasta dónde se oye la base de un altavoz de la calle, en tiles. No es ambiente: es música, y va aparte de las cuatro capas. */
+export const BEAT_REACH = 14;
+/** Cuánto se oye la base (0–1) a esa distancia del altavoz: entera al lado, nada en el borde de su alcance. */
+export const beatLevel = (distance: number): number => Math.max(0, 1 - Math.max(0, distance) / BEAT_REACH) ** 2;
+
 // ------------------------------------------------------------ el nivel de cada fuente, del estado del mundo
 
 /** Una terraza o un local: con gente, según cuánta; vacío o cerrado, nada (no suena un café lleno sin nadie). */

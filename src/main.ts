@@ -94,6 +94,7 @@ import { PlayerInput } from './systems/PlayerInput';
 import { KickDrill } from './ui/KickDrill';
 import { SparPanel } from './ui/SparPanel';
 import { FightPanel } from './ui/FightPanel';
+import { RapPanel } from './ui/RapPanel';
 import { AttentionPanel } from './ui/AttentionPanel';
 import { SimulationPause } from './systems/SimulationPause';
 import { METRO_CONFIG } from './config/metro';
@@ -124,7 +125,7 @@ setReputationSource((loc) => valueIn(state.reputation, zoneOf(loc)));
 const dialogue = new DialogueSystem();
 const menu = new Menu(requireEl('#menu'));
 // Ni el móvil encima del mapa ni el mapa encima del móvil: primero se cierra uno.
-const phone = new PhoneScreen(requireEl('#phone'), requireEl('#phone-button') as HTMLButtonElement, requireEl('#phone-toast'), state, () => dialogue.isOpen || menu.isOpen || services.map.isOpen || services.kickDrill.isOpen || services.sparPanel.isOpen || services.fightPanel.isOpen || services.attention.isOpen);
+const phone = new PhoneScreen(requireEl('#phone'), requireEl('#phone-button') as HTMLButtonElement, requireEl('#phone-toast'), state, () => dialogue.isOpen || menu.isOpen || services.map.isOpen || services.kickDrill.isOpen || services.sparPanel.isOpen || services.fightPanel.isOpen || services.rapPanel.isOpen || services.attention.isOpen);
 const clock = new TimeSystem(state);
 // Tras dormir, un turno o el metro, el reloj espera a que se lea lo que ha pasado (systems/TimeSystem.release).
 clock.holdJumps = true;
@@ -139,6 +140,7 @@ const services: Services = {
   kickDrill: new KickDrill(requireEl('#kick-drill'), input),
   sparPanel: new SparPanel(requireEl('#spar-panel'), input),
   fightPanel: new FightPanel(requireEl('#fight-panel'), input),
+  rapPanel: new RapPanel(requireEl('#rap-panel'), input),
   attention: new AttentionPanel(requireEl('#attention-panel'), input),
   metroDebug: METRO_CONFIG.debug ? new MetroDebug(requireEl('#metro-debug')) : null,
   announcer: new Announcer(requireEl('#announce')),
@@ -146,7 +148,7 @@ const services: Services = {
   metroEvents: new MetroEventManager(state),
   menu,
   // No se abre encima de un diálogo o un menú: primero se termina lo que se estaba haciendo.
-  map: new MapScreen(requireEl('#map'), requireEl('#map-button') as HTMLButtonElement, state, () => dialogue.isOpen || menu.isOpen || phone.isOpen || services.kickDrill.isOpen || services.sparPanel.isOpen || services.fightPanel.isOpen || services.attention.isOpen),
+  map: new MapScreen(requireEl('#map'), requireEl('#map-button') as HTMLButtonElement, state, () => dialogue.isOpen || menu.isOpen || phone.isOpen || services.kickDrill.isOpen || services.sparPanel.isOpen || services.fightPanel.isOpen || services.rapPanel.isOpen || services.attention.isOpen),
   input,
   phone,
   audio: new CityAudio(requireEl('#sound-button') as HTMLButtonElement),
@@ -350,7 +352,7 @@ const reviewAgenda = (): void => {
   reviewedAt = now;
   const s = state.snapshot;
   const position = { location: state.locationId, x: state.position.x, y: state.position.y, offMap: state.offMap ?? undefined };
-  const input = { now, job: s.job ?? null, study: s.study!, household: s.household!, phone: s.phone!, stories: s.stories ?? {}, tickets: s.tickets ?? [], parish: s.parish };
+  const input = { now, job: s.job ?? null, study: s.study!, household: s.household!, phone: s.phone!, stories: s.stories ?? {}, tickets: s.tickets ?? [], parish: s.parish, rap: s.rap, circles: s.circles };
   const r = fresh ? review(s.agenda!, { ...input, position }, { now, job: input.job, study: input.study, household: input.household, money: s.money, wardrobe: s.wardrobe, social: s.social ?? {}, fitness: s.fitness! }) : { agenda: s.agenda!, due: [], missed: [], progress: [] };
   if (fresh) state.setAgenda(r.agenda);
   // MAP-07b: las faltas se apuntan (y restan reputación) después de la revisión: missedBetween mira el contrato sin

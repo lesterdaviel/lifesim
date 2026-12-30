@@ -48,6 +48,8 @@ import { BIKE_SHARE_FARE } from '../data/bikeShare';
 import { emptyArcade, type ArcadeState } from '../systems/ArcadeLeague';
 import { emptyOutfits, type OutfitState } from '../systems/Outfits';
 import { emptySports, type SportsState } from '../systems/SportsLeague';
+import { emptyRap, type RapState } from '../systems/Rap';
+import { emptyCircles, type CirclesState } from '../systems/Circles';
 import { emptyPhotos, type PhotoState } from '../systems/Photos';
 import { addEntries, diaryFromGatherings, diaryFromJobChange, diaryFromProjects, emptyDiary, type Diary, type NewDiaryEntry } from '../systems/Diary';
 import { buildBiography, endsAtAge, lifeEndEntry, parseLifeMode, type Biography, type LifeMode } from '../systems/Biography';
@@ -230,6 +232,10 @@ export class GameState extends Phaser.Events.EventEmitter {
   private _sports: SportsState | undefined;
   /** FUN-09 · el álbum de la Cámara y los retos de fotografía (systems/Photos). Sin fotos, el snapshot no lleva la clave. */
   private _photos: PhotoState | undefined;
+  /** «A ras de suelo» (systems/Rap). Sin haber participado, el snapshot no lleva la clave. */
+  private _rap: RapState | undefined;
+  /** A quién conoces (systems/Circles). Sin nada que recordar, el snapshot no lleva la clave. */
+  private _circles: CirclesState | undefined;
   /** VID-13 · edad y etapa (systems/LifeStage). Siempre definido: se serializa siempre. */
   private _lifeStage: LifeStageState;
   /** VID-14 · modo de vida y cierre (systems/Biography). Sin la clave: 'free' y sin cerrar. */
@@ -394,6 +400,8 @@ export class GameState extends Phaser.Events.EventEmitter {
     this._outfits = initial.outfits === undefined ? undefined : structuredClone(initial.outfits);
     this._sports = initial.sports === undefined ? undefined : structuredClone(initial.sports);
     this._photos = initial.photos === undefined ? undefined : structuredClone(initial.photos);
+    this._rap = initial.rap === undefined ? undefined : structuredClone(initial.rap);
+    this._circles = initial.circles === undefined ? undefined : structuredClone(initial.circles);
     // Sin la clave (partida anterior a VID-13): 25 años, y los 7 días cuentan desde hoy.
     this._lifeStage = parseLifeStage(initial.lifeStage, initial.day);
     this._lifeMode = parseLifeMode(initial.lifeMode);
@@ -674,6 +682,24 @@ export class GameState extends Phaser.Events.EventEmitter {
 
   set photos(s: PhotoState) {
     this._photos = structuredClone(s);
+  }
+
+  // «A ras de suelo» · los turnos en el corro (systems/Rap).
+  get rap(): RapState {
+    return structuredClone(this._rap ?? emptyRap());
+  }
+
+  set rap(s: RapState) {
+    this._rap = structuredClone(s);
+  }
+
+  // A quién conoces · el turno guardado y las noches ajenas (systems/Circles).
+  get circles(): CirclesState {
+    return structuredClone(this._circles ?? emptyCircles());
+  }
+
+  set circles(s: CirclesState) {
+    this._circles = structuredClone(s);
   }
 
   /** Apunta lo confirmado; nada nuevo (ids ya apuntados), ni copia ni aviso. */
@@ -1946,6 +1972,8 @@ export class GameState extends Phaser.Events.EventEmitter {
       ...(this._outfits === undefined ? {} : { outfits: structuredClone(this._outfits) }),
       ...(this._sports === undefined ? {} : { sports: structuredClone(this._sports) }),
       ...(this._photos === undefined ? {} : { photos: structuredClone(this._photos) }),
+      ...(this._rap === undefined ? {} : { rap: structuredClone(this._rap) }),
+      ...(this._circles === undefined ? {} : { circles: structuredClone(this._circles) }),
       lifeStage: { ...this._lifeStage },
       // Sin la clave se lee 'free': sólo se escribe 'full' (así un guardado en 'free' no cambia).
       ...(this._lifeMode === 'full' ? { lifeMode: this._lifeMode } : {}),

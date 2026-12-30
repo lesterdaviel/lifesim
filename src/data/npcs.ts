@@ -403,6 +403,11 @@ const DEFS: readonly NpcDef[] = [
     earrings: '#d8d8d8',
     lines: ['Dale, vamos a ver qué plan sale hoy.'],
   },
+  // «A ras de suelo» (data/rap.ts): la presentadora y los tres MC. Sólo están en el corro, siempre con la misma cara.
+  { id: 'vela', name: 'Vela', cloth: '#7a5aa0', clothDark: '#5c4379', hair: '#b8552f', skin: '#e2b48c', trousers: '#2b2d33', longHair: true, earrings: '#e8c86a', lines: ['A ras de suelo, sin tarima. Así se oye mejor.'] },
+  { id: 'tiza', name: 'Tiza', cloth: '#d8d2c4', clothDark: '#b3ab9a', hair: '#2a2430', skin: '#b98462', trousers: '#4a4f5c', cap: '#3f5d78', lines: ['Yo me voy fijando. Luego lo digo.'] },
+  { id: 'errata', name: 'Errata', cloth: '#c0453c', clothDark: '#94332c', hair: '#1f1a15', skin: '#96654a', trousers: '#2f3a52', glasses: 'clear', lines: ['Casi todas las palabras traen otra dentro.'] },
+  { id: 'nudo', name: 'Nudo', cloth: '#2f5444', clothDark: '#223f33', hair: '#6b5a3f', skin: '#f0caa8', trousers: '#6a6d75', facialHair: 'beard', lines: ['Cuatro pulsos y en el cuarto rematas.'] },
 ];
 
 const BY_ID = new Map(DEFS.map((npc) => [npc.id, npc]));

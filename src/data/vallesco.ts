@@ -399,6 +399,15 @@ const POINTS: Readonly<Record<string, PointDef>> = {
   PARK_BENCH_03: p(45, 51, 'seat', 'down'), PARK_BENCH_04: p(53, 51, 'seat', 'down'),
   PARK_TALK_01: p(49, 53, 'meet', 'right'), PARK_TALK_02: p(57, 53, 'meet', 'left'),
   PARK_WAIT_01: p(38, 51, 'wait', 'down'),
+  // «A ras de suelo» (data/streetActs.ts 'corro-olmo'), entre los bancos y la pista: los MC frente a frente al norte del
+  // paseo, Vela a un lado y el público en semicírculo, con el paseo libre para entrar. CORRO_CEDE: donde espera el MC que
+  // deja su sitio. Nadie más va a estos puntos.
+  CORRO_HOST: p(59, 51, 'meet', 'left'), CORRO_MC_A: p(55, 51, 'meet', 'right'), CORRO_MC_B: p(57, 51, 'meet', 'left'),
+  CORRO_PUB_01: p(58, 50, 'meet', 'down'), CORRO_PUB_02: p(54, 53, 'meet', 'up'), CORRO_PUB_03: p(55, 53, 'meet', 'up'),
+  CORRO_PUB_04: p(59, 53, 'meet', 'up'), CORRO_PUB_05: p(55, 50, 'meet', 'down'), CORRO_PUB_06: p(56, 54, 'meet', 'up'),
+  CORRO_PUB_07: p(59, 50, 'meet', 'down'), CORRO_PUB_08: p(57, 54, 'meet', 'up'), CORRO_PUB_09: p(57, 50, 'meet', 'down'),
+  CORRO_PUB_10: p(58, 54, 'meet', 'up'), CORRO_CEDE: p(56, 53, 'meet', 'up'),
+  'corro-w': p(55, 52, 'path'), 'corro-m': p(57, 52, 'path'), 'corro-e': p(59, 52, 'path'),
   // Escaparates de la Calle Mayor: quien pasea se para a mirar (norte, mirando arriba; sur, abajo).
   FASHION_WINDOW_01: p(3, 16, 'interact', 'up'), FASHION_WINDOW_02: p(9, 16, 'interact', 'up'),
   HAIR_WINDOW: p(13, 16, 'interact', 'up'), PHARMACY_WINDOW: p(20, 16, 'interact', 'up'),
@@ -538,6 +547,10 @@ const LINKS: readonly Link[] = [
   ['plazuela-a', 'plazuela-3'], ['PLAZUELA_BENCH_01', 'plazuela-a'], ['PLAZUELA_BENCH_02', 'plazuela-a'], ['PLAZUELA_BENCH_03', 'METRO_PLAZUELA_BENCH'],
   ['plazuela-b', 'METRO_PLAZUELA_BENCH'], ['PLAZUELA_BENCH_04', 'plazuela-b'],
   ['PARK_TALK_01', 'park-b2'], ['PARK_TALK_02', 'park-b2'], ['PARK_WAIT_01', 'park-w'],
+  ...chain('park-b2', 'corro-w', 'corro-m', 'corro-e', 'PARK_COURT'),
+  ['CORRO_MC_A', 'corro-w'], ['CORRO_PUB_05', 'corro-w'], ['CORRO_PUB_06', 'corro-w'], ['CORRO_PUB_02', 'corro-w'], ['CORRO_PUB_03', 'corro-w'], ['CORRO_CEDE', 'corro-w'],
+  ['CORRO_MC_B', 'corro-m'], ['CORRO_PUB_09', 'corro-m'], ['CORRO_PUB_01', 'corro-m'], ['CORRO_PUB_08', 'corro-m'], ['CORRO_PUB_10', 'CORRO_PUB_08'],
+  ['CORRO_HOST', 'corro-e'], ['CORRO_PUB_07', 'corro-e'], ['CORRO_PUB_04', 'corro-e'],
   ['FASHION_WINDOW_01', 'mayor-06'], ['FASHION_WINDOW_02', 'mayor-06'], ['SUPER_WINDOW', 'mayor-06'],
   ['HAIR_WINDOW', 'mayor-14'], ['PHARMACY_WINDOW', 'mayor-19'], ['FRUIT_WINDOW', 'mayor-23'],
   ['LAUNDRY_WINDOW', 'mayor-56'], ['BANK_WINDOW', 'mayor-64'],
@@ -720,7 +733,10 @@ const WIDE: LocationDef = { ...WIDENED, props: [...WIDENED.props, ...MEDIAN, at(
 // libres de la acera del Carmen a la derecha de la columna de altavoces, con sitio a su derecha para quien atiende.
 export const VALLESCO: LocationDef = {
   ...WIDE,
-  props: [...WIDE.props, ...dress(WIDE)],
+  // El cartel de «A ras de suelo», a la entrada del parque desde casa: con E dice la próxima cita (systems/PopUps.posterLines).
+  // Va después de vestir la calle para no mover el micromobiliario que ya hay.
+  props: [...WIDE.props, ...dress(WIDE), at('sandwich-board', 41, 58)],
+  inspects: [...(WIDE.inspects ?? []), { tx: 41, ty: 58, name: 'Cartel · A ras de suelo', lines: ['Un corro de rimas junto a la pista, sin tarima y con turno para quien quiera probar.'], popup: 'a-ras-de-suelo' }],
   finish: 'hd04',
   stallAnchors: [{ id: 'carmen.acera.stall.01', tx: 97, ty: 53, type: 'stall', capacity: 2 }],
 };

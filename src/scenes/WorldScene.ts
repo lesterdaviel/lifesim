@@ -22,7 +22,7 @@ import { comfortNow } from '../config/comfort';
 import { BUDGETS, type Budget } from '../config/budgets';
 import { Ambience } from '../world/Ambience';
 import { PROPS } from '../world/tiles';
-import { crowdLevel, metroLevel, mix, terraceEmitters, vehicleLevel, type Emitter } from '../systems/Soundscape';
+import { beatLevel, crowdLevel, metroLevel, mix, terraceEmitters, vehicleLevel, type Emitter } from '../systems/Soundscape';
 import { ClosedSigns } from '../world/ClosedSigns';
 import { Traffic } from '../systems/Traffic';
 import { injure, injuryPace, type Feet } from '../systems/VehicleHit';
@@ -54,7 +54,7 @@ import { personFrame, personTexture, showPerson } from '../world/TextureFactory'
 import { HUNGRY_TO_TRAIN, KIND_OF, MIN_HUNGER_TO_TRAIN, afterLine, buildOf, practiceMma, summary, train, quote, settle, type Intensity } from '../systems/Fitness';
 import { ACADEMIES, getAcademy } from '../data/academies';
 import { charge, NO_MEMBERSHIP, settlePlan } from '../systems/Academy';
-import { formatDate } from '../systems/Calendar';
+import { formatDate, weekIndex } from '../systems/Calendar';
 import { applyDrill, BELTS, coachLines, createDrill, drillDone, EXAM_PASS, KICK_ORDER, kickPhase, kickTotal, PUNCH_OF, START_TKD, STEP_ORDER, startKick, stepDrill, summarize, type Drill, type Kick, type Strike } from '../systems/Taekwondo';
 import { kickPose } from '../world/HumanArt';
 import { createBout, DRILL_LABEL, slotsOf, stepBout, type Bout, type Drill as MmaDrill, type MoveId, type Style } from '../systems/Sparring';
@@ -104,7 +104,7 @@ import { nextRestock, onShift, placeRestock as placeRestockTask, serveRunner as 
 import { getGarment, getStore } from '../data/retail';
 import { CHARACTERS, type CharacterDef } from '../data/characters';
 import { catchUp, characterDay, committedAt, routineFor, whereabouts, type RoutinePicker, type Whereabouts } from '../systems/Characters';
-import { effectiveDef, forcedFor, isWithdrawn, type NpcLifeState } from '../systems/NpcAging';
+import { effectiveDef, forcedFor, isWithdrawn, outingStatus, type NpcLifeState } from '../systems/NpcAging';
 import { STORIES } from '../data/saraStory';
 import { GUIDE, ONBOARD, TOUR } from '../data/tour';
 import { foundMarkOf, freeBetween, onboardStage, shiftClash, type GuideMode } from '../systems/Agenda';
@@ -148,7 +148,15 @@ import { offCamera, settleNamed, type StuckWatch } from '../systems/Recovery';
 import { lodOf, updateDue, type LodStamp, type SimLod } from '../systems/NpcVitality';
 import { pickTarget, tileAhead, wallBetween, type Candidate as PickCandidate } from '../systems/Interaction';
 import { PlayerInput } from '../systems/PlayerInput';
-import { eventClosedLine, eventGossip, stallVendors } from '../systems/PopUps';
+import { activePopUp, eventClosedLine, eventGossip, posterLines, stallVendors } from '../systems/PopUps';
+import { POPUPS } from '../data/popups';
+import { CORRO_CEDE, HOST, RAP_CAST, RAP_LINES, RIVAL_STYLE } from '../data/rap';
+import { answer, COUNT, crowdOf, exchange, explainTurn, isExtra, isOver, markOf, openBattle, pointsOf, pulsesAt, RAP, rivalOf, scoreOf, settleBattle, sidesOf, startBattle, stepCount, tapText, verdictOf, type Battle, type Count } from '../systems/Rap';
+import { BEAT_MS } from '../audio/beat';
+import { INTRO, RESERVE_LINES, VELA_DELTA, VELA_NOTES, type VelaDelta } from '../data/circles';
+import { HOST_NPC } from '../data/rapCareer';
+import { answerReserve, cancelReserve, forgive, greetText, nightLine, reserveDate, reserveToday, settleNights, settleReserve, summaryText } from '../systems/Circles';
+import { CorroView } from '../world/CorroView';
 import { isOpen as isStallOpen } from '../systems/PlayerStall';
 import { PLAYER_STALL } from '../data/playerStall';
 import { recordTransitionError } from '../systems/VenueAudit';
@@ -156,7 +164,7 @@ import { Character, activityAt } from '../entities/Character';
 import { Crowd, profileFor, type Agent, type Clock } from '../systems/Crowd';
 import { staffState } from '../systems/StoreKnowledge';
 import { crowdBudget, StreetLife, streetProfileFor, type Walker as StreetWalker } from '../systems/StreetLife';
-import { working as workingAct } from '../systems/StreetActs';
+import { actsOf, working as workingAct } from '../systems/StreetActs';
 import { chatLine, memoryKey, openingFor, thanksLine } from '../systems/StreetSurvival';
 import { closedLines, isOpen, placeForInterior, placeInfo, placeOfPoint, REFUSED_LINE, type PlaceInfo } from '../systems/Places';
 import { canEnter, valueIn, zoneOf as reputationZone } from '../systems/Reputation';
@@ -287,7 +295,7 @@ type Interactable =
   | { kind: 'npc'; sprite: Phaser.GameObjects.Sprite; def: NpcDef; lines?: () => readonly string[] }
   | { kind: 'portal'; x: number; y: number; portal: PortalDef }
   // `stallDesk`: el tablón donde se alquila tu puesto del Rastro; `own`: tu puesto, mientras el Rastro está en marcha (CAS-09).
-  | { kind: 'inspect'; x: number; y: number; name: string; lines: readonly string[]; board?: { tx: number; ty: number }; venue?: string; stallDesk?: string; own?: true; collection?: true }
+  | { kind: 'inspect'; x: number; y: number; name: string; lines: readonly string[]; board?: { tx: number; ty: number }; venue?: string; stallDesk?: string; own?: true; collection?: true; popup?: string }
   // `vendor`: el ancla de un puesto del rastro que vende (systems/PopUps.stallVendors, CAS-03); sólo mientras está en marcha.
   | { kind: 'terminal'; x: number; y: number; name: string; catalog: string; place?: string; serves?: TerminalDef['serves']; staff?: string; vendor?: string }
   | { kind: 'rack'; x: number; y: number; rack: RackDef; vendor?: string }
@@ -390,6 +398,8 @@ function facingTo(from: Vec2, to: Vec2): Facing {
 }
 
 type Keys = Record<string, Phaser.Input.Keyboard.Key>;
+/** Las teclas que rematan en el corro (la E, y las que avanzan un diálogo); con el dedo, el botón de acción. */
+const TAP_KEYS = ['interact', 'advance', 'advanceAlt'] as const;
 const DIGITS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'] as const;
 
 /** A dónde lleva un portal y, si lleva un rato, cuánto: se ve antes de cruzarlo. */
@@ -646,6 +656,15 @@ export class WorldScene extends Phaser.Scene {
   private engineBodies: Phaser.GameObjects.Zone[] = [];
   /** Mirando un evento: la cámara encuadra el corro hasta que el jugador se mueve. */
   private watching = false;
+  /** El corro de rimas de aquí (data/streetActs.ts `crew`), si lo hay, y si estaba en marcha el fotograma anterior. */
+  private corro: CorroView | null = null;
+  private corroOpen = false;
+  /**
+   * Tu turno en el corro (systems/Rap): quién ha cedido el sitio, desde dónde entraste y en qué punto va. `pick`: la
+   * réplica elegida que espera su remate; `count`: la entrada en marcha, y `tap`, cuándo se tocó; `reactAt`: desde cuándo se
+   * ve la respuesta del corro. `free`: sin compás.
+   */
+  private rap: { battle: Battle; free: boolean; yields: number; dir: number; from: Vec2; ready: boolean; pick: number | null; count: Count | null; tap: number | null; reactAt: number | null; releasing: boolean } | null = null;
   /** Sentado: en qué asiento (data/seating.ts) y desde dónde se sentó, que es a donde vuelve al levantarse. */
   private seatedOn: { seat: Seat; from: Vec2 } | null = null;
   /** Asientos que un personaje con nombre ocupa o a los que va ahora mismo: el jugador no se sienta ahí. */
@@ -886,7 +905,7 @@ export class WorldScene extends Phaser.Scene {
     for (const item of def.inspects ?? []) {
       // Encima de un tablón del barrio (PropDef.board) lo sirve su menú (Menus.openBoard: «Carteles», puesto).
       if (def.props.some((p) => p.tx === item.tx && p.ty === item.ty && PROPS[p.kind].board)) continue;
-      this.interactables.push({ kind: 'inspect', x: item.tx * TILE + TILE / 2, y: item.ty * TILE + TILE / 2, name: item.name, lines: item.lines, venue: item.venue, stallDesk: item.stallDesk, collection: item.collection });
+      this.interactables.push({ kind: 'inspect', x: item.tx * TILE + TILE / 2, y: item.ty * TILE + TILE / 2, name: item.name, lines: item.lines, venue: item.venue, stallDesk: item.stallDesk, collection: item.collection, popup: item.popup });
     }
     // Las papeleras (PropDef.waste), de cualquier tipo: se miran como un cartel.
     for (const p of def.props) {
@@ -1051,7 +1070,13 @@ export class WorldScene extends Phaser.Scene {
     this.litterView = this.street ? new LitterView(this, this.street.litter) : null;
     // Donde se juega un partido, la gente del local es la grada: reacciona a lo que pasa en el campo (systems/StandLife).
     const stand = this.matchView ? this.standHook() : null;
-    this.crowdViews = [this.crowd, this.street].filter((c) => c !== null).map((c) => new CrowdView(this, c, weather, c === this.street, hourNow, (x, y) => isStandable(def, x, y), c === this.crowd ? stand : null));
+    // Un corro de rimas en la calle mueve a su gente por el mismo gancho (world/CorroView).
+    const crew = this.street ? actsOf(def.id).find((a) => a.crew) : undefined;
+    this.corro = crew ? new CorroView(def, crew, this.reducedMotion) : null;
+    this.corroOpen = false;
+    this.rap = null;
+    this.below = 0;
+    this.crowdViews = [this.crowd, this.street].filter((c) => c !== null).map((c) => new CrowdView(this, c, weather, c === this.street, hourNow, (x, y) => isStandable(def, x, y), c === this.crowd ? stand : this.corro));
     // Lo que pasa en sitios escondidos algunas noches (data/streetEvents.ts): su corro es gente como la de la calle.
     this.streetEvents = STREET_EVENTS.filter((e) => e.location === def.id).map((e) => new StreetEventView(this, def, e, weather));
     this.crowdViews.push(...this.streetEvents.map((e) => e.crowd));
@@ -1225,10 +1250,16 @@ export class WorldScene extends Phaser.Scene {
           return c.length >= 3 ? { accept: c[0].label, later: c[1].label, decline: c[c.length - 1].label } : { accept: c[0].label, decline: c[1].label };
         }
         const { state: st } = this.services;
+        // El turno que te guarda Vela (systems/Circles): se contesta o se anula desde su hilo.
+        const reserve = npc === HOST_NPC ? st.circles.reserve : undefined;
+        if (reserve) return reserve.status === 'offered' ? { accept: RESERVE_LINES.accept, decline: RESERVE_LINES.decline } : { cancel: true };
         const home = homeOffer(npc, st.social[npc], HOMES.find((h) => h.id === st.housing.home), st.socialEvents);
         return { cancel: this.storyOf(npc)?.plan?.status === 'pending', ...home };
       },
       planLine: (npc) => {
+        const { state: st } = this.services;
+        const reserve = npc === HOST_NPC ? st.circles.reserve : undefined;
+        if (reserve?.status === 'accepted') return summaryText(reserve, st.day);
         const story = this.storyOf(npc);
         const def = STORIES[npc];
         return story && def ? planSummary(story, def, this.services.state.day) ?? undefined : undefined;
@@ -1336,6 +1367,24 @@ export class WorldScene extends Phaser.Scene {
       this.inspector?.destroy();
       this.inspector = null;
     });
+    // Pausar o perder el foco en plena entrada del corro la vuelve a empezar, sin puntuar.
+    this.focused = true;
+    const onBlur = (): void => {
+      this.focused = false;
+      this.stopCount();
+    };
+    const onFocus = (): void => {
+      this.focused = true;
+    };
+    this.game.events.on(Phaser.Core.Events.BLUR, onBlur);
+    this.game.events.on(Phaser.Core.Events.FOCUS, onFocus);
+    this.events.on(Phaser.Scenes.Events.PAUSE, this.stopCount, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.game.events.off(Phaser.Core.Events.BLUR, onBlur);
+      this.game.events.off(Phaser.Core.Events.FOCUS, onFocus);
+      this.events.off(Phaser.Scenes.Events.PAUSE, this.stopCount, this);
+      this.services.rapPanel.close();
+    });
   }
 
   private dressedAt = 0;
@@ -1415,7 +1464,8 @@ export class WorldScene extends Phaser.Scene {
     pumpPeopleFine(this.cameras.main.fadeEffect.isRunning || time - this.time.startTime < FINE_ENTRY_MS ? FINE_BAKE_ENTRY_MS : FINE_BAKE_MS);
 
     // Tras un salto (dormir, un turno, el metro) el reloj espera a que se lea lo que ha pasado; sin nada abierto, sigue.
-    if (clock.isHeld && !dialogue.isOpen && !menu.isOpen && !this.leaving) clock.release();
+    // En tu turno del corro de rimas, también entre pregunta y pregunta.
+    if (clock.isHeld && !dialogue.isOpen && !menu.isOpen && !this.leaving && !this.rap) clock.release();
     // Cerrado el menú de quien atiende (y sin nada más abierto), vuelve a lo suyo.
     if (this.offerTalk && !menu.isOpen && !dialogue.isOpen) {
       this.offerTalk = false;
@@ -1539,10 +1589,14 @@ export class WorldScene extends Phaser.Scene {
     if (this.street) this.street.budget = crowdBudget(this.street.budget, this.frameMs);
     this.street?.update(delta, this.clockNow(), this.playerTile());
     this.worksTick();
+    this.updateCorro(time);
     for (const view of this.crowdViews) view.sync(time);
     this.litterView?.sync();
     for (const view of this.serviceViews) view.sync(time);
-    if (this.street) this.shouts?.sync(this.street.shoutsNow());
+    // Con el aviso de la E encima de alguien, la frase del corro sube un tile: no se pisan.
+    const lift = this.prompt.visible ? 1 : 0;
+    const said = this.corro?.line(this.street?.agents ?? [], { x: this.player.x / TILE - 0.5, y: this.player.y / TILE - 1 }) ?? [];
+    if (this.street) this.shouts?.sync([...said.map((s) => ({ who: { x: s.who.x, y: s.who.y - lift }, text: s.text, verse: true })), ...this.street.shoutsNow()]);
     // Se acaba el turno (cierra el local, se va el camarero) con el jugador esperando a la mesa: nadie vendrá.
     // Se mira cada frame, también con el menú de la mesa abierto (es «en vivo»: el mundo sigue): se cierra ese
     // menú, se cierra su cuenta como al levantarse (lo comido se paga) y sigue sentado, sin servicio. Comiendo, acaba su plato.
@@ -1678,6 +1732,10 @@ export class WorldScene extends Phaser.Scene {
     }
     if (this.viewfinder) {
       this.updateViewfinder(time, delta);
+      return;
+    }
+    if (this.rap) {
+      this.updateRap(time);
       return;
     }
     if (this.court) {
@@ -1870,6 +1928,8 @@ export class WorldScene extends Phaser.Scene {
       map: Phaser.Input.Keyboard.KeyCodes.M,
       phone: Phaser.Input.Keyboard.KeyCodes.P,
     }) as Keys;
+    // El remate del corro: la hora de la primera pulsación, no la del fotograma que la lee (systems/Rap.stepCount).
+    for (const name of TAP_KEYS) this.keys[name].on('down', (key: Phaser.Input.Keyboard.Key) => this.tapCount(key.timeDown));
   }
 
   /** Sólo el teclado: andar con teclas (el stick entra aparte, analógico, en Player.move). */
@@ -2052,6 +2112,7 @@ export class WorldScene extends Phaser.Scene {
     if (now === this.phoneMinute) return;
     this.phoneMinute = now;
     this.gatheringTick(now);
+    this.circleTick(now);
     const slot = Math.floor(now / INIT_SLOT);
     // Al llegar a la escena no se recuperan las franjas de antes: nadie escribe de golpe al cargar.
     if (this.phoneSlot < 0) this.phoneSlot = slot;
@@ -2062,6 +2123,71 @@ export class WorldScene extends Phaser.Scene {
     this.phoneSlot = slot;
     if (result.phone !== phone) this.applyPhone(result);
     if (fresh) this.storyPhone(now);
+  }
+
+  /** A quién conoces · una vez por minuto de juego (systems/Circles): el turno que guarda Vela y las noches ya pasadas de otros. */
+  private circleTick(now: number): void {
+    // Con tu turno del corro en marcha, al acabar.
+    if (this.rap) return;
+    const { state } = this.services;
+    const before = state.circles;
+    const { job, study } = state;
+    const vela = state.socialOf(HOST_NPC);
+    const out = settleReserve(before, now, {
+      rap: state.rap, contact: vela.contactExchanged, trust: vela.trust,
+      free: (day, from, until) => freeBetween(job, study, day, from, until) && !this.storyBooked(HOST_NPC, day, from, until),
+      rain: (day, hour) => weatherAt(day, hour).rain,
+    });
+    const next = settleNights(out.state, characterDay(now), state.npcLife);
+    if (next === before) return;
+    state.circles = next;
+    if (out.delta) this.velaNote(out.delta);
+    for (const text of out.mail) state.setPhone(postMessage(state.phone, HOST_NPC, 'them', text, now), [{ npc: HOST_NPC, text, plan: true }]);
+    this.persistSoon();
+  }
+
+  /** Lo que mueve tu relación con Vela, con su recuerdo. La primera vez que haces algo en el corro te da su número. */
+  private velaNote(what: VelaDelta): void {
+    const { state } = this.services;
+    const moment = { day: state.day, hour: state.hour, minute: state.minute };
+    const before = state.socialOf(HOST_NPC);
+    const delta = VELA_DELTA[what];
+    let after = applyDelta(before, { friendship: delta.friendship, attraction: 0, trust: delta.trust, romance: 0, mood: 0 });
+    const note = VELA_NOTES[what];
+    if (note) after = noteSocialMemory(after, { kind: 'SHARED_EVENT', outcome: what === 'missed' ? 'negative' : 'positive', ...moment, note });
+    if (what === 'turno' || what === 'animo') after = grantContact({ ...after, encounters: after.encounters + 1 }, moment, 'te dio su número en el corro');
+    state.setSocialProfile(HOST_NPC, after);
+    if (!before.contactExchanged && after.contactExchanged) this.services.phone.notify(HOST_NPC, 'Vela te ha dado su número, para avisarte de otras ediciones.');
+  }
+
+  /** Contestar o anular el turno guardado desde el hilo de Vela. Devuelve si era eso. */
+  private phoneReserve(action: PhoneActionId, now: number): boolean {
+    const { state } = this.services;
+    const reserve = state.circles.reserve;
+    const cancel = action === 'cancel-plan' && reserve?.status === 'accepted';
+    if (!cancel && !((action === 'accept-invite' || action === 'decline-invite') && reserve?.status === 'offered')) return false;
+    const yes = action === 'accept-invite';
+    const out = cancel ? cancelReserve(state.circles, state.day) : answerReserve(state.circles, yes, state.day);
+    state.circles = out.state;
+    if (out.delta) this.velaNote(out.delta);
+    const mine = cancel ? RESERVE_LINES.cancel : yes ? RESERVE_LINES.accept : RESERVE_LINES.decline;
+    state.setPhone(postMessage(postMessage(state.phone, HOST_NPC, 'me', mine, now), HOST_NPC, 'them', out.reply, now + 1), [{ npc: HOST_NPC, text: out.reply, plan: true }]);
+    this.persistSoon();
+    return true;
+  }
+
+  /** Quien te presentan en una quedada (data/circles.ts INTRO): su número y su recuerdo, una vez. Lo que dice, o null si no toca. */
+  private introduce(by: string, plan: string): string | null {
+    if (by !== INTRO.by || plan !== INTRO.plan) return null;
+    const { state } = this.services;
+    const w = this.characters.find((c) => c.def.npc === INTRO.npc)?.now;
+    if (!w || w.inside || w.location !== state.locationId) return INTRO.absent;
+    const moment = { day: state.day, hour: state.hour, minute: state.minute };
+    const before = state.socialOf(INTRO.npc);
+    const closer = noteSocialMemory(applyDelta({ ...before, encounters: before.encounters + 1 }, { ...INTRO.social, attraction: 0, romance: 0, mood: 0 }), { kind: 'SHARED_EVENT', outcome: 'positive', ...moment, note: INTRO.note });
+    state.setSocialProfile(INTRO.npc, grantContact(closer, moment, INTRO.note));
+    if (!before.contactExchanged) this.services.phone.notify(INTRO.npc, 'Te ha dado su número. Ya podéis escribiros.');
+    return INTRO.hello;
   }
 
   /** VID-05 · Una vez por minuto de juego, sólo si hay quedadas abiertas o en marcha (systems/HomeGathering.tickGatherings). */
@@ -2171,6 +2297,7 @@ export class WorldScene extends Phaser.Scene {
     const { state } = this.services;
     const now = Math.floor(this.absMinute());
     if (action === 'invite-home' || action === 'cancel-gathering') return this.phoneGathering(npc, action, now);
+    if (npc === HOST_NPC && this.phoneReserve(action, now)) return;
     // Cancelar por el móvil el plan quedado con su historia (una visita a casa): las mismas reglas que cancelar uno del móvil.
     if (action === 'cancel-plan' && !activePlan(state.phone, npc, now) && this.storyOf(npc)?.plan?.status === 'pending') {
       const profile = state.socialOf(npc);
@@ -2301,6 +2428,11 @@ export class WorldScene extends Phaser.Scene {
         const def = CHARACTERS.find((c) => c.npc === npc);
         return !def || !committedAt(def, day, minute, this.rainyDay(day));
       },
+      comes: (npc, day) => {
+        const { npcLife } = this.services.state;
+        const outing = CHARACTERS.find((c) => c.npc === npc)?.routines.find((r) => r.outing && r.days.includes(weekIndex(day)))?.outing;
+        return !!outing && outingStatus(outing, day, npcLife) === 'kept';
+      },
     };
   }
 
@@ -2315,7 +2447,9 @@ export class WorldScene extends Phaser.Scene {
       const p = plan?.status === 'pending' && plan.day === day ? def.plans[plan.id] : undefined;
       if (p && minuteOf(p.from) < until && from < minuteOf(p.until) + (p.talk?.minutes ?? 0)) return true;
     }
-    return false;
+    // Ni encima del turno que te guarda Vela (systems/Circles).
+    const reserve = npc === HOST_NPC ? null : reserveDate(this.services.state.circles);
+    return !!reserve && reserve.day === day && reserve.from < until && from < reserve.until;
   }
 
   /** Si ese día llueve por la mañana: lo que decide una rutina de lluvia o cancelar un plan de fuera. */
@@ -2335,7 +2469,7 @@ export class WorldScene extends Phaser.Scene {
       // SIM-05 · el compañero de piso: su rutina de convivencia, fijada por día (systems/Roommate.routineId).
       // BIO-03b · y, sin él, la de su edad (NpcAging.forcedFor); sin ninguno de los dos, la del calendario.
       const roommate = this.services.state.roommate;
-      if (!roommate && !npcLife?.npcs[def.npc]) return undefined;
+      if (!roommate && !npcLife) return undefined;
       return (day) => routineFor(def, day, { rainy: this.rainyDay(day), forced: forcedFor(def.npc, day, { roommate, npcLife }) });
     }
     const today = characterDay(now);
@@ -2535,6 +2669,7 @@ export class WorldScene extends Phaser.Scene {
       const out = keepTalk(this.storyOf(npc)!, before, def, at, i);
       if (!out) return;
       this.saveStory(npc, out.story, out.profile);
+      const met = this.introduce(npc, out.story.plan!.id);
       // Una clave por quedada: el bienestar no se suma dos veces (LIFE-02, GameState.addMood).
       if (out.wellbeing) state.addMood(out.wellbeing, `social:story:${npc}:${at.day}`);
       const paid = state.money >= talk.cost;
@@ -2544,6 +2679,7 @@ export class WorldScene extends Phaser.Scene {
       this.persist();
       this.startTalk(sprite);
       dialogue.start(name, [
+        ...(met ? [met] : []),
         ...out.reply,
         talk.cost === 0 ? 'Se os pasa la hora sin daros cuenta.'
           : paid ? `Pagas la consumición: ${talk.cost} €. Se os pasa la hora sin daros cuenta.` : 'No te llega para tomar nada. No pasa nada: habláis igual y se os pasa la hora sin daros cuenta.',
@@ -4476,6 +4612,9 @@ export class WorldScene extends Phaser.Scene {
     for (const v of this.traffic?.vehicles ?? []) emitters.push({ layer: 'traffic', x: v.x / TILE, y: v.row + 0.5, level: vehicleLevel(v.speed, v.cruise) });
     if (this.metro) emitters.push({ layer: 'metro', level: metroLevel(this.metro.train.state) });
     this.services.audio.setMix(mix({ x: this.player.x / TILE, y: this.player.y / TILE }, emitters));
+    // La base sale del altavoz del evento en marcha, si lo tiene (data/popups.ts 'speaker').
+    const speaker = activePopUp(here, this.clockNow())?.props.find((p) => p.piece === 'speaker');
+    this.services.audio.setBeat(speaker ? beatLevel(Math.hypot(speaker.tx + 0.5 - this.player.x / TILE, speaker.ty + 0.5 - this.player.y / TILE)) : 0);
   }
 
   private idOf(item: Interactable): string {
@@ -4732,6 +4871,7 @@ export class WorldScene extends Phaser.Scene {
     else if (target.kind === 'npc' && target.sprite instanceof Character && this.bookOf(target.sprite)) this.talkBookmaker(this.bookOf(target.sprite as Character)!);
     else if (target.kind === 'emergency') this.approachEmergency(target.view);
     else if (target.kind === 'npc' && this.runnerCustomer(target.sprite)) this.serveRunner(target.sprite);
+    else if (target.kind === 'npc' && this.corroLead(target.sprite) !== null) this.talkCorro(target.sprite, this.corroLead(target.sprite)!, target.def.name, target.def.lines);
     else if (target.kind === 'npc') {
       // Personal con algo que ofrecer (la barbera, la barra): se le pide; el resto, se charla.
       const offer = this.offerOf(target.sprite);
@@ -4796,9 +4936,16 @@ export class WorldScene extends Phaser.Scene {
           const offer = state.microOffer(npcId);
           const storyLine = offer ? null : state.microLine(npcId);
           const graph = state.socialGraph;
-          const social = !offer && !storyLine && graph ? socialLineFor(graph, npcId, state.day) : null;
+          // Lo que hizo la otra noche con alguien, sin ti (systems/Circles): una vez.
+          const night = !offer && !storyLine ? nightLine(state.circles, npcId, characterDay(this.absMinute())) : null;
+          const social = !offer && !storyLine && !night && graph ? socialLineFor(graph, npcId, state.day) : null;
           if (offer) this.askMicroStory(name, offer);
           else if (storyLine) this.openDialogue(name, [storyLine]);
+          else if (night) {
+            state.circles = night.state;
+            this.persistSoon();
+            this.openDialogue(name, [night.line]);
+          }
           else if (social) {
             state.setSocialGraph(social.state);
             this.openDialogue(name, [social.line]);
@@ -4859,6 +5006,7 @@ export class WorldScene extends Phaser.Scene {
         } else chat();
       }
     }
+    else if (target.popup) this.openDialogue(target.name, [...target.lines, ...posterLines(target.popup, this.clockNow())]);
     else if (target.board) this.menus.openBoard(this.services.state.locationId, target.board.tx, target.board.ty);
     else if (target.venue) this.menus.openTickets(target.venue);
     else if (target.own) this.menus.openPlayerStall();
@@ -4904,6 +5052,279 @@ export class WorldScene extends Phaser.Scene {
     } else this.openDialogue(speaker, variant.lines);
     this.persistSoon();
     return true;
+  }
+
+  // ------------------------------------------ «A ras de suelo»: el corro de rimas (systems/Rap, data/rap)
+
+  /** Minutos desde que abrió el corro de aquí, o null si no está en marcha (ni montando, ni cerrado, ni con lluvia fuerte). */
+  private corroMinutes(): number | null {
+    const def = this.corro && activePopUp(this.services.state.locationId, this.clockNow());
+    return def && def.id === this.corro!.act.popup ? this.services.clock.minuteOfDay - def.hours[0] * 60 : null;
+  }
+
+  /** Cada fotograma: qué se ve en el corro. Si lo corta la lluvia con el jugador cerca, se dice. */
+  private updateCorro(time: number): void {
+    if (!this.corro) return;
+    const { state, announcer } = this.services;
+    const minutes = this.corroMinutes();
+    if (this.corroOpen && minutes === null) {
+      const def = POPUPS.find((p) => p.id === this.corro!.act.popup)!;
+      const r = this.corro.ringRect;
+      if (state.hour >= def.hours[0] && state.hour < def.hours[1] && Math.hypot(this.player.x - r.centerX, this.player.y - r.centerY) < 16 * TILE) announcer.queue(RAP_LINES.rain);
+    }
+    this.corroOpen = minutes !== null;
+    this.corro.update(time, state.day, minutes);
+  }
+
+  /** Quién del corro es este sprite (índice de StreetAct.pitch) si lo lleva: presentadora o MC. El público charla como cualquiera. */
+  private corroLead(sprite: Phaser.GameObjects.Sprite): number | null {
+    if (!this.corro || !(sprite instanceof Character)) return null;
+    const agent = this.crowdViews.map((v) => v.agentOf(sprite)).find((a) => a !== undefined) as StreetWalker | undefined;
+    const gig = agent?.gig;
+    return gig?.def === this.corro.act && gig.member < gig.def.crew!.audience ? gig.member : null;
+  }
+
+  /** Hablar con quien lleva el corro. Vela ofrece mirar, animar o pedir turno; el reloj espera mientras se decide. */
+  private talkCorro(sprite: Phaser.GameObjects.Sprite, member: number, name: string, line: readonly string[]): void {
+    const { state, dialogue, clock } = this.services;
+    this.startTalk(sprite);
+    const reserve = reserveToday(state.circles, state.day);
+    if (member !== HOST) return dialogue.start(name, reserve ? [RESERVE_LINES.rival, ...line] : line);
+    const host = RAP_CAST[HOST];
+    const minutes = this.corroMinutes();
+    const def = POPUPS.find((p) => p.id === this.corro!.act.popup)!;
+    // La otra noche en la Órbita, si salió (systems/Circles): lo cuenta una vez, antes de ir al grano.
+    const night = nightLine(state.circles, HOST_NPC, characterDay(this.absMinute()));
+    if (night) state.circles = night.state;
+    const first = night ? [night.line] : [];
+    if (minutes === null) return dialogue.start(host, [...first, state.hour < def.hours[0] ? RAP_LINES.before : RAP_LINES.after]);
+    const hurt = state.circles.missed !== undefined;
+    const { editions, cheered } = state.rap;
+    const played = editions[state.day];
+    const late = minutes + RAP.minutes > (def.hours[1] - def.hours[0]) * 60;
+    const options = [
+      ...(hurt ? [{ label: RESERVE_LINES.sorry, run: () => this.sayingSorry(sprite) }] : []),
+      { label: 'Mirar una ronda', run: () => this.watch(this.corro!) },
+      ...(cheered === state.day ? [] : [{ label: 'Animar al corro', run: () => this.cheerCorro() }]),
+      ...(played || late ? [] : [{ label: openBattle(state.rap, state.day) ? 'Seguir tu turno' : reserve ? RESERVE_LINES.play : 'Pedir turno', run: () => this.offerRap() }]),
+      { label: 'Seguir paseando', run: () => {} },
+    ];
+    const ask = played ? `Tu turno de hoy ya está: ${played.points ?? played.hits} contra una marca de ${played.mark ?? 2}, la de ${played.rival}. ¿Te quedas a mirar?` : hurt ? RESERVE_LINES.hurt : late ? RAP_LINES.late : reserve ? greetText(reserve, state.rap) : RAP_LINES.ask;
+    clock.hold();
+    dialogue.ask(host, [...first, ask], options.map((o) => o.label), (i) => options[i].run(), options.length - 1);
+  }
+
+  /** Pedirle perdón a Vela por el plantón, en persona: es lo que lo arregla (systems/Circles.forgive). */
+  private sayingSorry(sprite: Phaser.GameObjects.Sprite): void {
+    const { state, dialogue } = this.services;
+    const out = forgive(state.circles, state.day);
+    state.circles = out.state;
+    if (out.delta) this.velaNote(out.delta);
+    this.persist();
+    this.startTalk(sprite);
+    dialogue.start(RAP_CAST[HOST], [out.reply]);
+  }
+
+  /** Animar, una vez por edición: el público responde y Vela se queda con tu cara. No da nada más. */
+  private cheerCorro(): void {
+    const { state, announcer } = this.services;
+    if (state.rap.cheered === state.day) return;
+    state.rap = { ...state.rap, cheered: state.day };
+    this.velaNote('animo');
+    this.corro!.cheerUntil = this.time.now + 2_500;
+    announcer.queue(`${RAP_CAST[HOST]}: «${RAP_LINES.cheer}»`);
+    this.persist();
+  }
+
+  /** Antes de entrar: contra quién, qué marca pone, cómo se puntúa y si se remata al compás o sin él. */
+  private offerRap(): void {
+    const { state, dialogue, clock } = this.services;
+    const { day } = state;
+    const rival = rivalOf(day);
+    const open = openBattle(state.rap, day);
+    const lines = [
+      `Contra ${rival}. ${RIVAL_STYLE[rival].line} Su marca es ${markOf(day)} de ${RAP.max}: hay que pasarla.${open ? ` Llevas ${pointsOf(open)} en ${open.turns.length} de ${RAP.exchanges}.` : ''}`,
+      RAP_LINES.rules,
+      RAP_LINES.how,
+    ];
+    clock.hold();
+    dialogue.ask(RAP_CAST[HOST], lines, [RAP_LINES.onBeat, RAP_LINES.free, RAP_LINES.notNow], (i) => {
+      if (i < 2) this.startRap(i === 1);
+    }, 2);
+  }
+
+  /** Tu turno: un MC cede el sitio, entras andando frente al otro y el reloj espera hasta que acabes. */
+  private startRap(free: boolean): void {
+    const { state, dialogue, clock, input } = this.services;
+    const { act } = this.corro!;
+    const { rival, yields } = sidesOf(state.day);
+    if (this.rap || !this.street?.gigAt(act.id, rival) || !this.street.gigAt(act.id, yields) || !this.street.moveGig(act.id, yields, CORRO_CEDE)) {
+      dialogue.start(RAP_CAST[HOST], [RAP_LINES.missing]);
+      return;
+    }
+    const loc = getLocation(state.locationId);
+    const spot = loc.points![act.pitch[yields]];
+    const rap = { battle: openBattle(state.rap, state.day) ?? startBattle(state.day), free, yields, dir: spot.facing === 'left' ? -1 : 1, from: { x: this.player.x, y: this.player.y }, ready: false, pick: null as number | null, count: null as Count | null, tap: null as number | null, reactAt: null as number | null, releasing: false };
+    this.rap = rap;
+    this.corro!.duel = { who: HOST, text: `¡Turno nuevo! Contra ${rivalOf(state.day)}.`, u: 0, cheer: 0 };
+    clock.hold();
+    input.releaseAll();
+    this.prompt.setVisible(false);
+    const path = tilePath(loc, this.playerTile(), spot) ?? [spot];
+    this.player.startTraining(spot.tx * TILE + TILE / 2, (spot.ty + 1) * TILE, spot.facing ?? 'right', 'basket', false, false,
+      path.map((p) => ({ x: p.tx * TILE + TILE / 2, y: (p.ty + 1) * TILE })), () => {
+        if (this.rap !== rap) return;
+        rap.ready = true;
+        // En vertical el diálogo ocupa media pantalla: el corro se encuadra más arriba para que no lo tape, y como el parque
+        // está al borde del mapa, la cámara puede asomarse por debajo mientras dura (esa franja la cubre el diálogo).
+        const r = this.corro!.ringRect;
+        const v = this.cameras.main.worldView;
+        const up = v.height > v.width ? v.height * 0.12 : 0;
+        if (up) this.lookBelow(Math.max(0, r.centerY + up + v.height / 2 - this.mapHeight));
+        this.watch({ ringRect: new Phaser.Geom.Rectangle(r.x, r.y + up, r.width, r.height) });
+      });
+  }
+
+  /** Cada fotograma de tu turno sin nada abierto: pregunta el siguiente ataque, lleva la entrada o deja ver cómo cae tu réplica. */
+  private updateRap(time: number): void {
+    const r = this.rap!;
+    const { dialogue, input, rapPanel } = this.services;
+    // Entrando o volviendo a su sitio, nada responde: son un par de segundos y acaba solo.
+    if (r.releasing || !r.ready) return;
+    const over = isOver(r.battle);
+    input.setContext({ action: r.pick === null ? null : 'Rematar', back: !over, busy: true });
+    if (!over && this.corroMinutes() === null) return this.endRap(RAP_LINES.cancelled);
+    if (this.pressedAny(['cancel', 'cancelAlt']) && !over) return this.endRap(RAP_LINES.left);
+    const corro = this.corro!;
+    if (r.pick !== null) return this.countRap();
+    const n = r.battle.turns.length;
+    if (r.reactAt !== null) {
+      // Tu réplica, ya rematada: el corro responde, del murmullo al estallido, y se acaba antes de la línea siguiente.
+      const u = (time - r.reactAt) / RAP.reactMs;
+      this.player.kickFrame(Math.floor((time - r.reactAt) / (BEAT_MS / 2)) % 2 ? 0 : 7, 5 * r.dir);
+      corro.duel!.u = u;
+      if (u < 1) return;
+      r.reactAt = null;
+      rapPanel.close();
+      const s = scoreOf(r.battle, n - 1);
+      const why = explainTurn(r.battle, n - 1);
+      if (over) return this.closeRap(why);
+      corro.duel = { who: HOST, u: 0, cheer: 0 };
+      this.player.kickFrame(0, -3 * r.dir);
+      const extra = isExtra(r.battle) ? [`Empate a ${markOf(r.battle.day)}. Una réplica más, sin compás: si la devuelves entera, ganas; a medias, empate.`] : [];
+      return dialogue.start(`${RAP_CAST[HOST]} · turno ${n}: ${s.total} de ${s.max}`, [...why, ...extra]);
+    }
+    this.player.kickFrame(0, -3 * r.dir);
+    // El ataque se lee en el diálogo, no también encima del MC: un solo texto a la vez, y sin prisa.
+    const next = exchange(r.battle)!;
+    const rival = rivalOf(r.battle.day);
+    corro.duel = { who: sidesOf(r.battle.day).rival, u: 0, cheer: 0 };
+    const turn = isExtra(r.battle) ? `desempate a ${markOf(r.battle.day)}` : `${n + 1} de ${RAP.exchanges} · llevas ${pointsOf(r.battle)}, marca ${markOf(r.battle.day)}`;
+    dialogue.ask(`${rival} · ${turn}`, [...(next.before ? [next.before] : []), `«${next.attack.text}»`], [...next.options.map((o) => o.text), 'Dejar el centro'], (pick) => {
+      if (pick === next.options.length) return this.endRap(RAP_LINES.left);
+      r.pick = pick;
+      corro.duel = { who: 'player', text: next.options[pick].text, u: 0, cheer: 0 };
+      // El desempate es sólo por contenido; sin compás, el remate va solo.
+      if (r.free || n >= RAP.exchanges) this.resolveRap(true, null, false);
+    }, next.options.length);
+  }
+
+  /** La entrada: cuatro pulsos con la base (o con el reloj, si no suena) y un solo toque en el cuarto. */
+  private countRap(): void {
+    const r = this.rap!;
+    const { input, audio, rapPanel } = this.services;
+    const now = performance.now();
+    if (!r.count) {
+      // Sin foco no empieza: nadie la ve.
+      if (!this.focused) return;
+      const after = now + COUNT.leadMs;
+      r.count = { start: audio.nextBar(after) ?? after, seen: now };
+      r.tap = null;
+      rapPanel.open(`Tu remate · ${r.battle.turns.length + 1} de ${RAP.exchanges}`, this.rapScore());
+    }
+    const touched = input.pressedAt('interact');
+    if (touched !== null) this.tapCount(touched);
+    // Gasta las pulsaciones leídas: que no cierren luego lo que diga Vela.
+    for (const name of TAP_KEYS) this.pressedAny([name]);
+    const step = stepCount(r.count, now, r.tap);
+    if (step === 'restart') return this.stopCount();
+    r.count.seen = now;
+    if (step !== 'wait') return this.resolveRap(step.beat, step.offset, true);
+    const { start } = r.count;
+    rapPanel.beat(pulsesAt(start, now));
+    // La mano marca cada pulso: el mismo compás que los cuadros y que la base.
+    this.player.kickFrame(now >= start && ((now - start) % BEAT_MS) / BEAT_MS < 0.4 ? 7 : 0, 5 * r.dir);
+    this.corro!.duel!.u = Math.max(0, Math.min(0.99, (now - start) / (COUNT.pulses * BEAT_MS)));
+  }
+
+  /** Un toque durante la entrada. Sólo cuenta el primero, y no antes del primer pulso. */
+  private tapCount(at: number): void {
+    const r = this.rap;
+    if (r?.count && r.tap === null && at >= r.count.start) r.tap = at;
+  }
+
+  /** Corta la entrada sin puntuar: vuelve a empezar en cuanto se siga. */
+  private stopCount(): void {
+    if (this.rap) this.rap.count = this.rap.tap = null;
+  }
+
+  private rapScore(): string {
+    const { battle } = this.rap!;
+    return `Tú ${pointsOf(battle)} · marca de ${rivalOf(battle.day)}: ${markOf(battle.day)}`;
+  }
+
+  /** Resuelto un intercambio: se guarda en el momento y, si era el último, se apunta y se paga una sola vez. */
+  private resolveRap(beat: boolean, offset: number | null, counted: boolean): void {
+    const { state, clock, audio, rapPanel } = this.services;
+    const r = this.rap!;
+    r.battle = answer(r.battle, r.pick!, beat);
+    r.pick = r.count = r.tap = null;
+    const i = r.battle.turns.length - 1;
+    const s = scoreOf(r.battle, i);
+    const level = crowdOf(s);
+    const settled = settleBattle(state.rap, r.battle);
+    state.rap = settled.state;
+    if (settled.first) {
+      if (settled.result === 'won') {
+        state.addMood(RAP.mood, `rap:${r.battle.day}`);
+        state.addReputation(reputationZone(state.locationId), REPUTATION_TRIGGERS['contest-won'].delta, `contest:rap:${r.battle.day}`);
+      } else if (settled.result === 'tied') state.addMood(RAP.tieMood, `rap:${r.battle.day}`);
+      this.velaNote('turno');
+      clock.advanceMinutes(RAP.minutes);
+    }
+    this.persist();
+    Object.assign(this.corro!.duel!, { u: 0, cheer: level, murmur: level === 0 });
+    audio.corro(level);
+    r.reactAt = this.time.now;
+    const parts = [`Respuesta ${s.content} de 2`, ...(i > 0 && i < RAP.exchanges ? [`recurso ${s.change} de 1`] : []), ...(i < RAP.exchanges ? [`remate ${s.beat} de 1`] : [])];
+    rapPanel.result(i < RAP.exchanges ? `Turno ${i + 1}: ${s.total} de ${s.max}` : 'Desempate', this.rapScore(), `${parts.join(' · ')}. ${counted ? `${tapText(offset)} · ` : ''}${RAP_LINES.crowd[level]}`, level >= 2, counted);
+  }
+
+  /** Vela explica el último intercambio y el resultado. Ya está apuntado y pagado (resolveRap). */
+  private closeRap(why: readonly string[]): void {
+    const { battle } = this.rap!;
+    const edition = this.services.state.rap.editions[battle.day];
+    this.corro!.cheerUntil = edition?.won || edition?.tied ? this.time.now + 2_500 : 0;
+    this.endRap(...why, verdictOf(battle), edition?.won ? RAP_LINES.won : edition?.tied ? RAP_LINES.tied : RAP_LINES.lost);
+  }
+
+  /** Se acaba tu turno (hecho, dejado o cortado): cada cual a su sitio, tú a donde estabas y con los controles sueltos. */
+  private endRap(...lines: string[]): void {
+    const r = this.rap!;
+    r.releasing = true;
+    const { act } = this.corro!;
+    this.corro!.duel = null;
+    this.street?.moveGig(act.id, r.yields, act.pitch[r.yields]);
+    this.stopWatching();
+    if (this.below) this.lookBelow(0);
+    this.services.rapPanel.close();
+    this.services.input.releaseAll();
+    this.persist();
+    this.player.stopTraining(r.from.x, r.from.y, () => {
+      this.rap = null;
+      this.services.input.setContext({ action: null, back: false, busy: false });
+    });
+    this.services.dialogue.start(RAP_CAST[HOST], lines);
   }
 
   /**
@@ -5360,6 +5781,23 @@ export class WorldScene extends Phaser.Scene {
     this.watching = true;
     // followOffset se resta al objetivo: para centrar el corro, la distancia del jugador al corro (con el mismo CAMERA_LOOK_UP de siempre).
     this.tweens.add({ targets: cam.followOffset, x: this.player.x - r.centerX, y: this.player.y - r.centerY + CAMERA_LOOK_UP, duration: 600, ease: 'Sine.easeInOut' });
+  }
+
+  /** Si la ventana tiene el foco: sin él, la entrada del corro no empieza. */
+  private focused = true;
+
+  /** Cuánto puede asomarse ahora la cámara por debajo del mapa (px): sólo en tu turno del corro, en vertical. */
+  private below = 0;
+
+  private lookBelow(px: number): void {
+    const cam = this.cameras.main;
+    this.tweens.add({
+      targets: this, below: px, duration: 500, ease: 'Sine.easeInOut',
+      onUpdate: () => {
+        const b = cam.getBounds();
+        cam.setBounds(b.x, b.y, b.width, this.mapHeight + (Math.max(this.mapHeight, cam.height / cam.zoom) - this.mapHeight) / 2 - b.y + this.below);
+      },
+    });
   }
 
   private stopWatching(): void {

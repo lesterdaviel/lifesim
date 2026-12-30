@@ -14,13 +14,16 @@ export class ShoutView {
     for (let i = 0; i < 3; i++) this.pool.push(scene.add.text(0, 0, '', style).setOrigin(0.5, 1).setResolution(3).setDepth(LAYER.light + 2).setVisible(false));
   }
 
-  sync(shouts: readonly { who: { x: number; y: number }; text: string }[]): void {
+  sync(shouts: readonly { who: { x: number; y: number }; text: string; /** Un verso que hay que leer entero: sobre fondo oscuro. */ verse?: boolean }[]): void {
     this.pool.forEach((t, i) => {
       const s = shouts[i];
       if (!s) {
         if (t.visible) t.setVisible(false);
         return;
       }
+      // Cada cambio de estilo repinta el texto: sólo cuando deja de ser (o pasa a ser) un verso.
+      const verse = !!s.verse;
+      if (verse !== !!t.getData('verse')) t.setData('verse', verse).setBackgroundColor(verse ? 'rgba(14, 15, 22, 0.82)' : '').setColor(verse ? '#ffffff' : PALETTE.pavementLit);
       t.setText(s.text).setPosition(s.who.x * TILE + TILE / 2, Math.max(14, s.who.y * TILE - 18)).setVisible(true);
     });
   }

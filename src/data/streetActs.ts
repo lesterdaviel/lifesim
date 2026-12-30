@@ -11,8 +11,8 @@
  * `act`: sólo sale mientras ese puesto está vendiendo o actuando.
  */
 
-/** Venta ambulante; música; baile; estatua viviente. */
-export type ActKind = 'vendor' | 'music' | 'dance' | 'statue';
+/** Venta ambulante; música; baile; estatua viviente; corro de rimas. */
+export type ActKind = 'vendor' | 'music' | 'dance' | 'statue' | 'rap';
 
 /** Montando, vendiendo, actuando, recogiendo. MOVE (llegando o yéndose) lo pone StreetLife al andar. */
 export type ActState = 'SETUP' | 'SELL' | 'PERFORM' | 'PACK';
@@ -50,6 +50,23 @@ export interface StreetAct {
   offers?: import('./services.ts').OfferId;
   /** FUN-04 · sólo mientras está en marcha ese evento de su sitio (data/popups.ts, systems/PopUps.activePopUp). */
   popup?: string;
+  /**
+   * El corro entero de un evento (`popup`): quien lo lleva y su público, cada uno en su sitio de `pitch`. Entonces no
+   * cuentan `presence` ni `shifts`: manda el evento, desde que se monta hasta que cierra o lo suspende la lluvia.
+   */
+  crew?: {
+    /** De qué índice de `pitch` en adelante es público, y cuánto hay como poco (el resto, según la calidad). */
+    audience: number;
+    min: number;
+    /** Portales de los que baja la gente, por turno, y a los que vuelve. */
+    from: readonly string[];
+    /** Minutos desde que se empieza a montar en que sale cada uno, en el orden de `pitch`. */
+    arrive: readonly number[];
+    /** Quien lo lleva: primero quien presenta y luego los MC. Si hay más que sitios, se turnan por semanas (StreetActs.castAt). */
+    cast: readonly { npc: string; label: string; line: string; gender: 'woman' | 'man' }[];
+    /** Qué semanas hay cartelera (systems/RapCareer): una de cada `every`, empezando por la `from` (0 es la primera). */
+    cartel?: { every: number; from: number };
+  };
 }
 
 const WEEKEND = [4, 5, 6] as const;
@@ -113,4 +130,26 @@ export const STREET_ACTS: readonly StreetAct[] = [
   { id: 'cas-guitarra-rastro', location: 'casco-antiguo', kind: 'music', label: 'Alguien tocando la guitarra en el Rastro', line: 'Rumba para los que regatean. Si os gusta, la funda está abierta.', pitch: ['CAS_ACT_GUITAR'], kit: [['guitar', 'case']], presence: 0.8, shifts: [[10, 14.5]], days: [6] },
   // FUN-04 · el Mercadillo nocturno del viernes (data/popups.ts 'mercado-nocturno'): la misma esquina, sólo con mercadillo.
   { id: 'cas-guitarra-noche', location: 'casco-antiguo', kind: 'music', label: 'Alguien tocando en el mercadillo nocturno', line: 'Boleros para cenar de pie. La funda, abierta como siempre.', pitch: ['CAS_ACT_GUITAR'], kit: [['guitar', 'case']], presence: 0.85, shifts: [[20, 23.5]], days: [4], popup: 'mercado-nocturno' },
+  // «A ras de suelo» (data/popups.ts 'a-ras-de-suelo'): la presentadora, los dos MC y de seis a diez personas alrededor.
+  // El tercero del público llega tarde, con la primera ronda ya empezada.
+  {
+    id: 'corro-olmo', location: 'district', kind: 'rap', label: 'Alguien en el corro', line: 'Aquí se viene a escuchar de cerca. Si te animas, pídele turno a Vela.',
+    pitch: [
+      'CORRO_HOST', 'CORRO_MC_A', 'CORRO_MC_B',
+      'CORRO_PUB_01', 'CORRO_PUB_02', 'CORRO_PUB_03', 'CORRO_PUB_04', 'CORRO_PUB_05', 'CORRO_PUB_06', 'CORRO_PUB_07', 'CORRO_PUB_08', 'CORRO_PUB_09', 'CORRO_PUB_10',
+    ],
+    kit: [], presence: 1, shifts: [], popup: 'a-ras-de-suelo',
+    crew: {
+      audience: 3, min: 6,
+      from: ['RES_OLMO_11_ENTRANCE', 'RONDA_16_ENTRANCE', 'WINE_BAR_ENTRANCE', 'RONDA_12_ENTRANCE'],
+      cartel: { every: 2, from: 1 },
+      arrive: [0, 3, 6, 10, 13, 66, 16, 19, 12, 22, 15, 24, 18],
+      cast: [
+        { npc: 'vela', label: 'Vela, que lleva el corro', line: 'A ras de suelo, sin tarima. Así se oye mejor.', gender: 'woman' },
+        { npc: 'tiza', label: 'Tiza, MC', line: 'Si quieres turno, habla con Vela. Yo, mientras, me voy fijando.', gender: 'man' },
+        { npc: 'errata', label: 'Errata, MC', line: 'El truco es escuchar. Casi todas las palabras traen otra dentro.', gender: 'woman' },
+        { npc: 'nudo', label: 'Nudo, MC', line: 'Cuatro pulsos y en el cuarto rematas. Lo demás es respirar.', gender: 'man' },
+      ],
+    },
+  },
 ];

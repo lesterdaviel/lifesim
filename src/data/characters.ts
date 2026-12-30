@@ -99,7 +99,11 @@ export interface CharacterDef {
 /** Planes compartidos y la probabilidad de que salgan cada día que pueden salir. */
 export const OUTINGS: Readonly<Record<string, number>> = {
   'noche-viernes': 0.65,
+  // Ángel y Vela, sin el jugador (data/circles.ts PAIR_PLANS).
+  'noche-orbita': 0.7,
 };
+/** Planes que se anulan si llueve al salir, y a qué hora se mira (systems/Characters.outingOn). */
+export const OUTING_RAIN_AT: Readonly<Record<string, number>> = { 'noche-orbita': 21 };
 
 /** Parada sin nada que decir: dentro de un portal, que no se ve. */
 const inside = (at: string, point: string, ...going: string[]): Stop => ({ at, point, lines: [], going });
@@ -967,6 +971,19 @@ export const CHARACTERS: readonly CharacterDef[] = [
         stops: angelDay('PLAZA_BENCH_01', 'PLAZA_BENCH_04'),
       },
       {
+        // Con Vela, en la Órbita. Los viernes no: esa noche es la de Sara y Ada.
+        id: 'angel-orbita',
+        days: on('thursday', 'saturday'),
+        weight: 1,
+        outing: 'noche-orbita',
+        stops: [
+          ...angelDay('PLAZA_BENCH_01', 'PLAZA_BENCH_04').slice(0, -1),
+          { at: '22:30', point: 'CLUB_BAR_04', lines: ['Hoy salgo con Vela. Dice que viene a escuchar el equipo, no a bailar.'], going: ['He quedado con Vela en Órbita.'] },
+          { at: '00:10', point: 'CLUB_DANCE_07', lines: ['Al final la he sacado a la pista. Bueno, me ha sacado ella.'], going: ['¡A la pista!'] },
+          inside('01:30', 'METRO_ENTRANCE', 'Me vuelvo, que vivo lejos.'),
+        ],
+      },
+      {
         // BIO-03b · jubilado (systems/NpcAging): sigue viniendo en metro, pero sólo a pasear.
         id: 'angel-jubilado',
         days: ANY_DAY,
@@ -1102,6 +1119,37 @@ export const CHARACTERS: readonly CharacterDef[] = [
         stops: [
           { at: '12:00', point: 'PARK_BENCH_02', alt: ['PARK_BENCH_03'], lines: ['El fin de semana el parque se llena de críos. Me gusta.'], going: ['Al parque, que hoy no madrugo.'] },
           inside('14:30', 'METRO_ENTRANCE', 'Me vuelvo a casa a descansar.'),
+        ],
+      },
+    ],
+  },
+  {
+    // Vela, 33: vive fuera y monta sonido en otras salas. Por el barrio, el corro de los miércoles (que la pone él,
+    // data/streetActs.ts), alguna tarde por el Carmen y las noches que queda con Ángel en la Órbita.
+    npc: 'vela',
+    speed: 1.9,
+    home: 'METRO_ENTRANCE',
+    routines: [
+      { id: 'vela-fuera', days: ANY_DAY, weight: 2, stops: [inside('06:00', 'METRO_ENTRANCE'), inside('18:00', 'METRO_ENTRANCE')] },
+      {
+        id: 'vela-carmen',
+        days: on('monday', 'tuesday', 'friday', 'sunday'),
+        weight: 1,
+        stops: [
+          inside('06:00', 'METRO_ENTRANCE'),
+          { at: '17:30', point: 'CARMEN_BENCH_01', alt: ['MOLINILLO_TABLE_01'], lines: ['Vengo a escuchar la calle. Luego la pongo de base y nadie se entera.'], going: ['Voy al Carmen, a ver qué suena.'] },
+          inside('19:15', 'METRO_ENTRANCE', 'Me voy, que hoy monto en otra sala.'),
+        ],
+      },
+      {
+        id: 'vela-orbita',
+        days: on('thursday', 'saturday'),
+        weight: 1,
+        outing: 'noche-orbita',
+        stops: [
+          { at: '22:40', point: 'CLUB_BAR_05', lines: ['Aquí los graves se comen a la gente. ¿Lo oyes? Yo no puedo dejar de oírlo.'], going: ['Voy a Órbita, que he quedado con Ángel.'] },
+          { at: '00:20', point: 'CLUB_DANCE_08', lines: ['He venido a escuchar el equipo. Lo de bailar ha sido sin querer.'], going: ['Una canción. Una.'] },
+          inside('01:45', 'METRO_ENTRANCE', 'Me voy, que mañana monto temprano.'),
         ],
       },
     ],

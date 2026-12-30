@@ -542,6 +542,8 @@ export interface InspectDef {
   stallDesk?: string;
   /** FUN-06 · La estantería de colección de casa (data/housing.ts): con E se ven las piezas de la Colección que tienes. */
   collection?: true;
+  /** El cartel de un evento de calle (id en data/popups.ts): dice la próxima cita de verdad (systems/PopUps.posterLines). */
+  popup?: string;
 }
 
 /**
@@ -962,6 +964,10 @@ export interface GameStateData {
   sports?: import('../systems/SportsLeague.ts').SportsState;
   /** FUN-09 · el álbum de la Cámara y los retos de fotografía (systems/Photos). */
   photos?: import('../systems/Photos.ts').PhotoState;
+  /** «A ras de suelo» · los turnos en el corro, uno por edición (systems/Rap). Opcional, sin migración. */
+  rap?: import('../systems/Rap.ts').RapState;
+  /** A quién conoces · el turno que te guarda Vela y las noches de los que quedan sin ti (systems/Circles). Opcional, sin migración. */
+  circles?: import('../systems/Circles.ts').CirclesState;
   /** VID-13 · edad y etapa (systems/LifeStage). Opcional, sin migración: sin la clave, 25 años desde el día cargado. */
   lifeStage?: import('../systems/LifeStage.ts').LifeStageState;
   /** VID-14 · modo de vida (systems/Biography). Opcional, sin migración: sin la clave, 'free'. */

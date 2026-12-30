@@ -1,6 +1,6 @@
 // Sin Phaser: lo usan WorldScene y scripts/check-characters.ts.
 import type { Facing, SignalDef, TilePoint } from '../types/game.ts';
-import { CHARACTERS, OUTINGS, type CharacterDef, type Routine, type Stop } from '../data/characters.ts';
+import { CHARACTERS, OUTING_RAIN_AT, OUTINGS, type CharacterDef, type Routine, type Stop } from '../data/characters.ts';
 import { findPoint, worldRoute } from './Navigation.ts';
 import { hashSeed, seededRng } from './MetroDaily.ts';
 import { weekIndex } from './Calendar.ts';
@@ -419,6 +419,16 @@ export function routineFor(def: CharacterDef, day: number, ctx: DayContext = {})
   return dailyRoutine(def, baseRoutineFor(def, day, ctx), day, ctx.rainy);
 }
 
+/**
+ * Si ese plan con otros sale ese día (null: no habían quedado) o lo anula la lluvia. La misma respuesta para todos los que
+ * lo tienen; los días en que puede tocar los pone cada rutina.
+ */
+export function outingOn(outing: string, day: number): 'kept' | 'lluvia' | null {
+  if (seededRng(hashSeed('outing', outing, day))() >= OUTINGS[outing]) return null;
+  const at = OUTING_RAIN_AT[outing];
+  return at !== undefined && isRainy(weatherAt(day, at).sky) ? 'lluvia' : 'kept';
+}
+
 /** La rutina del calendario, sin la versión del día (dailyRoutine). */
 export function baseRoutineFor(def: CharacterDef, day: number, ctx: DayContext = {}): Routine {
   if (ctx.forced) {
@@ -427,7 +437,7 @@ export function baseRoutineFor(def: CharacterDef, day: number, ctx: DayContext =
   }
   for (const r of def.routines) {
     if (!r.outing || !r.days.includes(weekIndex(day))) continue;
-    if (seededRng(hashSeed('outing', r.outing, day))() < OUTINGS[r.outing]) return r;
+    if (outingOn(r.outing, day) === 'kept') return r;
   }
   const first = solo(def, day, '', ctx.rainy);
   return first === solo(def, day - 1, '') ? solo(def, day, 'otra', ctx.rainy) : first;

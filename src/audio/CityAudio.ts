@@ -1,4 +1,5 @@
 import { AUDIO_GAIN, AUDIO_LABEL, AUDIO_LEVELS, loadAudioLevel, saveAudioLevel, type AudioLevel } from '../config/audio';
+import { barAfter, beatLoop } from './beat';
 import { LAYERS, SILENT, type Layer, type Mix } from '../systems/Soundscape';
 import type { CueKind } from '../systems/StandLife';
 
@@ -17,6 +18,8 @@ import type { CueKind } from '../systems/StandLife';
 
 /** Cuánto aporta cada capa a tope, antes del volumen general: el tráfico y el metro, graves; el agua y la gente, suaves. */
 const LAYER_MAX: Readonly<Record<Layer, number>> = { water: 0.55, murmur: 0.5, traffic: 0.7, metro: 0.75 };
+/** La base del corro, a tope: por encima del ambiente sin taparlo. */
+const BEAT_MAX = 0.6;
 /** Constante de tiempo de los fundidos (s): ≈ tres veces esto hasta llegar. */
 const FADE = 0.25;
 const QUICK = 0.06;
@@ -30,6 +33,8 @@ export interface AudioStats {
   target: Mix;
   /** Ganancia real de cada capa ahora mismo (lo que suena, antes del volumen general). */
   gain: Mix;
+  /** La base del corro: lo que se le pide y lo que suena (0–1). */
+  beat: { target: number; gain: number };
 }
 
 export class CityAudio {
@@ -39,6 +44,11 @@ export class CityAudio {
   private nodes = 0;
   private level: AudioLevel = loadAudioLevel();
   private target: Mix = { ...SILENT };
+  /** La base del corro de rimas y cuánto debe sonar. */
+  private beat: GainNode | null = null;
+  private beatTarget = 0;
+  /** En qué momento del contexto empezó la base: de ahí salen sus compases (nextBar). */
+  private beatFrom = 0;
   private gesture = false;
   private readonly button: HTMLButtonElement | null;
   /** Los avisos del estadio (cue): el murmullo que sube, el silbato y la voz del cántico, con sus nodos fijos. */
@@ -92,9 +102,41 @@ export class CityAudio {
     for (const layer of LAYERS) this.gains.get(layer)!.gain.setTargetAtTime(mix[layer] * LAYER_MAX[layer], now, fade);
   }
 
+  /** Cuánto debe sonar la base del corro de rimas (0–1, Soundscape.beatLevel): un solo bucle, montado una vez. */
+  setBeat(level: number, fade = FADE): void {
+    this.beatTarget = level;
+    if (this.ctx?.state === 'running') this.beat?.gain.setTargetAtTime(level * BEAT_MAX, this.ctx.currentTime, fade);
+  }
+
+  /**
+   * Cuándo se oye el próximo primer pulso de compás de la base, en el reloj de performance.now() y no antes de `after`;
+   * null si no suena (apagado, sin gesto previo o lejos). Cuenta lo que tarda el sonido en salir por el altavoz.
+   */
+  nextBar(after: number): number | null {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running' || this.beatTarget === 0) return null;
+    const out = ctx.getOutputTimestamp?.();
+    const zero = out?.performanceTime && out.contextTime ? out.performanceTime - out.contextTime * 1000 : performance.now() - (ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0)) * 1000;
+    return barAfter(zero + this.beatFrom * 1000, after);
+  }
+
+  /** Cómo responde el corro a una réplica, del murmullo (0) al estallido (3): la grada del estadio, en pequeño. */
+  corro(level: 0 | 1 | 2 | 3): void {
+    const { ctx, cues } = this;
+    if (!ctx || !cues || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    cues.crowdTone.frequency.setTargetAtTime([360, 480, 600, 740][level], now, 0.05);
+    const g = cues.crowd.gain;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(g.value, now);
+    g.linearRampToValueAtTime([0.1, 0.18, 0.32, 0.6][level], now + 0.15);
+    g.linearRampToValueAtTime(0, now + 0.8 + level * 0.3);
+  }
+
   /** Al irse de un sitio: todo a cero, rápido pero sin chasquido. El sitio nuevo sube lo suyo. */
   silence(): void {
     this.setMix(SILENT, QUICK);
+    this.setBeat(0, QUICK);
     // Lo del estadio que quedara sonando (un rugido, un cántico), también fuera.
     if (this.ctx && this.cues) for (const g of [this.cues.crowd, this.cues.whistle, this.cues.chant]) {
       g.gain.cancelScheduledValues(this.ctx.currentTime);
@@ -161,14 +203,17 @@ export class CityAudio {
   stats(): AudioStats {
     const gain = { ...SILENT };
     for (const layer of LAYERS) gain[layer] = Math.round(((this.gains.get(layer)?.gain.value ?? 0) / LAYER_MAX[layer]) * 1000) / 1000;
-    return { level: this.level, context: this.ctx?.state ?? 'none', nodes: this.nodes, layers: this.gains.size, target: { ...this.target }, gain };
+    return { level: this.level, context: this.ctx?.state ?? 'none', nodes: this.nodes, layers: this.gains.size, target: { ...this.target }, gain, beat: { target: this.beatTarget, gain: Math.round(((this.beat?.gain.value ?? 0) / BEAT_MAX) * 1000) / 1000 } };
   }
 
   /** Arranca (o reanuda) sólo con un gesto ya hecho, con sonido elegido y la pestaña a la vista. */
   private wake(): void {
     if (!this.gesture || this.level === 'off' || document.hidden) return;
     if (!this.ctx) this.build();
-    void this.ctx!.resume().then(() => this.setMix(this.target));
+    void this.ctx!.resume().then(() => {
+      this.setMix(this.target);
+      this.setBeat(this.beatTarget);
+    });
   }
 
   private paint(): void {
@@ -256,5 +301,15 @@ export class CityAudio {
     chant.connect(this.master!);
     voice.start();
     this.cues = { crowd, crowdTone, whistle, chant, voice };
+
+    // La base del corro de rimas (audio/beat): una vuelta sintetizada que se repite, callada hasta que hay corro cerca.
+    const loop = beatLoop(ctx.sampleRate);
+    const bar = ctx.createBuffer(1, loop.length, ctx.sampleRate);
+    bar.copyToChannel(loop, 0);
+    this.beat = count(new GainNode(ctx, { gain: 0 }));
+    const tape = count(new AudioBufferSourceNode(ctx, { buffer: bar, loop: true }));
+    tape.connect(this.beat).connect(this.master);
+    this.beatFrom = ctx.currentTime + 0.05;
+    tape.start(this.beatFrom);
   }
 }

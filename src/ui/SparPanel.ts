@@ -147,7 +147,7 @@ export function holdButton(el: HTMLButtonElement, input: PlayerInput): void {
       // Sin captura: el botón sigue funcionando con los eventos que le lleguen.
     }
     el.classList.add('is-pressed');
-    input.press(name);
+    input.press(name, e.timeStamp);
   });
   const up = (e: PointerEvent): void => {
     if (e.pointerId !== pointer) return;
