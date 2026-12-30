@@ -58,7 +58,7 @@ const SHADE_HIGH = 0x6a6f9a;
 const SHADE_LOW = 0x5a4c8e;
 const SHADE_GREY = 0x747a88;
 /** Cuánto oscurece como mucho (sobre el blanco del mediodía). */
-const SHADE_MAX = 0.34;
+const SHADE_MAX = 0.46;
 
 /** Lo que alumbra a la sombra: `lit` (directa + cielo) sin la directa. Nunca más claro que `lit` en ningún canal. */
 export function shadeColor(lit: number, sun: Sun, cloud: number): number {
@@ -133,6 +133,8 @@ export interface AoRect extends Box { a: number }
 
 /** Lado del rincón más oscuro entre dos muros, en px. */
 const CORNER = 6;
+/** Intensidad de toda la oclusión: que se lea a escala de juego. */
+const AO_GAIN = 1.5;
 const cache = new WeakMap<LocationDef, readonly AoRect[]>();
 
 /**
@@ -176,6 +178,7 @@ export function ambientOcclusion(def: LocationDef, solidFloor: (ch: string | und
     const foot = (b.ty + b.h) * TILE;
     out.push({ x: x + 3, y: foot - 20, w: 1, h: 17, a: 0.16 }, { x: x + 12, y: foot - 20, w: 1, h: 17, a: 0.16 }, { x: x + 3, y: foot - 4, w: 10, h: 1, a: 0.18 });
   }
+  for (const r of out) r.a *= AO_GAIN;
   cache.set(def, out);
   return out;
 }
