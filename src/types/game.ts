@@ -735,6 +735,11 @@ export interface LocationDef {
    */
   finish?: boolean | 'hd04';
   /**
+   * GFX-01 · Detalle urbano de más (systems/UrbanDetail): aparatos, carteles, arquetas, grietas, cables y variantes del
+   * mobiliario repetido. Sólo dibujo: no añade props ni cambia colisiones. De momento, el distrito piloto (Vallesco).
+   */
+  urbanDetail?: true;
+  /**
    * Primer plano con paralaje (world/Foreground): copas que asoman por el borde
    * de la cámara cuando se mira la escena de muestra. x, y: dónde se ven con la
    * cámara centrada en la escena (px de mundo).

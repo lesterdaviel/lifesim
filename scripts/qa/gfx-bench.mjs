@@ -243,8 +243,12 @@ async function newGame(h) {
   }
   await h.page(() => { document.querySelector('[data-action="new"]').click(); });
   for (const text of ['Continuar', 'Empezar']) {
+    // Se pulsa cuando está, no a un tiempo fijo: con la página recién compilada puede tardar.
     await sleep(700);
-    await h.page((t) => { [...document.querySelectorAll('button')].find((b) => b.offsetParent && b.textContent.includes(t))?.click(); }, text);
+    for (let i = 0; !(await h.page((t) => { const b = [...document.querySelectorAll('button')].find((x) => x.offsetParent && !x.disabled && x.textContent.includes(t)); b?.click(); return !!b; }, text)); i++) {
+      if (i > 100) throw new Error(`no aparece el botón «${text}»`);
+      await sleep(200);
+    }
   }
   await h.until(() => !!window.lifesim?.game?.scene?.getScene('World')?.player, 'el jugador');
   await sleep(3_000);

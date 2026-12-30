@@ -47,6 +47,26 @@ export function backRows(b: BuildingDef): number {
   return b.front === 'n' && b.h >= STOREY_ROWS + 2 ? STOREY_ROWS : 0;
 }
 
+/** Hash estable de un id: la misma calle se ve igual en cada partida. */
+export function idHash(text: string): number {
+  let h = 2166136261;
+  for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return h >>> 0;
+}
+
+/** Anchos de las casas en que se parte una manzana de vecinos larga (10 tiles o más): de 4 a 7, siempre las mismas. */
+export function rowWidths(b: Pick<BuildingDef, 'id' | 'w'>): number[] {
+  if (b.w < 10) return [b.w];
+  const out: number[] = [];
+  for (let k = 0, left = b.w; left > 0; k++) {
+    let w = 4 + (idHash(`${b.id}#${k}`) % 4);
+    if (left - w < 4) w = left;
+    out.push(w);
+    left -= w;
+  }
+  return out;
+}
+
 /** Fila de fachada que toca la calle: ahí va la puerta. */
 export function doorRow(b: BuildingDef): number {
   return b.front === 'n' ? b.ty : b.ty + b.h - 1;

@@ -5,7 +5,7 @@ import { PALETTE, TILE } from '../config/constants';
 import type { BuildingDef, BuildingStyle } from '../types/game';
 import { glow, make, px, shade, sprinkle, type Ctx } from './paint';
 import { batch, hash as noise, mix } from './Surfaces';
-import { backRows, facadeRows, STOREY_ROWS } from '../systems/LocationSystem';
+import { backRows, facadeRows, idHash as hash, rowWidths, STOREY_ROWS } from '../systems/LocationSystem';
 import { ARENA_CLUB } from '../data/cityEvents';
 import { drawResidentialFacade, drawResidentialRoof, type FacadeBay } from './ResidentialArt';
 
@@ -1904,12 +1904,6 @@ export function buildBuildingTextures(scene: Phaser.Scene): void {
 
 // --------------------------------------------------------------- horneado
 
-/** Hash estable del id: la misma calle se ve igual en cada partida. */
-function hash(text: string): number {
-  let h = 2166136261;
-  for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-  return h >>> 0;
-}
 
 const DECO_BY_STYLE: Partial<Record<BuildingStyle, readonly Deco[]>> = {
   gym: ['ac', 'solar', 'skylight', 'vent', 'ac'],
@@ -1966,18 +1960,14 @@ function rowHouses(b: BuildingDef): RowHouse[] {
   if (!WALL_TONES[b.style] || b.w < 10) return [{ x0: b.tx, w: b.w, tone: WALL_TONES[b.style] && b.tone !== undefined ? b.tone % toneCount(b.style) : look.toneEach && WALL_TONES[b.style] ? seed % toneCount(b.style) : 1, roof: look, roofTone: seed % ROOF_TONES.length, ridge: 0.42, seed }];
   const out: RowHouse[] = [];
   let x = b.tx;
-  let left = b.w;
-  for (let k = 0; left > 0; k++) {
+  for (const [k, w] of rowWidths(b).entries()) {
     const s = hash(`${b.id}#${k}`);
-    let w = 4 + (s % 4);
-    if (left - w < 4) w = left;
     const roofKind = (s >>> 4) % 3;
     const roof = roofKind === 2 ? look : { ...look, roof: roofKind === 0 ? PALETTE.roofA : PALETTE.roofB, roofLit: roofKind === 0 ? PALETTE.roofALit : PALETTE.roofBLit };
     // Dos casas vecinas nunca del mismo color.
     const tone = (s + (out.length ? out[out.length - 1].tone + 1 : 0)) % 3;
     out.push({ x0: x, w, tone, roof, roofTone: (s >>> 8) % ROOF_TONES.length, ridge: 0.3 + ((s >>> 12) % 4) * 0.06, seed: s });
     x += w;
-    left -= w;
   }
   return out;
 }

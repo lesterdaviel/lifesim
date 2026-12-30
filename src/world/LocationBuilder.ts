@@ -13,6 +13,7 @@ import { finishKey, finished } from './UrbanFinish';
 import { LightDepth } from './LightDepth';
 import { addLandmarks } from './LandmarkArt';
 import { addBuildingVolume } from './BuildingVolume';
+import { addAerialCables, bakeUrbanDetail, detailKey } from './UrbanDetailArt';
 
 /** Lado en px de la caja de colisión de un poste, al pie de su tile (PropDef.post). */
 const POST_BODY = 6;
@@ -25,6 +26,8 @@ export interface BuiltLocation {
   windows: WindowSpot[];
   /** Partes de edificio que brillan de noche (rótulos, apliques). */
   glows: GlowSpot[];
+  /** Imágenes que no se mueven de su sitio (props y cables): las que world/SectorCull deja de pintar fuera de cámara. */
+  statics: Phaser.GameObjects.Image[];
 }
 
 function addSolid(
@@ -300,6 +303,8 @@ export function buildLocation(scene: Phaser.Scene, def: LocationDef): BuiltLocat
   bakeKerbsAndShadows(scene, ground, def);
   // Lo que hace que la calle parezca usada y las casas habitadas (world/Detail): cortinas, bajantes, desgaste.
   bakeDetail(scene, ground, { ...def, buildings: flatBuildings }, windows);
+  bakeUrbanDetail(scene, ground, def);
+  const statics = addAerialCables(scene, def);
   for (const b of def.buildings ?? []) if (b.volume) windows.push(...addBuildingVolume(scene, b, glows));
   addLandmarks(scene, def.landmarks ?? [], glows);
 
@@ -310,16 +315,17 @@ export function buildLocation(scene: Phaser.Scene, def: LocationDef): BuiltLocat
     const baseY = placement.ty * TILE + TILE;
     // Lo del techo, por encima de la gente (y por debajo de la luz de world/Lighting).
     // HD-03: con el acabado del sitio, la versión nueva si la hay (world/UrbanFinish).
-    const key = finishKey(scene, def, propKey(prop, placement.tx, placement.ty, placement.variant), placement.tx, placement.ty);
+    const key = detailKey(scene, def, finishKey(scene, def, propKey(prop, placement.tx, placement.ty, placement.variant), placement.tx, placement.ty), placement.tx, placement.ty);
     // Una sola densidad de píxel en todo el mundo (HD-03): nada a doble densidad a media escala junto al arte de 1×.
     const img = scene.add.image(placement.tx * TILE + width / 2, baseY, key).setOrigin(0.5, 1).setDepth(prop.overhead ? LAYER.overhead : prop.mount ? seat(baseY) : standing(baseY));
+    statics.push(img);
     // Árboles: además de su variante de dibujo, un matiz propio (más verde, más cálido, más apagado) por sitio.
     // Sin espejo: la luz del arte viene siempre del noroeste.
     // Lo alto (árboles, farolas, marquesinas) tapa la luz que tiene detrás (world/LightDepth).
     if (!prop.overhead && prop.tilesHigh >= 2) LightDepth.of(scene).occluder(img);
     if (prop.castBlob) img.setTint(CANOPY_TINTS[(placement.tx * 7 + placement.ty * 13) % CANOPY_TINTS.length]);
     // El respaldo que queda por delante de quien se sienta (una silla vista desde detrás) va encima de él.
-    if (prop.front) scene.add.image(placement.tx * TILE + width / 2, baseY, prop.front).setOrigin(0.5, 1).setDepth(standing(baseY) + 1);
+    if (prop.front) statics.push(scene.add.image(placement.tx * TILE + width / 2, baseY, prop.front).setOrigin(0.5, 1).setDepth(standing(baseY) + 1));
   }
 
   // Dentro, el muro de delante (el que queda al sur de la sala) va por delante de la gente: su canto
@@ -345,5 +351,5 @@ export function buildLocation(scene: Phaser.Scene, def: LocationDef): BuiltLocat
     if (foot) addSolid(scene, solids, p.tx * TILE + (TILE - foot[0]) / 2, p.ty * TILE + TILE - foot[1], foot[0], foot[1]);
   }
 
-  return { widthPx, heightPx, solids, windows, glows };
+  return { widthPx, heightPx, solids, windows, glows, statics };
 }

@@ -39,6 +39,7 @@ import { Lighting } from '../world/Lighting';
 import { MetroSystem } from '../systems/MetroSystem';
 import { METRO_CONFIG } from '../config/metro';
 import { buildLocation } from '../world/LocationBuilder';
+import { SectorCull } from '../world/SectorCull';
 import { clampZoomStep, playerZoom } from '../world/PixelScale';
 import { zoomPreference } from '../state/zoomPreference';
 import { Player } from '../entities/Player';
@@ -642,6 +643,8 @@ export class WorldScene extends Phaser.Scene {
   private signals: SignalView | null = null;
   /** Lluvia, charcos y vaho: sólo fuera. */
   private weatherView: WeatherView | null = null;
+  /** Props y cables fuera de cámara, sin pintar (world/SectorCull). */
+  private cull: SectorCull | null = null;
   private water: WaterView | null = null;
   private skatePark: SkateParkView | null = null;
   private atmosphere: Atmosphere | null = null;
@@ -798,6 +801,7 @@ export class WorldScene extends Phaser.Scene {
     const def = getLocation(data.locationId);
     pruneRiderTextures(this);
     const built = buildLocation(this, def);
+    this.cull = new SectorCull(this, built.statics);
     // Donde hay un campo, el partido del calendario jugándose en él (systems/MatchPlay): el mismo se mire o no.
     this.matchView = def.pitch ? new MatchView(this, def.pitch) : null;
     this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -1463,6 +1467,7 @@ export class WorldScene extends Phaser.Scene {
     // El acabado de quien acaba de aparecer, a ratos (world/HdCache): más mientras la escena entra.
     pumpPeopleFine(this.cameras.main.fadeEffect.isRunning || time - this.time.startTime < FINE_ENTRY_MS ? FINE_BAKE_ENTRY_MS : FINE_BAKE_MS);
 
+    this.cull?.update();
     // Tras un salto (dormir, un turno, el metro) el reloj espera a que se lea lo que ha pasado; sin nada abierto, sigue.
     // En tu turno del corro de rimas, también entre pregunta y pregunta.
     if (clock.isHeld && !dialogue.isOpen && !menu.isOpen && !this.leaving && !this.rap) clock.release();

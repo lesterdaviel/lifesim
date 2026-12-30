@@ -870,6 +870,9 @@ La Calle del Carmen (distrito `vintage`, `data/vallesco.ts`) es la calle de moda
   de gente mide el trabajo del frame, no el tiempo entre frames (a 30 Hz la calle ya no se vacía sola).
 - **Banco gráfico** — `npm run bench:gfx` mide seis escenarios fijos en Chrome con la GPU real (FPS, 1 % low, percentiles,
   update, render, GPU, draw calls, texturas, memoria y carga). Línea base y prioridades: `docs/GFX-00-BASELINE.md`.
+- **Detalle urbano** — `urbanDetail` en un distrito hornea aparatos, carteles, arquetas, grietas y cables con semilla estable
+  (`systems/UrbanDetail`, `world/UrbanDetailArt`); `world/SectorCull` no pinta los props fuera de cámara. Piloto: Vallesco.
+  Reglas y comparación con GFX-00: `docs/GFX-01-DETALLE-URBANO.md`.
 - Consola: `lifesim.world.now()`, `.at({day, hour, minute})`, `.tree()`, `.travel('vallesco', 'velaria')`, `.here()`.
 - `scripts/check-world-integration.ts` lo comprueba todo, con la diversidad de tonos de piel por barrio.
 

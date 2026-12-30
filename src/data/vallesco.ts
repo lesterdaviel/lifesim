@@ -738,5 +738,6 @@ export const VALLESCO: LocationDef = {
   props: [...WIDE.props, ...dress(WIDE), at('sandwich-board', 41, 58)],
   inspects: [...(WIDE.inspects ?? []), { tx: 41, ty: 58, name: 'Cartel · A ras de suelo', lines: ['Un corro de rimas junto a la pista, sin tarima y con turno para quien quiera probar.'], popup: 'a-ras-de-suelo' }],
   finish: 'hd04',
+  urbanDetail: true,
   stallAnchors: [{ id: 'carmen.acera.stall.01', tx: 97, ty: 53, type: 'stall', capacity: 2 }],
 };
