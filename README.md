@@ -868,6 +868,8 @@ La Calle del Carmen (distrito `vintage`, `data/vallesco.ts`) es la calle de moda
   Puerta Central, pelea → zonas de noche, de evento o comerciales, partido → Distrito Arena (ver abajo).
 - **Presupuestos** — `config/budgets.ts` por calidad; `lifesim.perf()` da lo de ahora contra el presupuesto. El LOD
   de gente mide el trabajo del frame, no el tiempo entre frames (a 30 Hz la calle ya no se vacía sola).
+- **Banco gráfico** — `npm run bench:gfx` mide seis escenarios fijos en Chrome con la GPU real (FPS, 1 % low, percentiles,
+  update, render, GPU, draw calls, texturas, memoria y carga). Línea base y prioridades: `docs/GFX-00-BASELINE.md`.
 - Consola: `lifesim.world.now()`, `.at({day, hour, minute})`, `.tree()`, `.travel('vallesco', 'velaria')`, `.here()`.
 - `scripts/check-world-integration.ts` lo comprueba todo, con la diversidad de tonos de piel por barrio.
 
