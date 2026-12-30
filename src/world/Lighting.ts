@@ -4,6 +4,7 @@ import type { BuildingDef, LocationDef } from '../types/game';
 import type { GameState } from '../state/GameState';
 import { PROPS } from './tiles';
 import { ledgesOf, type GlowSpot, type Ledge, type WindowSpot } from './BuildingArt';
+import { materialAt, streak, type MaterialId } from '../systems/Materials';
 import { inShade, mix, perceptible, shadeColor, shadowTip, sunAt, TIP_HEIGHT, type Caster, type LightLook, type Sun } from '../systems/Sunlight';
 import { make } from './paint';
 import { isOpen, placeForInterior, placesOfType, type PlaceInfo } from '../systems/Places';
@@ -313,6 +314,8 @@ export class Lighting {
   private fx: Phaser.GameObjects.Graphics | null = null;
   private fxAt = 0;
   private fxEmpty = true;
+  /** De qué es el suelo en un punto, en las zonas con materiales (GFX-04). */
+  private readonly materialUnder: (x: number, y: number) => MaterialId | undefined;
   private readonly camera: Phaser.Cameras.Scene2D.Camera;
   private readonly scene: Phaser.Scene;
   /** Pie y cabeza de cada edificio en px, y si mira al norte: hasta dónde llega la luz de sus huecos del bajo. */
@@ -335,6 +338,7 @@ export class Lighting {
   constructor(scene: Phaser.Scene, def: LocationDef, built: { widthPx: number; heightPx: number; windows: readonly WindowSpot[]; glows: readonly GlowSpot[]; casters: readonly Caster[] }, state: GameState) {
     const { widthPx, heightPx } = built;
     this.state = state;
+    this.materialUnder = (x, y) => materialAt(def, x, y);
     this.camera = scene.cameras.main;
     this.scene = scene;
     for (const b of def.buildings ?? []) this.footOf.set(b.id, { top: b.ty * TILE, bottom: (b.ty + b.h) * TILE, north: b.front === 'n' });
@@ -605,6 +609,12 @@ export class Lighting {
     if (r && QUALITY.reflections && wet > 0.15 && night > 0.05) {
       for (const l of [...this.fixedSources, ...sources]) {
         if (l.strength < 0.5) continue;
+        const m = this.materialUnder(l.x, l.y + 6);
+        if (m) {
+          // En una zona con materiales, el reflejo es el del suelo que hay: largo y quebrado en el asfalto, corto en el hormigón.
+          for (const s of streak(m, Math.round(l.x))) r.fillStyle(l.color, 0.4 * wet * l.strength * s.a).fillRect(Math.round(l.x - s.w / 2), Math.round(l.y) + s.dy, s.w, 3);
+          continue;
+        }
         r.fillStyle(l.color, 0.18 * wet * l.strength).fillRect(Math.round(l.x) - 1, Math.round(l.y) + 3, 3, 14);
         r.fillStyle(l.color, 0.1 * wet * l.strength).fillRect(Math.round(l.x) - 2, Math.round(l.y) + 6, 5, 6);
       }

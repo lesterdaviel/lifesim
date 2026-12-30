@@ -192,6 +192,7 @@ import type { PlayerCall, TableService } from '../systems/TableService';
 import { say, type MenuItem, type MoreOption } from '../data/menus';
 import { euros } from '../systems/Commerce';
 import { WeatherView } from '../world/WeatherView';
+import { MaterialView } from '../world/MaterialView';
 import { awayFanLook, characterLook, pregnantLook, umbrellaFor } from '../world/WeatherLooks';
 import { bumpOf, phaseOn, pregnancyLine } from '../systems/Pregnancy';
 import { hashSeed, seededRng, type Rng } from '../systems/MetroDaily';
@@ -643,6 +644,8 @@ export class WorldScene extends Phaser.Scene {
   private signals: SignalView | null = null;
   /** Lluvia, charcos y vaho: sólo fuera. */
   private weatherView: WeatherView | null = null;
+  /** El suelo y las fachadas del piloto que se mojan y brillan según de qué son (LocationDef.materials). */
+  private materialView: MaterialView | null = null;
   /** Props y cables fuera de cámara, sin pintar (world/SectorCull). */
   private cull: SectorCull | null = null;
   private water: WaterView | null = null;
@@ -1164,6 +1167,7 @@ export class WorldScene extends Phaser.Scene {
     this.skatePark = def.skate ? new SkateParkView(this, def, () => state.hour + state.minute / 60) : null;
     // La hora se ve en la calle; dentro manda la luz del local.
     this.lighting = new Lighting(this, def, built, state);
+    this.materialView = def.materials ? new MaterialView(this, def, built.windows) : null;
     // Y en la puerta de cada negocio, si está cerrado, su cartel (world/ClosedSigns): lo mismo que dice Places.isOpen.
     this.closedSigns = new ClosedSigns(this, def, state);
     // Lo pequeño que se mueve solo: hojas, vaho, vapor, polvo, humo, el aire del tren (world/Atmosphere).
@@ -1638,6 +1642,7 @@ export class WorldScene extends Phaser.Scene {
     this.cyclistView?.sync();
     this.signals?.update(time);
     this.weatherView?.update(delta);
+    if (this.materialView) this.materialView.update(weatherAt(this.services.state.day, this.services.state.hour + this.services.state.minute / 60).wet);
     this.water?.update(time);
     this.skatePark?.update(time);
     this.atmosphere?.update(delta);

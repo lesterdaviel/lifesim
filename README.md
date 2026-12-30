@@ -875,6 +875,8 @@ La Calle del Carmen (distrito `vintage`, `data/vallesco.ts`) es la calle de moda
   Reglas y comparación con GFX-00: `docs/GFX-01-DETALLE-URBANO.md`.
 - **Sol y oclusión** — `systems/Sunlight` (sin Phaser) decide lado, largo y color de las sombras, cuándo se nota un cambio y la
   oclusión fija de cada sitio; `world/Lighting` y `world/LocationBuilder` las pintan. `docs/GFX-02-LUZ-Y-OCLUSION.md`.
+- **Materiales** — `systems/Materials` dice cómo se comporta cada superficie (relieve, humedad, brillo, reflejo) y
+  `world/MaterialView` lo pinta en las zonas de `LocationDef.materials`. Piloto: Vallesco. `docs/GFX-04-MATERIALES.md`.
 - Consola: `lifesim.world.now()`, `.at({day, hour, minute})`, `.tree()`, `.travel('vallesco', 'velaria')`, `.here()`.
 - `scripts/check-world-integration.ts` lo comprueba todo, con la diversidad de tonos de piel por barrio.
 

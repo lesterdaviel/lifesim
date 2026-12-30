@@ -14,6 +14,7 @@ import { LightDepth } from './LightDepth';
 import { addLandmarks } from './LandmarkArt';
 import { addBuildingVolume } from './BuildingVolume';
 import { ambientOcclusion, CAST_PER_PX, type Caster } from '../systems/Sunlight';
+import { bakeMaterials } from './MaterialView';
 import { addAerialCables, bakeUrbanDetail, detailKey } from './UrbanDetailArt';
 
 /** Lado en px de la caja de colisión de un poste, al pie de su tile (PropDef.post). */
@@ -344,6 +345,8 @@ export function buildLocation(scene: Phaser.Scene, def: LocationDef): BuiltLocat
   bakeKerbsAndShadows(scene, ground, def);
   // Lo que hace que la calle parezca usada y las casas habitadas (world/Detail): cortinas, bajantes, desgaste.
   bakeDetail(scene, ground, { ...def, buildings: flatBuildings }, windows);
+  // De qué es cada cosa se nota en su relieve; los carteles y las arquetas de después van limpios encima.
+  bakeMaterials(scene, ground, def, windows);
   bakeUrbanDetail(scene, ground, def);
   const statics = addAerialCables(scene, def);
   for (const b of def.buildings ?? []) if (b.volume) windows.push(...addBuildingVolume(scene, b, glows));

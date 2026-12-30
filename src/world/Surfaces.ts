@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import { PALETTE, TILE } from '../config/constants';
 import type { BuildingDef, PropKind, PropPlacement } from '../types/game';
 import { px, shade, type Ctx } from './paint';
+import { batch, hash } from '../systems/Materials';
 import { isWall, TILES } from './tiles.ts';
 import { WALL_CHARS } from '../data/stationStyles.ts';
 import { METRO_SHADOW, TUNNEL_CONTRAST } from '../data/stationLighting.ts';
@@ -60,29 +61,7 @@ interface Material {
 
 // ------------------------------------------------------------ utilidades
 
-export function hash(a: number, b = 0, c = 0): number {
-  let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35) ^ Math.imul(c + 0x1b873593, 0x27d4eb2f);
-  h ^= h >>> 15;
-  h = Math.imul(h, 0x2c1b3c6d);
-  h ^= h >>> 12;
-  return (h >>> 0) / 4294967296;
-}
-
-/** Ruido de valor suave: tandas amplias de tono, no motas. */
-export function batch(x: number, y: number, cell: number, seed: number): number {
-  const gx = x / cell;
-  const gy = y / cell;
-  const ix = Math.floor(gx);
-  const iy = Math.floor(gy);
-  const fx = gx - ix;
-  const fy = gy - iy;
-  const sx = fx * fx * (3 - 2 * fx);
-  const sy = fy * fy * (3 - 2 * fy);
-  const v = (i: number, j: number): number => hash(i, j, seed);
-  const top = v(ix, iy) + (v(ix + 1, iy) - v(ix, iy)) * sx;
-  const bottom = v(ix, iy + 1) + (v(ix + 1, iy + 1) - v(ix, iy + 1)) * sx;
-  return (top + (bottom - top) * sy) * 2 - 1;
-}
+export { batch, hash };
 
 /** Mezcla dos colores: variación de matiz, no sólo de brillo. */
 export function mix(a: string, b: string, k: number): string {

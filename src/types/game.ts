@@ -740,6 +740,11 @@ export interface LocationDef {
    */
   urbanDetail?: true;
   /**
+   * GFX-04 · Zonas, en tiles, cuyo suelo y fachadas se comportan según de qué son (systems/Materials, world/MaterialView):
+   * relieve propio, velo de mojado, brillo y reflejo de las luces. Sólo dibujo. De momento, el piloto de Vallesco.
+   */
+  materials?: readonly { tx: number; ty: number; w: number; h: number }[];
+  /**
    * Primer plano con paralaje (world/Foreground): copas que asoman por el borde
    * de la cámara cuando se mira la escena de muestra. x, y: dónde se ven con la
    * cámara centrada en la escena (px de mundo).

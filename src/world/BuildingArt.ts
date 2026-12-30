@@ -6,6 +6,7 @@ import type { BuildingDef, BuildingStyle } from '../types/game';
 import { glow, make, px, shade, sprinkle, type Ctx } from './paint';
 import { batch, hash as noise, mix } from './Surfaces';
 import { backRows, facadeRows, idHash as hash, rowWidths, STOREY_ROWS } from '../systems/LocationSystem';
+import type { MaterialId } from '../systems/Materials';
 import { volumeGeometry } from './BuildingProjection';
 import { ARENA_CLUB } from '../data/cityEvents';
 import { drawResidentialFacade, drawResidentialRoof, type FacadeBay } from './ResidentialArt';
@@ -120,7 +121,7 @@ const LOOKS: Readonly<Record<BuildingStyle, Look>> = {
   // Tinta Carmen: negro, luz rosa detrás del cristal, el corazón con banda y un mural al lado.
   tattoo: { roof: PALETTE.roofB, roofLit: PALETTE.roofBLit, wall: PALETTE.night, shop: 'windows', upper: 'windows', lit: NEON_PINK, door: 'metal', sign: 'heart', wallArt: 'mural' },
   // Café Molinillo: terracota, toldo verde oscuro y la taza.
-  coffee: { roof: PALETTE.roofA, roofLit: PALETTE.roofALit, wall: '#b8674a', shop: 'windows', upper: 'balcony', lit: PALETTE.amber, door: 'glass', awning: ['#2f4a3a', '#e6dcc0'], sign: 'cup' },
+  coffee: { roof: PALETTE.roofA, roofLit: PALETTE.roofALit, wall: '#b8674a', shop: 'windows', upper: 'balcony', lit: PALETTE.amber, door: 'glass', awning: ['#2f4a3a', '#e6dcc0'], sign: 'cup', mat: 'brick' },
   // Discos Surco: persiana pintada de arriba abajo (con permiso) y el vinilo.
   records: { roof: PALETTE.roofB, roofLit: PALETTE.roofBLit, wall: '#4a3f5a', shop: 'windows', upper: 'windows', lit: PALETTE.amber, door: 'wood', sign: 'disc', wallArt: 'mural' },
   // Serigrafía: taller de carteles, con sus propios carteles en la fachada.
@@ -2037,6 +2038,47 @@ export interface GlowSpot {
   building?: string;
   /** En una pieza volumétrica, la luz pertenece a su fachada y no al suelo. */
   depth?: number;
+}
+
+/** Un trozo de edificio hecho de un material, en px de mundo; los de después tapan a los de antes. */
+export interface MaterialZone { m: MaterialId; x: number; y: number; w: number; h: number }
+
+const DOOR_MATERIAL: Readonly<Record<Door, MaterialId>> = { glass: 'glass', wood: 'wood', home: 'wood', metal: 'steel', stairs: 'granite' };
+/** Muros que ya se describen como hormigón; el revoco pintado de los demás no lleva material. */
+const CONCRETE_WALLS: ReadonlySet<BuildingStyle> = new Set(['streetwear', 'sneaker']);
+/** La boca principal del metro (world/UrbanArt.drawMetroHero, 80 × 64): sus pilares, pretiles, peldaños, aceros y paneles. */
+const METRO_PARTS: readonly MaterialZone[] = [
+  { m: 'granite', x: 0, y: 0, w: 9, h: 64 }, { m: 'granite', x: 71, y: 0, w: 9, h: 64 },
+  { m: 'granite', x: 9, y: 42, w: 17, h: 22 }, { m: 'granite', x: 54, y: 42, w: 17, h: 22 }, { m: 'granite', x: 28, y: 44, w: 24, h: 18 },
+  { m: 'steel', x: 9, y: 3, w: 62, h: 1 }, { m: 'steel', x: 25, y: 30, w: 1, h: 34 }, { m: 'steel', x: 54, y: 30, w: 1, h: 34 },
+  { m: 'steel', x: 28, y: 32, w: 1, h: 30 }, { m: 'steel', x: 51, y: 32, w: 1, h: 30 },
+  { m: 'glass', x: 12, y: 21, w: 13, h: 18 }, { m: 'glass', x: 55, y: 21, w: 13, h: 18 },
+];
+
+/** De qué es cada parte de un edificio horneado en el suelo (world/MaterialView). Los de volumen son una pieza aparte. */
+export function materialZones(b: BuildingDef, windows: readonly WindowSpot[]): MaterialZone[] {
+  if (b.volume) return [];
+  const [X, Y, W, H] = [b.tx * TILE, b.ty * TILE, b.w * TILE, b.h * TILE];
+  if (b.style === 'metro') return b.w === 5 && b.h === 4 ? METRO_PARTS.map((p) => ({ ...p, x: X + p.x, y: Y + p.y })) : [];
+  if (['megastore', 'church', 'hospital'].includes(b.style)) return [];
+  const look = LOOKS[b.style];
+  const south = b.front === 's';
+  const rows = facadeRows(b) * TILE;
+  const out: MaterialZone[] = [];
+  const roofY = b.front === 'n' ? Y + TILE : Y;
+  const roofH = H - rows - backRows(b) * TILE;
+  if (roofH > 0) for (const s of rowHouses(b)) out.push({ m: isTiled(s.roof, s.roofTone) ? 'ceramic' : 'concrete', x: s.x0 * TILE, y: roofY, w: s.w * TILE, h: roofH });
+  const wall: MaterialId | null = look.mat === 'brick' ? 'brick' : CONCRETE_WALLS.has(b.style) ? 'concrete' : null;
+  if (wall && b.front) out.push({ m: wall, x: X, y: south ? Y + H - rows : Y, w: W, h: rows });
+  if (look.awning && b.front) out.push({ m: 'fabric', x: X, y: south ? Y + H - STOREY + 3 : Y, w: W, h: south ? 6 : 4 });
+  for (const p of windows) {
+    if (p.building !== b.id) continue;
+    // El escaparate lleva perfil de aluminio; las ventanas de vivienda, su carpintería pintada.
+    if (p.shop) out.push({ m: 'aluminium', x: p.x - 1, y: p.y - 1, w: p.w + 2, h: p.h + 2 });
+    out.push({ m: 'glass', x: p.x, y: p.y, w: p.w, h: p.h });
+  }
+  if (b.doorX !== undefined && b.front) out.push({ m: DOOR_MATERIAL[look.door], x: b.doorX * TILE + 3, y: south ? Y + H - 24 : Y + 5, w: 10, h: south ? 20 : 9 });
+  return out;
 }
 
 /** Vuelo de una fachada al sur, en px de mundo: `y`, donde acaba la sombra que ya trae pintada; `reach`, lo que baja como mucho la del sol. */

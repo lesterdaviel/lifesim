@@ -739,5 +739,7 @@ export const VALLESCO: LocationDef = {
   inspects: [...(WIDE.inspects ?? []), { tx: 41, ty: 58, name: 'Cartel · A ras de suelo', lines: ['Un corro de rimas junto a la pista, sin tarima y con turno para quien quiera probar.'], popup: 'a-ras-de-suelo' }],
   finish: 'hd04',
   urbanDetail: true,
+  // GFX-04: la plazuela del metro con su trozo de avenida, y la Calle del Carmen entera (ya en coordenadas ensanchadas).
+  materials: [{ tx: 20, ty: 34, w: 28, h: 22 }, { tx: 74, ty: 34, w: 36, h: 26 }],
   stallAnchors: [{ id: 'carmen.acera.stall.01', tx: 97, ty: 53, type: 'stall', capacity: 2 }],
 };
