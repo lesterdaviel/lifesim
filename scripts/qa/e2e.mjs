@@ -348,6 +348,8 @@ async function harness(artifacts, mobile) {
   const KEYS = { W: ['w', 'KeyW', 87], A: ['a', 'KeyA', 65], S: ['s', 'KeyS', 83], D: ['d', 'KeyD', 68], E: ['e', 'KeyE', 69], Escape: ['Escape', 'Escape', 27], '+': ['+', 'Equal', 187], '-': ['-', 'Minus', 189], Enter: ['Enter', 'Enter', 13], 1: ['1', 'Digit1', 49], 2: ['2', 'Digit2', 50], 3: ['3', 'Digit3', 51], 4: ['4', 'Digit4', 52], F: ['f', 'KeyF', 70], Space: [' ', 'Space', 32], I: ['i', 'KeyI', 73], P: ['p', 'KeyP', 80] };
   const key = (type, name) => { const [k, code, kc] = KEYS[name]; return send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: kc, nativeVirtualKeyCode: kc, text: type === 'keyDown' && k.length === 1 ? k : undefined }); };
   const holdKeys = async (names, ms) => { step(`teclas ${names.join('+')} ${ms} ms`); for (const n of names) await key('keyDown', n); await sleep(ms); for (const n of names) await key('keyUp', n); };
+  /** Mantiene una tecla hasta que se cumple `fn` (o se agota el tiempo: falla), y la suelta siempre. */
+  const holdUntil = async (name, fn, what, timeout) => { step(`tecla ${name} hasta ${what}`); await key('keyDown', name); try { await waitFor(fn, what, timeout); } finally { await key('keyUp', name); } };
   // 180 ms: una pulsación humana. Con swiftshader el juego va a pocos fps y una de 90 ms puede caer entre dos fotogramas.
   const press = (name) => holdKeys([name], 180);
   const click = async (x, y) => { step(`clic ${Math.round(x)},${Math.round(y)}`); for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); };
@@ -383,7 +385,7 @@ async function harness(artifacts, mobile) {
   const shot = async (name, clip) => { const { data } = await send('Page.captureScreenshot', { format: 'png', ...(clip ? { clip: { x: clip[0], y: clip[1], width: clip[2], height: clip[3], scale: clip[4] } } : {}) }); const f = join(artifacts, `${name}.png`); writeFileSync(f, Buffer.from(data, 'base64')); return f.replace(/\\/g, '/').slice(root.length + 1); };
   const reload = async () => { step('F5 (Page.reload)'); await send('Page.reload', { ignoreCache: false }); await sleep(300); };
   const close = async () => { ws.close(); chrome.kill(); await sleep(400); if (!flag('keep')) try { rmSync(profile, { recursive: true, force: true }); } catch { /* Chrome suelta el perfil tarde: es temporal */ } };
-  return { send, evaluate, page, waitFor, holdKeys, press, click, clickText, touchHold, shot, reload, step, trace, consoleLog, close, profile, artifacts };
+  return { send, evaluate, page, waitFor, holdKeys, holdUntil, press, click, clickText, touchHold, shot, reload, step, trace, consoleLog, close, profile, artifacts };
 }
 
 // --- piezas comunes del lado del juego
@@ -1738,7 +1740,10 @@ async function corroWalks(h, d) {
   await h.waitFor(() => lifesim.services.dialogue.isOpen || !lifesim.game.scene.getScene('World').rap, 'lo que diga Vela', 6_000);
   for (let i = 0; i < 8 && (await h.page(() => lifesim.services.dialogue.isOpen)); i++) await d.open();
   await corroFree(h);
-  const a = await read(h); await d.hold('A', 500); const b = await read(h);
+  // 8 px, tarde lo que tarde: a pocos fps, 500 ms pueden dar 3. Con los controles cogidos no se mueve nada y falla igual.
+  const a = await read(h);
+  let b = a;
+  for (let i = 0; i < 4 && a.x - b.x <= 8; i++) { await d.hold('A', 500); b = await read(h); }
   ok(a.x - b.x > 8, `el jugador no anda después: ${a.x} → ${b.x}`);
 }
 /** Pide turno (o sigue el que dejó) y elige cómo se remata: 1 al compás, 2 sin compás. Devuelve lo que Vela dice de la marca. */
@@ -1763,9 +1768,12 @@ async function corroCase(h, ev) {
   await h.page(() => lifesim.services.state.setClock(9, 12, 0));
   await place(h, 'home', 6, 3, 'up', 18, 0);
   await place(h, 'district', 41, 51, 'down', 18, 0);
-  await h.holdKeys(['S'], 1_900);
-  await h.press('E');
-  await h.waitFor(() => lifesim.services.dialogue.isOpen, 'el cartel', 4_000);
+  await h.holdUntil('S', () => Math.floor((lifesim.game.scene.getScene('World').player.y - 1) / 16) >= 57, 'el paseo, delante del cartel', 20_000);
+  // Hasta 3 pulsaciones, como corroAsk: a pocos fps, la primera puede caer entre fotogramas o en el bloqueo de llegada.
+  for (let i = 1; ; i++) {
+    await h.press('E');
+    if (await h.waitFor(() => lifesim.services.dialogue.isOpen, 'el cartel', 3_000).catch((e) => { if (i === 3) throw e; return false; })) break;
+  }
   await h.press('E'); await pause(400);
   const poster = await corroRead(h);
   ev.push(`cartel en ${poster.tile}, día ${poster.day}: «${poster.text}»`);
@@ -1774,8 +1782,9 @@ async function corroCase(h, ev) {
   await closeTalk(h);
   await corroPlace(h, 1, 18, 50, 41, 57, 'right');
   const far = await corroRead(h);
-  await h.holdKeys(['D'], 3_300);
-  await h.waitFor(() => lifesim.services.state.hour >= 19 && lifesim.game.scene.getScene('World').shouts.pool.some((t) => t.visible), 'la primera frase del corro', 20_000);
+  // Hasta llegar, no un tiempo fijo: con swiftshader el jugador anda a la velocidad de los fotogramas (5 tiles en 3,3 s, no 13).
+  await h.holdUntil('D', () => lifesim.game.scene.getScene('World').player.x >= 55 * 16, 'el corro, andando por el paseo', 30_000);
+  await h.waitFor(() => lifesim.services.state.hour >= 19&& lifesim.game.scene.getScene('World').shouts.pool.some((t) => t.visible), 'la primera frase del corro', 20_000);
   const near = await corroRead(h);
   ev.push(`andando de ${far.tile} a ${near.tile}, ${near.clock}: ${near.here} en su sitio, base pedida ${far.beat.target} → ${near.beat.target} (suena ${near.beat.gain})`);
   ok(near.here >= 9 && near.spots === near.here, `corro mal formado: ${JSON.stringify(near)}`);
