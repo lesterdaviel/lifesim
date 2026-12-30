@@ -3,7 +3,8 @@ import { TILE, WIDEST_VIEW } from '../config/constants';
 import type { BuildingDef, LocationDef } from '../types/game';
 import type { GameState } from '../state/GameState';
 import { PROPS } from './tiles';
-import type { GlowSpot, WindowSpot } from './BuildingArt';
+import { ledgesOf, type GlowSpot, type Ledge, type WindowSpot } from './BuildingArt';
+import { inShade, mix, perceptible, shadeColor, shadowTip, sunAt, TIP_HEIGHT, type Caster, type LightLook, type Sun } from '../systems/Sunlight';
 import { make } from './paint';
 import { isOpen, placeForInterior, placesOfType, type PlaceInfo } from '../systems/Places';
 import { weatherAt, type Weather } from '../systems/Weather';
@@ -51,7 +52,7 @@ const wetGround = (sky: number, wet: number): number => multiply(sky, mix(0xffff
  * Sin bloom ni degradados sobre los sprites: el mapa de luz es lo único suave
  * (y va por debajo de lo que brilla por sí mismo), así que los bordes del pixel
  * art quedan limpios. Se repinta sólo cuando cambia algo que se ve (el cielo,
- * el sol a pasos de diez minutos, qué locales están abiertos, cuántas casas
+ * el sol cuando su sombra se mueve dos píxeles, qué locales están abiertos, cuántas casas
  * tienen luz); entre medias, el coste por frame es nulo.
  */
 
@@ -90,11 +91,6 @@ const DEPTH = LAYER.light;
 /** Lo que brilla por sí mismo (rótulos, semáforos): encima de la sombra de la hora. */
 export const EMISSIVE_DEPTH = LAYER.emissive;
 
-function mix(a: number, b: number, k: number): number {
-  const ch = (shift: number): number => Math.round(((a >> shift) & 255) + ((((b >> shift) & 255) - ((a >> shift) & 255)) * k));
-  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
-}
-
 /** Cuánto de noche es a esa hora: 0 a pleno día, 1 con el cielo más oscuro. */
 export function nightAt(hour: number): number {
   const green = (skyAt(hour) >> 8) & 255;
@@ -109,56 +105,6 @@ export function skyAt(hour: number): number {
   }
   return SKY[SKY.length - 1][1];
 }
-
-// --------------------------------------------------------------------- sol
-
-/**
- * El sol del barrio: hacia dónde caen las sombras, cuánto se alargan y cuánto
- * se notan. Sale a las 6:30 por el este (sombras largas hacia el oeste), a
- * mediodía las deja cortas y un poco al sureste (la luz del noroeste de todo el
- * arte, ART_BIBLE §5) y se pone a las 20:30 con sombras largas hacia el este.
- * De noche, nada: la luz la ponen las farolas.
- */
-export interface Sun {
-  /** Dirección de la sombra (unitaria, en px de mundo). */
-  dx: number;
-  dy: number;
-  /** Largo relativo: 1 a media mañana; más de 2 al amanecer y al atardecer. */
-  length: number;
-  /** Cuánto oscurece la sombra, de 0 a 1. */
-  strength: number;
-  /** Altura del sol, de 0 (a ras) a 1 (mediodía): de ella sale el color de la sombra. */
-  elevation: number;
-}
-
-const SUNRISE = 6.5;
-const SUNSET = 20.5;
-
-export function sunAt(hour: number): Sun {
-  const t = (hour - SUNRISE) / (SUNSET - SUNRISE);
-  if (t <= 0 || t >= 1) return { dx: 0, dy: 1, length: 0, strength: 0, elevation: 0 };
-  const elevation = Math.sin(Math.PI * t);
-  const x = -1 + 2.2 * t;
-  const y = 0.35 + 0.35 * elevation;
-  const n = Math.hypot(x, y);
-  return {
-    dx: x / n,
-    dy: y / n,
-    length: Phaser.Math.Clamp(0.6 / Math.max(elevation, 0.05), 0.6, 2.6),
-    // Con el sol a ras, la sombra se funde con la penumbra de la hora; HD-03: aguanta hasta casi la puesta,
-    // que es cuando las sombras largas cuentan la hora.
-    strength: Phaser.Math.Clamp(elevation * 10, 0, 1),
-    elevation,
-  };
-}
-
-/** El sol se repinta a pasos de diez minutos de juego: cinco segundos reales, invisible al ojo. */
-const SUN_STEP_H = 1 / 6;
-/** Color de la sombra del sol: el azul del cielo, no negro. Con el sol bajo, violeta (el complementario del oro). */
-const SUN_SHADOW = 0x6a6f9a;
-const SUN_SHADOW_LOW = 0x5a4c8e;
-/** Cuánto oscurece como mucho (sobre el blanco del mediodía). */
-const SUN_SHADOW_MAX = 0.34;
 
 // ------------------------------------------------------------ las casas
 
@@ -308,19 +254,6 @@ const PLACE_OF_BUILDING = new Map<string, PlaceInfo>(
   (['home', 'residence', 'business', 'transit', 'public'] as const).flatMap((t) => placesOfType(t)).flatMap((p) => (p.building ? [[p.building, p] as const] : [])),
 );
 
-/** Lo que echa sombra al sol: la huella de un edificio con su altura, o la base de algo alto. */
-interface Caster {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  /** Altura en px: lo que se alarga la sombra con el sol a media altura. */
-  height: number;
-  /** Mancha de copa al final de la sombra (árboles). */
-  blob?: readonly [number, number];
-}
-
-
 export class Lighting {
   private readonly shade: Phaser.GameObjects.Rectangle;
   /** Farolas y lámparas: su linterna, encendida de noche (dentro, siempre que el local esté abierto). */
@@ -344,6 +277,8 @@ export class Lighting {
   /** Las que sí: escaparates y rótulos de locales abiertos, ventanas de casas con alguien. Se rehacen con la hora. */
   private dynamicSources: LightSource[] = [];
   private readonly casters: Caster[] = [];
+  /** Vuelos de fachada (alero, impostas, balcones, toldos): su sombra en el muro baja con el sol alto. */
+  private readonly ledges: Ledge[] = [];
   private readonly doors: { b: BuildingDef; place: PlaceInfo }[] = [];
   private lightmap: Phaser.GameObjects.RenderTexture | null = null;
   private shadows: Phaser.GameObjects.Graphics | null = null;
@@ -351,6 +286,7 @@ export class Lighting {
   private reflections: Phaser.GameObjects.Graphics | null = null;
   /** Lo último pintado: si no cambia, no se repinta. */
   private lastKey = '';
+  private lastLook: LightLook | null = null;
   /** Lo último horneado de ventanas (PERF-01): sólo depende de casas, locales abiertos, noche y lluvia. */
   private lastWindowsKey = '';
   private readonly roofs: { x: number; y: number; w: number; h: number }[] = [];
@@ -396,7 +332,7 @@ export class Lighting {
    */
   private readonly captures = new Map<string, Phaser.Renderer.WebGL.RenderTarget>();
 
-  constructor(scene: Phaser.Scene, def: LocationDef, built: { widthPx: number; heightPx: number; windows: readonly WindowSpot[]; glows: readonly GlowSpot[] }, state: GameState) {
+  constructor(scene: Phaser.Scene, def: LocationDef, built: { widthPx: number; heightPx: number; windows: readonly WindowSpot[]; glows: readonly GlowSpot[]; casters: readonly Caster[] }, state: GameState) {
     const { widthPx, heightPx } = built;
     this.state = state;
     this.camera = scene.cameras.main;
@@ -433,8 +369,6 @@ export class Lighting {
     for (const p of def.props) {
       const prop = PROPS[p.kind];
       const x = p.tx * TILE + ((prop.tilesWide ?? 1) * TILE) / 2;
-      // Lo alto (troncos, farolas, columnas) echa sombra al sol desde su base.
-      if (prop.cast) this.casters.push({ x: x - 2, y: (p.ty + 1) * TILE - 3, w: 4, h: 2, height: prop.cast, blob: prop.castBlob });
       if (!prop.light) continue;
       const y = (p.ty + 1) * TILE - prop.light.dy;
       const tint = prop.light.cool ? 0x9fd8ff : this.fine ? NIGHT_PALETTE.lampHalo : 0xf0b46a;
@@ -512,6 +446,9 @@ export class Lighting {
       this.windows.setBlendMode(Phaser.BlendModes.NORMAL).setVisible(false);
     }
     if (!this.indoor) {
+      this.casters.push(...built.casters.filter((c) => !c.minor || QUALITY.shadowDetail >= 1));
+      if (QUALITY.shadowDetail >= 1) this.ledges.push(...(def.buildings ?? []).flatMap((b) => ledgesOf(b, built.windows)));
+      const houses: Caster[] = [];
       for (const b of def.buildings ?? []) {
         if (b.style === 'metro') continue;
         const rows = facadeRows(b) + backRows(b);
@@ -520,10 +457,16 @@ export class Lighting {
         this.roofs.push({ x: b.tx * TILE, y: top * TILE - (b.volume?.rise ?? 0), w: b.w * TILE + (b.volume?.skew ?? 0), h: (b.h - rows) * TILE });
         // Cuantas más plantas, más sombra: un local bajo poca, un bloque de tres la de media calle; los fondos de tejados, como un bloque.
         const floors = b.front === 's' ? (b.floors ?? 1) : b.front === 'n' ? 1 : 0;
-        this.casters.push({ x: b.tx * TILE, y: b.ty * TILE, w: b.w * TILE, h: b.h * TILE, height: TILE * (floors === 0 ? 2.2 : 1.6 + (floors - 1) * 1.1) + (b.volume?.rise ?? 0) });
+        houses.push({ x: b.tx * TILE, y: b.ty * TILE, w: b.w * TILE, h: b.h * TILE, height: TILE * (floors === 0 ? 2.2 : 1.6 + (floors - 1) * 1.1) + (b.volume?.rise ?? 0) });
         const place = PLACE_OF_BUILDING.get(b.id);
         if (place && b.doorX !== undefined && b.front && place.type === 'business') this.doors.push({ b, place });
       }
+      this.casters.push(...houses);
+      // Quien ya está a la sombra de un edificio no echa otra (world/LampShadows).
+      LAMP_LIGHT.shaded = (x, y) => {
+        const sun = LAMP_LIGHT.sun;
+        return !!sun && houses.some((c) => inShade(x, y, c, ...shadowTip(c.height, sun)));
+      };
       makeLightMask(scene);
       this.shade.setVisible(false);
       // Cubre también las afueras de bakeOutskirts (QA-06).
@@ -763,13 +706,30 @@ export class Lighting {
   private fill(g: Phaser.GameObjects.Graphics, color: number, a: number, x: number, y: number, w: number, h: number): void {
     g.fillStyle(color, a).fillRect(x, y, w, h);
   }
-  /** Las sombras del sol en coordenadas del mundo: la barrida de cada huella hacia donde cae la sombra. */
-  private castShadows(sun: Sun, color: number): Phaser.GameObjects.Graphics {
-    const g = this.shadows!.clear().fillStyle(color, 1);
+  /**
+   * Las sombras del sol en coordenadas del mundo. Todo en color opaco y de lo claro a lo oscuro: donde dos se cruzan
+   * manda la más oscura, no se suman. Primero la de cada vuelo en su fachada, luego el borde de penumbra y el núcleo.
+   */
+  private castShadows(sun: Sun, lit: number, shade: number): Phaser.GameObjects.Graphics {
+    const g = this.shadows!.clear();
+    if (this.ledges.length) {
+      // El arte ya trae pegada al vuelo su sombra fija (la oclusión): ésta empieza donde acaba aquélla.
+      g.fillStyle(mix(lit, shade, 0.7), 1);
+      const slide = Math.round(sun.dx * 2);
+      for (const l of this.ledges) g.fillRect(l.x + Math.max(0, slide), l.y, l.w - Math.abs(slide), Math.max(1, Math.round(l.reach * (0.3 + 0.7 * sun.elevation))));
+    }
+    if (QUALITY.shadowDetail >= 2) this.sweep(g.fillStyle(mix(lit, shade, 0.5), 1), sun, 1);
+    this.sweep(g.fillStyle(shade, 1), sun, 0);
+    return g;
+  }
+
+  /** La barrida de cada huella hacia donde cae la sombra; `soft`, px de penumbra: poca junto al objeto, más en la punta. */
+  private sweep(g: Phaser.GameObjects.Graphics, sun: Sun, soft: number): void {
     for (const c of this.casters) {
-      const ox = sun.dx * c.height * sun.length;
-      const oy = sun.dy * c.height * sun.length;
-      const [l, t, r, b] = [c.x, c.y, c.x + c.w, c.y + c.h];
+      const [tx, ty] = shadowTip(c.height, sun);
+      const grow = 1 + (soft * 2) / Math.max(4, Math.hypot(tx, ty));
+      const [ox, oy] = [tx * grow, ty * grow];
+      const [l, t, r, b] = [c.x - soft, c.y, c.x + c.w + soft, c.y + c.h];
       // La sombra de una caja es su huella barrida: la cara de abajo y la del lado hacia el que cae.
       const side = ox >= 0 ? r : l;
       g.fillPoints([{ x: side, y: t }, { x: side + ox, y: t + oy }, { x: side + ox, y: b + oy }, { x: side, y: b }] as Phaser.Types.Math.Vector2Like[], true);
@@ -782,11 +742,10 @@ export class Lighting {
         const seed = Math.imul(Math.round(c.x) * 73 + Math.round(c.y), 2654435761) >>> 0;
         for (let k = 0; k < 4; k++) {
           const r = (n: number): number => ((seed >>> (k * 7 + n)) & 31) / 31 - 0.5;
-          g.fillEllipse(cx + r(0) * bw * 0.5, cy + r(3) * bh * 0.45, bw * (0.55 + (r(1) + 0.5) * 0.2), bh * (0.55 + (r(2) + 0.5) * 0.25));
+          g.fillEllipse(cx + r(0) * bw * 0.5, cy + r(3) * bh * 0.45, bw * (0.55 + (r(1) + 0.5) * 0.2) + soft * 3, bh * (0.55 + (r(2) + 0.5) * 0.25) + soft * 3);
         }
       }
     }
-    return g;
   }
 
   /**
@@ -816,15 +775,11 @@ export class Lighting {
    * color y los tejados con el cielo limpio. Multiplicado con la escena, lo
    * iluminado recupera su color y lo demás se queda en la sombra.
    */
-  private paintLightmap(sky: number, night: number, sun: Sun, wet: number): void {
+  private paintLightmap(sky: number, ground: number, shade: number, night: number, sun: Sun): void {
     const map = this.lightmap!;
-    const ground = wetGround(sky, wet);
     map.clear().fill(ground);
     this.paintZones(map, ground);
-    if (sun.strength > 0.02) {
-      const low = Math.min(1, sun.elevation * 2.5);
-      map.draw(this.castShadows(sun, mix(sky, mix(SUN_SHADOW_LOW, SUN_SHADOW, low), SUN_SHADOW_MAX * (1.25 - 0.25 * low) * sun.strength)));
-    }
+    if (sun.strength > 0.02) map.draw(this.castShadows(sun, ground, shade));
     if (night >= 0.05) {
       map.beginDraw();
       for (const l of [...this.fixedSources, ...this.dynamicSources]) {
@@ -871,6 +826,7 @@ export class Lighting {
       for (const e of this.emissives) e.img.setAlpha(1).setVisible(open);
       this.windowLayer.setVisible(false);
       LAMP_LIGHT.night = 0;
+      LAMP_LIGHT.sun = null;
       LAMP_LIGHT.sky = 0xffffff;
       return;
     }
@@ -878,23 +834,27 @@ export class Lighting {
     const w = weatherAt(this.state.day, hour);
     const sky = weatherSky(skyAt(hour), w);
     const night = nightAt(hour);
-    const clear = sunAt(Math.floor(hour / SUN_STEP_H) * SUN_STEP_H);
-    // Con el cielo cubierto casi no hay sombra: la luz viene de todas partes.
-    const sun = { ...clear, strength: clear.strength * (1 - w.cloud * 0.9) };
+    const sun = sunAt(hour, w);
     const wet = Math.round(w.wet * 20) / 20;
     const homes = Math.round(homeLightsAt(hour) * 40) / 40;
     // Qué locales están abiertos, en una cadena: si nada cambia, no se repinta nada.
     const open = [...PLACE_OF_BUILDING.values()].filter((p) => p.hours && this.opened(p)).map((p) => p.id).join(',');
-    const key = `${sky}|${sun.dx.toFixed(3)}|${sun.length.toFixed(3)}|${sun.strength.toFixed(2)}|${homes}|${open}|${night > 0.05}|${wet}|${this.zones.map((z) => gradeAt(z.profile, hour)).join()}`;
+    const key = `${homes}|${open}|${night > 0.05}|${sun.strength > 0.02}|${wet}`;
+    const ground = wetGround(sky, wet);
+    const shade = shadeColor(ground, sun, w.cloud);
+    // El sol y el cielo cambian cada minuto; el mapa sólo se repinta cuando se nota (systems/Sunlight.perceptible).
+    const look: LightLook = { colors: [sky, ground, shade, ...this.zones.map((z) => multiply(ground, gradeAt(z.profile, hour)))], tip: sun.strength > 0.02 ? shadowTip(TIP_HEIGHT, sun) : [0, 0] };
     // PERF-01: al atardecer el cielo y las zonas cambian casi cada minuto, pero las ventanas no; no se rehornean.
     const windowsKey = `${homes}|${open}|${night > 0.05}|${wet}`;
-    if (key !== this.lastKey) {
+    if (key !== this.lastKey || perceptible(this.lastLook, look)) {
       this.lastKey = key;
+      this.lastLook = look;
+      LAMP_LIGHT.sun = sun.strength > 0.02 ? sun : null;
       if (windowsKey !== this.lastWindowsKey) {
         this.lastWindowsKey = windowsKey;
         this.ownCapture(this.windowsBaked, () => this.relight(night, homes, wet));
       }
-      this.ownCapture(this.lightmap, () => this.paintLightmap(sky, night, sun, wet));
+      this.ownCapture(this.lightmap, () => this.paintLightmap(sky, ground, shade, night, sun));
     }
     this.windowLayer.setAlpha(night).setVisible(night > 0.05);
     for (const light of this.lights) light.setAlpha(night).setVisible(night > 0.05);

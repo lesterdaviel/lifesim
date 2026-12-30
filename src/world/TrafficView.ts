@@ -5,6 +5,9 @@ import type { Traffic, Vehicle } from '../systems/Traffic';
 import { EMISSIVE_DEPTH, nightAt } from './Lighting';
 import { LightDepth } from './LightDepth';
 import { lampsOf, vehicleKey } from './VehicleArt';
+import { LAMP_LIGHT } from './LampShadows';
+import { CAST_PER_PX, shadowTip } from '../systems/Sunlight';
+import { QUALITY } from '../config/quality';
 
 /** Media vuelta de la rotativa, en ms. */
 const BEACON_MS = 420;
@@ -19,6 +22,8 @@ interface Parts {
   /** Con el asfalto mojado, el faro y el piloto repetidos en el agua: una raya vertical tenue. */
   glint: Phaser.GameObjects.Image;
   tailGlint: Phaser.GameObjects.Image;
+  /** La sombra del sol: la silueta del coche aplastada en el suelo, estirada hacia donde cae la sombra. */
+  cast: Phaser.GameObjects.Image;
 }
 
 /**
@@ -64,6 +69,14 @@ export class TrafficView {
       // Un turismo cabecea al frenar; un autobús o un camión, más pesados, no se inmutan.
       const dip = v.braking && v.speed > 6 && L < 48 ? 1 : 0;
       p.body.setPosition(left, top + dip).setDepth(bottom).setVisible(true);
+      const sun = QUALITY.shadowDetail >= 1 ? LAMP_LIGHT.sun : null;
+      const sunny = !!sun && !LAMP_LIGHT.shaded(left + L / 2, bottom);
+      p.cast.setVisible(sunny);
+      if (sun && sunny) {
+        const [ox, oy] = shadowTip(v.type.height * CAST_PER_PX, sun);
+        // Se estira desde el coche hasta la punta: desplazada entera, con el sol bajo se despegaba de las ruedas.
+        p.cast.setPosition(Math.round(left + Math.min(0, ox)), Math.round(bottom + oy / 2)).setScale((L + Math.abs(ox)) / L, 0.6).setDepth(bottom - 1).setAlpha(0.3 * sun.strength);
+      }
 
       // Luces: en px del sprite mirando a la derecha; hacia el oeste, en espejo.
       const lamps = lampsOf(v.type);
@@ -90,6 +103,7 @@ export class TrafficView {
     const p = this.pool.pop() ?? this.make(v);
     p.body.setTexture(vehicleKey(v.type, v.color)).setFlipX(v.dir < 0);
     p.roof.setTexture(v.type.trim?.roof === 'beacon' ? 'veh-roof-beacon' : v.type.trim?.roof === 'police' ? 'veh-roof-police' : 'veh-roof-taxi');
+    p.cast.setTexture(vehicleKey(v.type, v.color)).setFlipX(v.dir < 0);
     this.parts.set(v, p);
     return p;
   }
@@ -105,6 +119,7 @@ export class TrafficView {
       beam: s.add.image(0, 0, 'fx-light').setScale(0.5, 0.18).setTint(0xfff0c8).setBlendMode(Phaser.BlendModes.ADD).setDepth(EMISSIVE_DEPTH - 1),
       glint: s.add.image(0, 0, 'fx-light').setScale(0.07, 0.42).setTint(0xfff0c8).setBlendMode(Phaser.BlendModes.ADD).setDepth(EMISSIVE_DEPTH - 1),
       tailGlint: s.add.image(0, 0, 'fx-light').setScale(0.06, 0.32).setTint(0xff5a44).setBlendMode(Phaser.BlendModes.ADD).setDepth(EMISSIVE_DEPTH - 1),
+      cast: s.add.image(0, 0, vehicleKey(v.type, v.color)).setOrigin(0, 1).setScale(1, 0.6).setTintFill(0x140f1c).setVisible(false),
     };
     const depth = LightDepth.of(s);
     // Las luces del coche están a la altura de su pie; el haz y los reflejos, en el suelo de delante: los tapa quien está más cerca.

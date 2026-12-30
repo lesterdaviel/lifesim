@@ -6,6 +6,7 @@ import type { BuildingDef, BuildingStyle } from '../types/game';
 import { glow, make, px, shade, sprinkle, type Ctx } from './paint';
 import { batch, hash as noise, mix } from './Surfaces';
 import { backRows, facadeRows, idHash as hash, rowWidths, STOREY_ROWS } from '../systems/LocationSystem';
+import { volumeGeometry } from './BuildingProjection';
 import { ARENA_CLUB } from '../data/cityEvents';
 import { drawResidentialFacade, drawResidentialRoof, type FacadeBay } from './ResidentialArt';
 
@@ -2036,6 +2037,29 @@ export interface GlowSpot {
   building?: string;
   /** En una pieza volumétrica, la luz pertenece a su fachada y no al suelo. */
   depth?: number;
+}
+
+/** Vuelo de una fachada al sur, en px de mundo: `y`, donde acaba la sombra que ya trae pintada; `reach`, lo que baja como mucho la del sol. */
+export interface Ledge { x: number; y: number; w: number; reach: number }
+
+/** Alero, imposta de cada planta (más honda bajo un balcón) y toldo. Las piezas únicas (nave, parroquia, hospital, metro) pintan las suyas. */
+export function ledgesOf(b: BuildingDef, windows: readonly WindowSpot[]): Ledge[] {
+  if (b.front !== 's' || ['metro', 'megastore', 'church', 'hospital'].includes(b.style)) return [];
+  const look = LOOKS[b.style];
+  const [x, top, w, h] = [b.tx * TILE, b.ty * TILE, b.w * TILE, b.h * TILE];
+  // Con volumen, las plantas altas se estiran (world/BuildingProjection).
+  const at = b.volume ? volumeGeometry(b).projectY : (y: number): number => y;
+  const out: Ledge[] = [];
+  const add = (lx: number, y: number, lw: number, reach: number): void => { out.push({ x: lx, y: top + at(y), w: lw, reach }); };
+  add(x, h - facadeRows(b) * TILE + 5, w, 6);
+  for (let f = 1; f < (b.floors ?? 1); f++) {
+    const line = h - f * STOREY;
+    add(x, line + 5, w, 3);
+    if (look.upper !== 'balcony') continue;
+    for (const p of windows) if (p.building === b.id && p.y >= top + at(line - STOREY) && p.y < top + at(line)) add(Math.floor(p.x / TILE) * TILE, line + 5, TILE, 6);
+  }
+  if (look.awning) add(x, h - STOREY + 12, w, 5);
+  return out;
 }
 
 /** Mismo pintor para el suelo y las piezas volumétricas; siempre reutiliza el arte procedural. */

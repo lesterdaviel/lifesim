@@ -13,6 +13,7 @@ import { finishKey, finished } from './UrbanFinish';
 import { LightDepth } from './LightDepth';
 import { addLandmarks } from './LandmarkArt';
 import { addBuildingVolume } from './BuildingVolume';
+import { ambientOcclusion, CAST_PER_PX, type Caster } from '../systems/Sunlight';
 import { addAerialCables, bakeUrbanDetail, detailKey } from './UrbanDetailArt';
 
 /** Lado en px de la caja de colisión de un poste, al pie de su tile (PropDef.post). */
@@ -28,6 +29,39 @@ export interface BuiltLocation {
   glows: GlowSpot[];
   /** Imágenes que no se mueven de su sitio (props y cables): las que world/SectorCull deja de pintar fuera de cámara. */
   statics: Phaser.GameObjects.Image[];
+  /** Lo que está en la calle y echa sombra al sol, con su huella dibujada (world/Lighting). */
+  casters: Caster[];
+}
+
+/** Dónde apoya un dibujo: primera y última columna de sus tres filas de abajo, y su alto pintado. */
+interface Foot { left: number; right: number; tall: number }
+/** Por textura: el mismo dibujo apoya siempre igual, así que se mira una vez por partida. */
+const feet = new Map<string, Foot>();
+
+function footOf(scene: Phaser.Scene, key: string): Foot {
+  const known = feet.get(key);
+  if (known) return known;
+  const texture = scene.textures.get(key);
+  const { width: w, height: h } = texture.getSourceImage();
+  const foot: Foot = { left: 0, right: w, tall: h };
+  if (texture instanceof Phaser.Textures.CanvasTexture) {
+    const { data } = texture.getContext().getImageData(0, 0, w, h);
+    let [top, bottom, left, right] = [-1, -1, w, 0];
+    for (let y = h - 1; y >= 0; y--) for (let x = 0; x < w; x++) {
+      if (data[(y * w + x) * 4 + 3] < 128) continue;
+      if (bottom < 0) bottom = y;
+      top = y;
+      if (bottom - y < 3) [left, right] = [Math.min(left, x), Math.max(right, x + 1)];
+    }
+    if (bottom >= 0) Object.assign(foot, { left, right, tall: bottom - top + 1 });
+  }
+  feet.set(key, foot);
+  return foot;
+}
+
+/** La textura con la que se ve una colocación: la de siempre o, con el acabado del sitio (HD-03, world/UrbanFinish), la suya. */
+function placedKey(scene: Phaser.Scene, def: LocationDef, p: LocationDef['props'][number]): string {
+  return detailKey(scene, def, finishKey(scene, def, propKey(PROPS[p.kind], p.tx, p.ty, p.variant), p.tx, p.ty), p.tx, p.ty);
 }
 
 function addSolid(
@@ -192,8 +226,10 @@ function bakeKerbsAndShadows(scene: Phaser.Scene, rt: Phaser.GameObjects.RenderT
     // Aquí sólo el contacto con el suelo, que no depende del sol.
     // Bajo una copa siempre hay penumbra, haga sol o no: el árbol no parece pegado encima del suelo.
     if (prop.castBlob) g.fillStyle(SHADOW, 0.16).fillEllipse(p.tx * TILE + width / 2, (p.ty + 1) * TILE - 5, prop.castBlob[0] * 0.75, prop.castBlob[1] * 0.8);
-    const [w, h] = prop.shadow ?? [width - 4, 4];
-    const cx = p.tx * TILE + width / 2 + (prop.shadow ? 2 : 0);
+    // Sin medida propia, la del dibujo: lo que apoya de verdad, no el tile entero.
+    const foot = footOf(scene, placedKey(scene, def, p));
+    const [w, h] = prop.shadow ?? [Math.max(4, foot.right - foot.left), 4];
+    const cx = p.tx * TILE + (prop.shadow ? width / 2 + 2 : (foot.left + foot.right) / 2);
     const cy = (p.ty + 1) * TILE - 2;
     // Penumbra abierta y núcleo de oclusión pegado a la base: el borde se funde en vez de cortar.
     // HD-02: más honda y corrida un píxel al sureste, del lado contrario a la luz del noroeste.
@@ -203,7 +239,12 @@ function bakeKerbsAndShadows(scene: Phaser.Scene, rt: Phaser.GameObjects.RenderT
     // VIS-01: fuera, con el acabado, el contacto justo en la base (la penumbra de arriba queda casi toda tapada
     // por el pie del dibujo): una franja de 3 px corrida un píxel al sureste que asoma bajo la pieza.
     if (finished(def) && !prop.castBlob) g.fillStyle(SHADOW, 0.3).fillEllipse(p.tx * TILE + width / 2 + 1, (p.ty + 1) * TILE, Math.max(4, w - 2), 3);
+    // Muebles y mostradores: el canto recto donde la caja toca el suelo, y su costado del este.
+    else if (!prop.castBlob && !prop.shadow) g.fillStyle(SHADOW, 0.26).fillRect(p.tx * TILE + foot.left, (p.ty + 1) * TILE, foot.right - foot.left, 1).fillStyle(SHADOW, 0.16).fillRect(p.tx * TILE + foot.right, (p.ty + 1) * TILE - 5, 1, 5);
   }
+
+  // Encuentros entre superficies: costados, espaldas, rincones y puertas. Fijo, cacheado por sitio y horneado aquí.
+  for (const r of ambientOcclusion(def, (ch) => !ch || !TILES[ch] || TILES[ch].solid)) g.fillStyle(SHADOW, r.a).fillRect(r.x, r.y, r.w, r.h);
 
   rt.draw(g);
   g.destroy();
@@ -307,6 +348,8 @@ export function buildLocation(scene: Phaser.Scene, def: LocationDef): BuiltLocat
   const statics = addAerialCables(scene, def);
   for (const b of def.buildings ?? []) if (b.volume) windows.push(...addBuildingVolume(scene, b, glows));
   addLandmarks(scene, def.landmarks ?? [], glows);
+  const casters: Caster[] = [];
+  const inBuilding = (tx: number, ty: number): boolean => (def.buildings ?? []).some((b) => tx >= b.tx && tx < b.tx + b.w && ty >= b.ty && ty < b.ty + b.h);
 
   for (const placement of def.props) {
     const prop = PROPS[placement.kind];
@@ -314,11 +357,18 @@ export function buildLocation(scene: Phaser.Scene, def: LocationDef): BuiltLocat
     const width = (prop.tilesWide ?? 1) * TILE;
     const baseY = placement.ty * TILE + TILE;
     // Lo del techo, por encima de la gente (y por debajo de la luz de world/Lighting).
-    // HD-03: con el acabado del sitio, la versión nueva si la hay (world/UrbanFinish).
-    const key = detailKey(scene, def, finishKey(scene, def, propKey(prop, placement.tx, placement.ty, placement.variant), placement.tx, placement.ty), placement.tx, placement.ty);
+    const key = placedKey(scene, def, placement);
     // Una sola densidad de píxel en todo el mundo (HD-03): nada a doble densidad a media escala junto al arte de 1×.
     const img = scene.add.image(placement.tx * TILE + width / 2, baseY, key).setOrigin(0.5, 1).setDepth(prop.overhead ? LAYER.overhead : prop.mount ? seat(baseY) : standing(baseY));
     statics.push(img);
+    // Fuera, todo lo que está de pie echa sombra al sol, tan larga como alto es su dibujo (o su `cast`, si lo dice).
+    if (def.kind === 'exterior' && !prop.overhead && !inBuilding(placement.tx, placement.ty)) {
+      const foot = footOf(scene, key);
+      const thin = prop.post || prop.castBlob;
+      const w = thin ? 4 : foot.right - foot.left;
+      const h = Math.min(10, Math.max(2, Math.round(w / 3)));
+      casters.push({ x: thin ? placement.tx * TILE + width / 2 - 2 : placement.tx * TILE + foot.left, y: baseY - 1 - h, w, h, height: prop.cast ?? foot.tall * CAST_PER_PX, blob: prop.castBlob, ...(prop.cast ? {} : { minor: true as const }) });
+    }
     // Árboles: además de su variante de dibujo, un matiz propio (más verde, más cálido, más apagado) por sitio.
     // Sin espejo: la luz del arte viene siempre del noroeste.
     // Lo alto (árboles, farolas, marquesinas) tapa la luz que tiene detrás (world/LightDepth).
@@ -351,5 +401,5 @@ export function buildLocation(scene: Phaser.Scene, def: LocationDef): BuiltLocat
     if (foot) addSolid(scene, solids, p.tx * TILE + (TILE - foot[0]) / 2, p.ty * TILE + TILE - foot[1], foot[0], foot[1]);
   }
 
-  return { widthPx, heightPx, solids, windows, glows, statics };
+  return { widthPx, heightPx, solids, windows, glows, statics, casters };
 }

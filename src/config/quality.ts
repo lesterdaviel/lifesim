@@ -23,12 +23,14 @@ export interface QualityFlags {
   reflections: boolean;
   /** Polillas alrededor de las farolas encendidas. */
   moths: boolean;
+  /** Sombras del sol: 0, edificios y lo alto; 1, además mobiliario, vuelos de fachada y vehículos; 2, con borde de penumbra. */
+  shadowDetail: 0 | 1 | 2;
 }
 
 const FLAGS: Readonly<Record<QualityLevel, Omit<QualityFlags, 'level'>>> = {
-  high: { lightmapScale: 1, layeredLamps: true, reflections: true, moths: true },
-  medium: { lightmapScale: 2, layeredLamps: true, reflections: true, moths: false },
-  low: { lightmapScale: 2, layeredLamps: false, reflections: false, moths: false },
+  high: { lightmapScale: 1, layeredLamps: true, reflections: true, moths: true, shadowDetail: 2 },
+  medium: { lightmapScale: 2, layeredLamps: true, reflections: true, moths: false, shadowDetail: 1 },
+  low: { lightmapScale: 2, layeredLamps: false, reflections: false, moths: false, shadowDetail: 0 },
 };
 
 const KEY = 'lifesim.quality';

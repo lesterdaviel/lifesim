@@ -286,6 +286,12 @@ function drawMetroEntrance(ctx: Ctx): void {
     px(ctx, shade(PALETTE.stone, -0.06 - k * 0.08), 11 + inset, y, w - 22 - inset * 2, 2);
     px(ctx, shade(PALETTE.stone, 0.02 - k * 0.08), 11 + inset, y, w - 22 - inset * 2, 1);
   }
+  // El hueco, hondo: el dintel tapa los primeros peldaños y las paredes, los cantos.
+  for (const [a, x, y, dw, dh] of [[0.4, 10, 28, w - 20, 2], [0.2, 10, 30, w - 20, 2], [0.28, 13, 32, 2, 16], [0.16, w - 14, 32, 1, 16]]) {
+    ctx.globalAlpha = a;
+    px(ctx, PALETTE.ink, x, y, dw, dh);
+  }
+  ctx.globalAlpha = 1;
   // Pasamanos a los dos lados de la bajada.
   px(ctx, STEEL_LIT, 12, 29, 1, 17);
   px(ctx, STEEL_LIT, w - 13, 29, 1, 17);

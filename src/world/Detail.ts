@@ -126,9 +126,8 @@ function streetArt(g: Phaser.GameObjects.Graphics, def: LocationDef, z: NonNulla
  *     su sombra en el muro; debajo de alguna, el churrete de la lluvia.
  *   - Fachadas: la imposta de la planta baja marcada con su sombra, la sombra
  *     del alero bajo el tejado y la humedad que sube por el zócalo.
- *   - Suelo: la oclusión al pie de los edificios llega más lejos y más suave, y
- *     también a los lados; bajo cada prop y cada copa, anillos de sombra que
- *     se funden con el suelo.
+ *   - Suelo: la oclusión al pie de los edificios llega más lejos y más suave;
+ *     bajo cada prop y cada copa, anillos de sombra que se funden con el suelo.
  */
 function showcaseDepth(g: Phaser.GameObjects.Graphics, def: LocationDef, windows: readonly WindowSpot[], s: NonNullable<LocationDef['showcase']>): void {
   const x0 = s.tx * TILE;
@@ -176,11 +175,7 @@ function showcaseDepth(g: Phaser.GameObjects.Graphics, def: LocationDef, windows
     }
     // Oclusión al pie, más larga y suave que la de todo el mapa (que ya pone cuatro filas).
     [0.05, 0.04, 0.03, 0.02, 0.015].forEach((a, k) => g.fillStyle(INK, a).fillRect(bx - 2, bottom + 5 + k, bw + 4, 1));
-    // Y a los lados, donde el muro toca la acera.
-    [0.1, 0.06, 0.03].forEach((a, k) => {
-      g.fillStyle(INK, a).fillRect(bx - 1 - k, by, 1, bottom - by);
-      g.fillStyle(INK, a).fillRect(bx + bw + k, by, 1, bottom - by);
-    });
+    // Los costados, donde el muro toca la acera, van en todo el mapa (systems/Sunlight.ambientOcclusion).
   }
 
   for (const p of def.props) {

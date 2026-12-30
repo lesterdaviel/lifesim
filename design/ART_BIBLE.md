@@ -66,11 +66,11 @@ no cuesta nada por frame y nunca tapa a nadie.
 
 - **Luz del noroeste.** Las sombras caen hacia el **sureste**.
 - **Sombra de contacto** bajo todo lo que toca el suelo: elipse `#140f1c`, α 0,24–0,35.
-- **Sombra proyectada** (`cast`) sólo para lo alto (farolas, tótems, troncos): una
-  franja inclinada hacia el sureste de largo ≈ la mitad de la altura, α ~0,16,
-  horneada. La copa de un árbol proyecta además una mancha al final.
-- **Edificios:** banda de 5 px al este y 3 px al sur.
-- **Personas:** sombra dinámica de dos tonos bajo los pies; nunca desaparece.
+- **Sombra proyectada:** la del sol, en el mapa de luz (nunca horneada). Todo lo que está de pie en la calle la echa,
+  proporcional a su alto dibujado (×0,34) salvo que su `PropDef` diga `cast`. La copa de un árbol añade su mancha.
+- **Oclusión** (horneada, no depende del sol): pie, costados y rincones de los edificios, puertas y rincones de las salas.
+  Lo fijo es oclusión; lo que cambia con la hora, sol. No se hornea ninguna sombra con dirección en el suelo.
+- **Personas y vehículos:** contacto fijo bajo los pies y, al sol, su sombra corta; a la sombra de un edificio, ninguna más.
 
 ## 6. Paleta y ambiente
 
