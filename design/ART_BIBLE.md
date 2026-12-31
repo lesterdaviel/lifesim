@@ -91,7 +91,8 @@ no cuesta nada por frame y nunca tapa a nadie.
 - **Emisivos:** lo que brilla (rótulos, pantallas, ventanas encendidas) se dibuja
   encima de la sombra de la hora; de día es invisible y manda el arte normal.
 - **Ventanas:** una parte fija de los cristales de fachada se enciende de noche.
-- **Presupuesto:** ≤ 40 imágenes de luz por mapa. Nada de post-proceso a pantalla
+- **Qué clase de luz da cada cosa:** §18 (`data/emission.ts`).
+- **Presupuesto:** halos con texturas compartidas por tamaño; sólo se componen los que caen en la vista. Nada de post-proceso a pantalla
   completa, ni bloom, ni sombras en tiempo real.
 
 ## 8. Materiales de suelo
@@ -317,3 +318,45 @@ estación es un tinte leve anclado a mitad de cada una e interpolado todo el añ
 
 **No se hace:** filtros de cámara o de pantalla, tintar sprites de personas, tocar el HUD o los diálogos (son HTML, van
 fuera del lienzo), ni condicionales por sitio. Un barrio nuevo es una entrada en `DISTRICT_GRADING`.
+
+## 18. Emisión selectiva (GFX-06)
+
+La noche es oscura y sólo brilla lo que tiene un motivo para brillar. Datos en `data/emission.ts`, reglas en
+`systems/Emission.ts`, dibujo en `Lighting`, `SignalView` y `TrafficView`.
+
+**Partes de una fuente** (cada una elige las que le tocan):
+
+| Parte | Dónde | Calidad |
+|---|---|---|
+| Núcleo: rótulo, cristal, pantalla, lámpara | `LAYER.emissive` | todas |
+| Charco en el suelo | mapa de luz (o `glow` en semáforos y faros) | todas; el del semáforo, media y alta |
+| Halo pegado a la fuente | `LAYER.glow`, aditivo, `haloTexture` compartida | media y alta |
+| Muro teñido alrededor del rótulo | mapa de luz | alta |
+| Reflejo en el suelo, según lo mojado que esté | `LAYER.glow` | media y alta |
+
+**Clases de luz**
+
+| Clase | Color | Halo |
+|---|---|---|
+| Viviendas | cuatro bombillas cálidas, una fija por ventana; alguna tele azul | no |
+| Cafeterías, bares | ámbar; el bar, más rojizo | sí |
+| Farmacia | blanco verdoso dentro, cruz verde | sí |
+| Hospital y urgencias | blanco frío | no: alumbran por superficie |
+| Metro, tótem, paneles | fluorescente, blanco apenas verdoso | sí |
+| Discoteca | magenta, violeta y azul | sí |
+| Deportes | blanco neutro | sí |
+| Neón (móviles, ropa urbana, recreativos, tatuaje) | cian o rosa | sí |
+| Expendedora, pantallas | blanco frío | sí |
+| Tráfico | faro crema, piloto rojo que crece al frenar, semáforo de su color | sí |
+
+**Límites** (`scripts/check-emission.ts`):
+
+- El charco de cualquier clase conserva el canal más flojo ≥ 42 % del más fuerte: quien lo pisa no cambia de color.
+- Un muro claro con halo y dispersión no llega a 215 de luminancia.
+- Todo lo de un local (rótulo, halo, muro, cristal, charco, reflejo) se apaga con su horario.
+- Sólo parpadea lo que ya parpadeaba (neones de ocio nocturno), y nada con movimiento o destellos reducidos.
+
+**Composición.** `LightDepth` recorta cada luz con las siluetas de quien pasa por delante. Suma con `(ONE, ONE)`: el ADD
+de Phaser usa el alfa de destino y, en una textura transparente, cada pasada apagaba lo acumulado en la anterior.
+
+**No se hace:** bloom de pantalla, halos en viviendas, luces de colores sobre las personas ni destellos de adorno.

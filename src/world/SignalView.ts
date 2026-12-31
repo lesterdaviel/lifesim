@@ -2,7 +2,10 @@ import Phaser from 'phaser';
 import { PALETTE, TILE } from '../config/constants';
 import type { LocationDef, SignalDef } from '../types/game';
 import { signalAt } from '../systems/Signals';
-import { EMISSIVE_DEPTH, nightAt } from './Lighting';
+import { TRAFFIC_EMISSION } from '../data/emission';
+import { QUALITY } from '../config/quality';
+import { EMISSIVE_DEPTH, haloTexture, nightAt, steppedMask } from './Lighting';
+import { LAMP_LIGHT } from './LampShadows';
 import { LightDepth } from './LightDepth';
 import { make, px, shade, type Ctx } from './paint';
 import { LAYER } from './Layers';
@@ -150,6 +153,9 @@ interface Head {
   /** La luz encendida, sobre el poste. */
   lamp: Phaser.GameObjects.Image;
   glow: Phaser.GameObjects.Image;
+  /** Lo que su color tiñe el suelo al pie y, en mojado, la raya de su reflejo. */
+  pool: Phaser.GameObjects.Image;
+  mirror: Phaser.GameObjects.Image;
   /** Pies del poste, en px. */
   x: number;
   y: number;
@@ -199,11 +205,17 @@ export class SignalView {
   private head(scene: Phaser.Scene, kind: 'car' | 'ped', x: number, y: number, fine = false): Head {
     scene.add.image(x, y, (kind === 'car' ? 'sig-car' : 'sig-ped') + (fine ? '-hd03' : '')).setOrigin(0.5, 1).setDepth(y);
     const lamp = scene.add.image(x, y, kind === 'car' ? 'sig-car-green' : 'sig-ped-stop').setOrigin(0.5, 1).setDepth(EMISSIVE_DEPTH);
-    const glow = scene.add.image(x, y, 'fx-light').setScale(0.22).setBlendMode(Phaser.BlendModes.ADD).setDepth(EMISSIVE_DEPTH - 1);
+    const add = (key: string, px: number, py: number): Phaser.GameObjects.Image => scene.add.image(px, py, key).setBlendMode(Phaser.BlendModes.ADD).setDepth(EMISSIVE_DEPTH - 1).setVisible(false);
+    const glow = add(haloTexture(scene, 17), x, y);
+    const pool = add(steppedMask(scene, 34, 16), x, y + 1);
+    const mirror = add('fx-light', x, y + 9).setScale(0.06, 0.34);
     // Quien espera delante del poste tapa su luz (world/LightDepth); quien está detrás, no.
     LightDepth.of(scene).light(lamp, y);
     LightDepth.of(scene).light(glow, y);
-    return { kind, x, y, lamp, glow };
+    // Lo del suelo queda detrás de todo el que está de pie: el rojo no tiñe a quien espera.
+    LightDepth.of(scene).light(pool, -Infinity);
+    LightDepth.of(scene).light(mirror, -Infinity);
+    return { kind, x, y, lamp, glow, pool, mirror };
   }
 
   update(time: number): void {
@@ -228,7 +240,10 @@ export class SignalView {
         // Verde parpadeando: quien ya cruza termina, nadie más empieza.
         const on = h.kind === 'car' || state.walk !== 'flash' || Math.floor(time / FLASH_MS) % 2 === 0;
         h.lamp.setTexture(key).setVisible(on);
-        h.glow.setPosition(h.x, lampY).setTint(color).setVisible(on && night > 0.05).setAlpha(night * 0.85);
+        const lit = on && night > 0.05;
+        h.glow.setPosition(h.x, lampY).setTint(color).setVisible(lit && QUALITY.halos > 0).setAlpha(night * TRAFFIC_EMISSION.signalHalo);
+        h.pool.setTint(color).setVisible(lit && QUALITY.halos > 0).setAlpha(night * TRAFFIC_EMISSION.signalPool);
+        h.mirror.setTint(color).setVisible(lit && QUALITY.reflections && LAMP_LIGHT.wet > 0.15).setAlpha(night * LAMP_LIGHT.wet * TRAFFIC_EMISSION.signalReflect);
       }
     }
   }

@@ -16,9 +16,11 @@ export const LAMP_LIGHT: {
   sky: number;
   /** El sol con el que está pintado el mapa de luz; null de noche, dentro y con el cielo cerrado. */
   sun: Sun | null;
+  /** Cuánto de mojado está el suelo (0–1); dentro, seco. */
+  wet: number;
   /** Si ese punto ya está a la sombra de un edificio. */
   shaded: (x: number, y: number) => boolean;
-} = { night: 0, lamps: [], sky: 0xffffff, sun: null, shaded: () => false };
+} = { night: 0, lamps: [], sky: 0xffffff, sun: null, wet: 0, shaded: () => false };
 
 /** Alto de una persona dibujada, en px. */
 const PERSON = 24;

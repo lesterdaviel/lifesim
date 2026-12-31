@@ -1,5 +1,6 @@
 import type { PropKind } from '../types/game';
 import type { Layer } from '../systems/Soundscape';
+import type { EmissionKind } from '../data/emission';
 import { LINES, STATION_SIGNS } from '../data/transit.ts';
 import { LINE_MAPS, SIGN_FACES } from '../data/stationSigns.ts';
 import { POSTER_ADS, SUB_SIGNS, WALL_CHARS, WALL_TONES } from '../data/stationStyles.ts';
@@ -160,6 +161,8 @@ export interface PropDef {
   castBlob?: readonly [number, number];
   /** Textura con sólo lo que brilla (rótulo, pantalla): encima de la noche, invisible de día. */
   emissive?: string;
+  /** Qué clase de luz da su `emissive` (data/emission.ts) y a qué altura sobre el pie está el centro de lo que brilla. */
+  emission?: { kind: EmissionKind; dy: number };
   /**
    * Lo que queda por delante de quien se sienta (el respaldo de una silla vista
    * desde detrás): se pinta encima de la persona, dentro del tile del mueble.
@@ -239,7 +242,7 @@ export const PROPS: Readonly<Record<PropKind, PropDef>> = {
     waste: { name: 'Papeleras de separar', lines: ['Dos bocas: la amarilla para envases, la gris para el resto. La gris, como siempre, más llena.'] },
   },
   'bin-post': { key: 'prop-bin-post', tilesHigh: 2, shadow: [5, 2], post: true, waste: { name: 'Papelera', lines: ['Pequeña, verde, atornillada a la farola con dos abrazaderas.'], attach: 'post' } },
-  vending: { key: 'prop-vending', tilesHigh: 2 },
+  vending: { key: 'prop-vending', tilesHigh: 2, emissive: 'glow-vending', emission: { kind: 'vending', dy: 18 } },
   produce: { key: 'prop-produce', tilesHigh: 1 },
   'menu-board': { key: 'prop-menu-board', tilesHigh: 1 },
   hoop: { key: 'prop-hoop', tilesHigh: 2, post: true },
@@ -315,8 +318,8 @@ export const PROPS: Readonly<Record<PropKind, PropDef>> = {
   'street-lamp-art': { key: 'prop-street-lamp-art', tilesHigh: 4, light: { dy: 49, pool: [60, 28] }, shadow: [8, 3], cast: 22, post: true },
   'bike-rack': { key: 'prop-bike-rack', tilesHigh: 2, tilesWide: 2, shadow: [30, 5] },
   'planter-box': { key: 'prop-planter-box', tilesHigh: 2, tilesWide: 2, shadow: [30, 5] },
-  'metro-totem': { key: 'prop-metro-totem', tilesHigh: 3, foot: [8, 6], shadow: [8, 3], cast: 18, emissive: 'glow-metro-totem' },
-  'info-board': { key: 'prop-info-board', tilesHigh: 2, shadow: [14, 4], cast: 10, emissive: 'glow-info-board' },
+  'metro-totem': { key: 'prop-metro-totem', tilesHigh: 3, foot: [8, 6], shadow: [8, 3], cast: 18, emissive: 'glow-metro-totem', emission: { kind: 'metro', dy: 40 } },
+  'info-board': { key: 'prop-info-board', tilesHigh: 2, shadow: [14, 4], cast: 10, emissive: 'glow-info-board', emission: { kind: 'metro', dy: 21 } },
   manhole: { key: 'prop-manhole', tilesHigh: 1, flat: true },
   drain: { key: 'prop-drain', tilesHigh: 1, flat: true },
   leaves: { key: 'prop-leaves', tilesHigh: 1, flat: true },
@@ -374,7 +377,7 @@ export const PROPS: Readonly<Record<PropKind, PropDef>> = {
   'street-sign': { key: 'prop-street-sign', tilesHigh: 3, shadow: [6, 2], post: true },
   'utility-box': { key: 'prop-utility-box', tilesHigh: 2, shadow: [12, 3] },
   scooter: { key: 'prop-scooter', tilesHigh: 2, variants: 2, shadow: [10, 3] },
-  'ad-panel': { key: 'prop-ad-panel', tilesHigh: 3, emissive: 'glow-ad-panel', shadow: [12, 3] },
+  'ad-panel': { key: 'prop-ad-panel', tilesHigh: 3, emissive: 'glow-ad-panel', emission: { kind: 'screen', dy: 24 }, shadow: [12, 3] },
   barrier: { key: 'prop-barrier', tilesHigh: 1, tilesWide: 2 },
   skip: { key: 'prop-skip', tilesHigh: 2, tilesWide: 2, shadow: [30, 5] },
   debris: { key: 'prop-debris', tilesHigh: 1, flat: true, variants: 3 },

@@ -52,6 +52,10 @@ export class LightDepth {
 
   private constructor(scene: Phaser.Scene) {
     this.scene = scene;
+    // Phaser suma con (ONE, DST_ALPHA): en una textura transparente, cada pasada de la composición multiplicaba lo ya
+    // acumulado por su propio alfa y apagaba halos y ventanas. Sobre el lienzo, opaco, las dos fórmulas dan lo mismo.
+    const r = scene.game.renderer;
+    if (r instanceof Phaser.Renderer.WebGL.WebGLRenderer) r.blendModes[Phaser.BlendModes.ADD].func = [r.gl.ONE, r.gl.ONE];
     scene.events.on(Phaser.Scenes.Events.PRE_RENDER, this.compose, this);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       scene.events.off(Phaser.Scenes.Events.PRE_RENDER, this.compose, this);
