@@ -75,7 +75,7 @@ no cuesta nada por frame y nunca tapa a nadie.
 ## 6. Paleta y ambiente
 
 - La paleta es **de día**. La noche no es otra paleta: es la escena multiplicada
-  por el color del cielo (`world/Lighting.ts`: amanecer, día, hora dorada, azul).
+  por el color del cielo (`systems/ColorGrading.ts`: siete horas; el color de cada barrio, en §17).
 - **Cálido contra frío.** De noche el ambiente es azul (`#46528a`) y toda luz
   local es cálida (`#f0b46a`–`#ffd89a`). Los tubos y los neones son la única luz fría.
 - **Materiales por familia de color:** granito y piedra en grises cálidos,
@@ -282,3 +282,38 @@ claramente mejor a escala de juego, no se amplía.
 
 En cada lote, rendimiento medido con el mismo recorrido antes y después (tiempo de horneado al entrar en el mapa y
 coste por fotograma), y nada de HD-2D.
+
+## 17. Dirección de color por barrio (GFX-08)
+
+Cada barrio tiene su luz, no su paleta. Datos en `src/data/colorGrading.ts`; reglas en `src/systems/ColorGrading.ts`;
+lo pinta el mapa de luz de `world/Lighting.ts`. La zona (`data/districts.ts`, §13) sigue afinando por encima.
+
+**Orden.** Luz de la calle = cielo de la hora × nubes, lluvia, tormenta y niebla × (barrio × estación) × lluvia del
+barrio. Luego, el suelo mojado, la zona, la sombra del sol y las luces. Todo multiplica: un tinte sólo quita.
+
+| Barrio | Luz de día | Atardecer | Noche | Sombra | Farola | Además |
+|---|---|---|---|---|---|---|
+| Vallesco | cálida | ocre suave | azul tranquilo | azulada | ámbar | velo ocre en el suelo |
+| Ribera Norte | azul verdosa apagada | se le quita rojo: suave | fría | azul verdosa | crema | reflejos fríos en el mojado |
+| Casco Antiguo | dorada | la más dorada | malva cálido | la más honda | dorada | velo terracota |
+| Campo Alto | verde natural | oro verdoso | verde fría | la más ligera | casi blanca | velo de tierra |
+| Puerta Central | blanca | neutra | violeta leve | marcada | blanca | manda el color de cada escaparate |
+| Metro | ambiente fijo `#dbe7f2` | — | — | verdosa | tubo blanco | velo gris frío; boca del túnel, verde muy oscuro |
+
+Un barrio que no está en la tabla lleva la luz de la ciudad: sólo se le nota la madrugada, un punto más fría.
+
+**Horas** (`PHASE_SCRIPT`): amanecer 6:42, mañana 9:00, mediodía 12:30–16:00, dorada 19:12, azul 21:12, noche
+22:30–0:00, madrugada 2:00–5:00. Entre dos se interpola; un minuto nunca añade más de 2 niveles sobre el cielo.
+
+**Tiempo y estación.** Con nubes, niebla o viento los barrios se parecen más (el tinte se diluye hasta un 55 %). La
+estación es un tinte leve anclado a mitad de cada una e interpolado todo el año: no cambia de golpe ningún día.
+
+**Límites** (`scripts/check-color-grading.ts`, un año entero cada media hora):
+
+- Un barrio no quita más del 10 % de claridad a la luz de la ciudad, ni oscurece más del 10 % su punto más negro.
+- Piel, rojo, verde, ámbar, azul y blanco se mueven ≤ 32 (distancia RGB) y conservan ≥ 85 % de su separación.
+- La farola sigue siendo cálida (R ≥ G ≥ B); velo de barrio α ≤ 0,05.
+- Dos barrios cualesquiera se distinguen (≥ 10) en alguna de estas horas: 9:00, 13:00, 19:12 o 23:00.
+
+**No se hace:** filtros de cámara o de pantalla, tintar sprites de personas, tocar el HUD o los diálogos (son HTML, van
+fuera del lienzo), ni condicionales por sitio. Un barrio nuevo es una entrada en `DISTRICT_GRADING`.

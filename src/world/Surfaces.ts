@@ -5,7 +5,7 @@ import { px, shade, type Ctx } from './paint';
 import { batch, hash } from '../systems/Materials';
 import { isWall, TILES } from './tiles.ts';
 import { WALL_CHARS } from '../data/stationStyles.ts';
-import { METRO_SHADOW, TUNNEL_CONTRAST } from '../data/stationLighting.ts';
+import { METRO_GRADE, METRO_SHADOW, TUNNEL_CONTRAST } from '../data/stationLighting.ts';
 
 /**
  * Biblioteca de materiales de suelo. Cada material es uno o varios caracteres
@@ -1098,7 +1098,7 @@ function track({ ctx, cells, at }: Paint): void {
     const [x0, x1] = ends.get(ty) ?? [tx, tx];
     const edge = Math.min(tx - x0, x1 - tx);
     const dark = edge < TUNNEL_CONTRAST.length ? TUNNEL_CONTRAST[edge] : 0;
-    const k = (c: string): string => (dark ? mix(c, '#000000', -dark) : c);
+    const k = (c: string): string => (dark ? mix(c, METRO_GRADE.tunnel, -dark) : c);
     const up = run(tx, ty, -1);
     const down = run(tx, ty, 1);
     const ballast = shade(PALETTE.ballast, up === down ? -0.02 : -0.07);

@@ -5,14 +5,16 @@ import type { GameState } from '../state/GameState';
 import { PROPS } from './tiles';
 import { ledgesOf, type GlowSpot, type Ledge, type WindowSpot } from './BuildingArt';
 import { materialAt, streak, type MaterialId } from '../systems/Materials';
-import { inShade, mix, perceptible, shadeColor, shadowTip, sunAt, TIP_HEIGHT, type Caster, type LightLook, type Sun } from '../systems/Sunlight';
+import { inShade, mix, multiply, perceptible, shadeColor, shadowTip, sunAt, TIP_HEIGHT, type Caster, type LightLook, type Sun } from '../systems/Sunlight';
 import { make } from './paint';
 import { isOpen, placeForInterior, placesOfType, type PlaceInfo } from '../systems/Places';
-import { weatherAt, type Weather } from '../systems/Weather';
+import { weatherAt } from '../systems/Weather';
 import { gradeAt, hex, profileAt, zonesOf } from '../systems/Districts';
+import { districtLamp, districtReflection, gradingOf, NIGHT, skyAt, streetSky, wetGround, type Grading } from '../systems/ColorGrading';
 import { every, wave } from './Motion';
 import { backRows, facadeRows } from '../systems/LocationSystem';
 import { DISTRICTS, type DistrictProfile } from '../data/districts';
+import { METRO_GRADE, METRO_LIGHT_KIND } from '../data/stationLighting';
 import { QUALITY } from '../config/quality';
 import { comfortNow } from '../config/comfort';
 import { windowKind, windowRank } from './Detail';
@@ -21,24 +23,6 @@ import { LAYER } from './Layers';
 import { finished } from './UrbanFinish';
 import { LightDepth } from './LightDepth';
 import { outskirtsTiles } from './LocationBuilder';
-
-/** Canal a canal: `a` por `b` (0xffffff no cambia nada). */
-function multiply(a: number, b: number): number {
-  const ch = (s: number): number => Math.round((((a >> s) & 255) * ((b >> s) & 255)) / 255);
-  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
-}
-
-/** El cielo con el tiempo que hace: las nubes y la lluvia lo agrisan y lo enfrían, de día y de noche. */
-export function weatherSky(sky: number, w: Weather): number {
-  const grey = multiply(sky, mix(0xffffff, 0x8a93aa, Math.min(1, w.cloud * 0.42 + w.rain * 0.3)));
-  // MAP-08: la tormenta oscurece un poco más y la niebla apaga el color hacia un gris claro. Leve: el velo de
-  // world/WeatherView pone el resto. skyAt (la noche, QA-06) no se toca; el andén del metro tampoco pasa por aquí.
-  const storm = multiply(grey, mix(0xffffff, 0x6a7088, (w.gust ?? 0) * 0.18));
-  return mix(storm, 0xc4c8cf, (w.fog ?? 0) * 0.22);
-}
-
-/** Suelo mojado: más oscuro y algo más frío que el seco; los tejados, no (ya los agrisa el cielo). */
-const wetGround = (sky: number, wet: number): number => multiply(sky, mix(0xffffff, 0xa9b1c2, wet * 0.55));
 
 /**
  * La hora se ve en la calle, y el estado de cada sitio también.
@@ -57,33 +41,6 @@ const wetGround = (sky: number, wet: number): number => multiply(sky, mix(0xffff
  * tienen luz); entre medias, el coste por frame es nulo.
  */
 
-/** [hora, color del cielo]. Entre dos puntos se interpola. */
-/** Noche azul pizarra, no añil: la sombra deja leer el suelo y la gente (design/visual-reference). */
-// HD-03: un punto más clara que antes (0x4c5686): de noche se juega, la calle y la gente se leen sin linterna.
-const NIGHT = 0x56609a;
-/**
- * HD-03: cinco tramos con carácter propio. Hora azul y amanecer rosado; mañana cálida que se
- * neutraliza hacia el mediodía (blanco: el arte con sus colores); tarde que se dora; la puesta
- * en naranja y rosa; malva y hora azul antes de la noche. El verde manda en nightAt: las
- * farolas se siguen encendiendo hacia las 18 h, como antes (verde ≤ 247).
- */
-const SKY: readonly (readonly [number, number])[] = [
-  [0, NIGHT],
-  [5.3, NIGHT],
-  [6.2, 0x7c7aa8],
-  [7.0, 0xe8b9a6],
-  [8.0, 0xffe6cf],
-  [10, 0xfffaf0],
-  [14, 0xffffff],
-  [17, 0xfffbe6],
-  [18.6, 0xffe8b8],
-  [19.6, 0xffc488],
-  [20.3, 0xe8977a],
-  [20.9, 0xa07896],
-  [21.5, 0x6c6aa2],
-  [22.3, NIGHT],
-  [24, NIGHT],
-];
 /** Focos de la pista de baile: rosa, cian, violeta y ámbar de neón. */
 const STROBE_COLORS = [0xff5ab0, 0x5ad8ff, 0xb07aff, 0xffd05a] as const;
 
@@ -96,15 +53,6 @@ export const EMISSIVE_DEPTH = LAYER.emissive;
 export function nightAt(hour: number): number {
   const green = (skyAt(hour) >> 8) & 255;
   return Phaser.Math.Clamp((255 - green) / (255 - ((NIGHT >> 8) & 255)), 0, 1);
-}
-
-export function skyAt(hour: number): number {
-  for (let i = 1; i < SKY.length; i++) {
-    const [h1, c1] = SKY[i];
-    const [h0, c0] = SKY[i - 1];
-    if (hour <= h1) return mix(c0, c1, (hour - h0) / (h1 - h0));
-  }
-  return SKY[SKY.length - 1][1];
 }
 
 // ------------------------------------------------------------ las casas
@@ -297,7 +245,9 @@ export class Lighting {
   private offY = 0;
   /** Zonas con identidad (data/districts.ts), en px de mundo: su guion de color tiñe la luz del cielo. */
   private readonly zones: { x: number; y: number; w: number; h: number; profile: DistrictProfile }[];
-  /** Color y fuerza de farola y escaparate donde cae (px de mundo): la temperatura de cada zona. */
+  /** GFX-08: el color del barrio entero (data/colorGrading.ts): su luz, su sombra, su farola y su reflejo. */
+  private readonly grading: Grading;
+  /** Color y fuerza de farola y escaparate donde cae (px de mundo): la temperatura de cada zona, llevada a la del barrio. */
   private readonly lampAt: (x: number, y: number) => readonly [number, number];
   /**
    * Píxeles de mundo por píxel del mapa de luz (config/quality.ts): a 1, las sombras
@@ -348,9 +298,11 @@ export class Lighting {
     this.room = placeForInterior(def.id);
     this.windowSpots = built.windows;
     this.zones = zonesOf(def).map((z) => ({ x: z.tx * TILE, y: z.ty * TILE, w: z.w * TILE, h: z.h * TILE, profile: DISTRICTS[z.profile] }));
+    const grading = gradingOf(def);
+    this.grading = grading;
     this.lampAt = (x, y) => {
       const lamp = profileAt(def, Math.floor(x / TILE), Math.floor(y / TILE))?.lamp;
-      return lamp ? [hex(lamp[0]), lamp[1]] : [WARM, 1];
+      return lamp ? [districtLamp(grading, hex(lamp[0])), lamp[1]] : [districtLamp(grading, WARM), 1];
     };
     // Con margen: la cámara puede enseñar algo más allá del borde del mapa (hasta WIDEST_VIEW, lo que se pinta alrededor).
     const m = Math.max(WIDEST_VIEW.width, WIDEST_VIEW.height);
@@ -375,7 +327,7 @@ export class Lighting {
       const x = p.tx * TILE + ((prop.tilesWide ?? 1) * TILE) / 2;
       if (!prop.light) continue;
       const y = (p.ty + 1) * TILE - prop.light.dy;
-      const tint = prop.light.cool ? 0x9fd8ff : this.fine ? NIGHT_PALETTE.lampHalo : 0xf0b46a;
+      const tint = p.kind === METRO_LIGHT_KIND ? METRO_GRADE.tube : prop.light.cool ? 0x9fd8ff : this.fine ? NIGHT_PALETTE.lampHalo : 0xf0b46a;
       // Con charco, el halo es sólo el brillo de la linterna: la luz de verdad está en el suelo.
       // Fuera pasa lo mismo sin charco: el mapa de luz alumbra el suelo; un halo entero sería un círculo amarillo.
       // HD-03: fuera, el halo a su tamaño exacto (antes, el de 56 px escalado a 0,6 o 0,45, con anillos irregulares).
@@ -586,7 +538,7 @@ export class Lighting {
       if (!foot || foot.bottom - (w.y + w.h) > 16) return;
       const py = foot.north ? foot.top - 6 : foot.bottom + 6;
       const warm = this.lampAt(w.x + w.w / 2, py)[0];
-      sources.push({ x: w.x + w.w / 2, y: py, w: w.w * 2 + 18, h: 22, color: w.shop ? mix(warm, w.tone, 0.6) : warm, strength: pool });
+      sources.push({ x: w.x + w.w / 2, y: py, w: w.w * 2 + 18, h: 22, color: w.shop ? mix(warm, w.tone, 0.6 * this.grading.accent) : warm, strength: pool });
     });
     // La puerta de un local abierto: un charco en el umbral, del color de dentro.
     for (const { b, place } of this.doors) {
@@ -595,7 +547,7 @@ export class Lighting {
       const x = b.doorX! * TILE + TILE / 2;
       const y = b.front === 'n' ? b.ty * TILE - 4 : (b.ty + b.h) * TILE + 6;
       const warm = this.lampAt(x, y)[0];
-      sources.push({ x, y, w: 46, h: 28, color: pane ? mix(warm, pane.tone, 0.7) : warm, strength: 0.7 });
+      sources.push({ x, y, w: 46, h: 28, color: pane ? mix(warm, pane.tone, 0.7 * this.grading.accent) : warm, strength: 0.7 });
     }
     this.dynamicSources = sources;
     if (this.windowsBaked) {
@@ -609,14 +561,15 @@ export class Lighting {
     if (r && QUALITY.reflections && wet > 0.15 && night > 0.05) {
       for (const l of [...this.fixedSources, ...sources]) {
         if (l.strength < 0.5) continue;
+        const color = districtReflection(this.grading, l.color);
         const m = this.materialUnder(l.x, l.y + 6);
         if (m) {
           // En una zona con materiales, el reflejo es el del suelo que hay: largo y quebrado en el asfalto, corto en el hormigón.
-          for (const s of streak(m, Math.round(l.x))) r.fillStyle(l.color, 0.4 * wet * l.strength * s.a).fillRect(Math.round(l.x - s.w / 2), Math.round(l.y) + s.dy, s.w, 3);
+          for (const s of streak(m, Math.round(l.x))) r.fillStyle(color, 0.4 * wet * l.strength * s.a).fillRect(Math.round(l.x - s.w / 2), Math.round(l.y) + s.dy, s.w, 3);
           continue;
         }
-        r.fillStyle(l.color, 0.18 * wet * l.strength).fillRect(Math.round(l.x) - 1, Math.round(l.y) + 3, 3, 14);
-        r.fillStyle(l.color, 0.1 * wet * l.strength).fillRect(Math.round(l.x) - 2, Math.round(l.y) + 6, 5, 6);
+        r.fillStyle(color, 0.18 * wet * l.strength).fillRect(Math.round(l.x) - 1, Math.round(l.y) + 3, 3, 14);
+        r.fillStyle(color, 0.1 * wet * l.strength).fillRect(Math.round(l.x) - 2, Math.round(l.y) + 6, 5, 6);
       }
     }
   }
@@ -842,7 +795,7 @@ export class Lighting {
     }
     const hour = this.state.hour + this.state.minute / 60;
     const w = weatherAt(this.state.day, hour);
-    const sky = weatherSky(skyAt(hour), w);
+    const sky = streetSky(this.grading, this.state.day, hour, w);
     const night = nightAt(hour);
     const sun = sunAt(hour, w);
     const wet = Math.round(w.wet * 20) / 20;
@@ -851,7 +804,7 @@ export class Lighting {
     const open = [...PLACE_OF_BUILDING.values()].filter((p) => p.hours && this.opened(p)).map((p) => p.id).join(',');
     const key = `${homes}|${open}|${night > 0.05}|${sun.strength > 0.02}|${wet}`;
     const ground = wetGround(sky, wet);
-    const shade = shadeColor(ground, sun, w.cloud);
+    const shade = shadeColor(ground, sun, w.cloud, this.grading.shade);
     // El sol y el cielo cambian cada minuto; el mapa sólo se repinta cuando se nota (systems/Sunlight.perceptible).
     const look: LightLook = { colors: [sky, ground, shade, ...this.zones.map((z) => multiply(ground, gradeAt(z.profile, hour)))], tip: sun.strength > 0.02 ? shadowTip(TIP_HEIGHT, sun) : [0, 0] };
     // PERF-01: al atardecer el cielo y las zonas cambian casi cada minuto, pero las ventanas no; no se rehornean.

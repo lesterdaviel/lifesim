@@ -21,6 +21,12 @@ export const METRO_AMBIENT = '#dbe7f2';
 export const METRO_SHADOW = { train: 0.28, lip: 0.3 } as const;
 
 /**
+ * GFX-08: el color del metro. El tubo, blanco fluorescente (antes, azul); la sombra, con un punto de verde; y un velo de
+ * gris frío en el suelo del andén. El ambiente sigue siendo METRO_AMBIENT.
+ */
+export const METRO_GRADE = { tube: 0xc2dcd2, shadow: 0x0c1c18, tunnel: '#04100c', wash: ['#7f9690', 0.06] } as const;
+
+/**
  * Bocas del túnel: oscurecimiento en escalón (proporcional, hacia el negro de fuera del mapa) de la columna de vía
  * del borde y de las dos siguientes.
  */

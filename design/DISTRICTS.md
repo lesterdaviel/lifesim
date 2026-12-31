@@ -6,6 +6,7 @@ cruzar de una zona a otra parece que has cambiado de juego, el perfil está mal.
 
 - Datos: `src/data/districts.ts` (perfiles y guion de color)
 - Lógica: `src/systems/Districts.ts` (qué zona hay en un tile, tinte de la hora, tráfico por carril)
+- Color del barrio entero (hora, sombra, farola, lluvia, estación): `src/data/colorGrading.ts`, ART_BIBLE §17
 - Reglas que se comprueban: `scripts/check-districts.ts` (va en `npm run check`)
 
 ## 1. Qué es fijo y qué varía
@@ -13,8 +14,8 @@ cruzar de una zona a otra parece que has cambiado de juego, el perfil está mal.
 | Fijo en todo el mundo (dirección maestra) | Lo que cada perfil puede mover |
 |---|---|
 | `PALETTE`, materiales, escala, perspectiva, sombras (ART_BIBLE §1–5) | **velo del suelo** (`wash`): un color a α ≤ 0,08 |
-| El cielo por hora (`world/Lighting.ts`) | **guion de color** (`grade`): tinte sobre el cielo por fase |
-| Tejados: siempre con el cielo limpio | **farola y escaparate** (`lamp`): temperatura y fuerza |
+| El cielo por hora (`systems/ColorGrading.ts`) | **guion de color** (`grade`): tinte sobre el cielo por fase |
+| Tejados: siempre con el cielo limpio (el de su barrio, sin el tinte de la zona) | **farola y escaparate** (`lamp`): temperatura y fuerza |
 | Arte de cada prop, edificio y persona | **kit de calle** (`kit`): qué piezas existentes y cuántas |
 | Neones y tubos: la única luz fría | **gente** (`crowd`): qué estilos de ropa atrae |
 | | **tráfico** (`vehicles`): multiplicadores por franja del que cruza |

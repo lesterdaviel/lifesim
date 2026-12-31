@@ -53,6 +53,12 @@ export function mix(a: number, b: number, k: number): number {
   return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 }
 
+/** Canal a canal: `a` por `b` (0xffffff no cambia nada). */
+export function multiply(a: number, b: number): number {
+  const ch = (s: number): number => Math.round((((a >> s) & 255) * ((b >> s) & 255)) / 255);
+  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+}
+
 /** Color de la sombra del sol: el azul del cielo, no negro. Con el sol bajo, violeta (el complementario del oro); nublado, gris. */
 const SHADE_HIGH = 0x6a6f9a;
 const SHADE_LOW = 0x5a4c8e;
@@ -60,11 +66,18 @@ const SHADE_GREY = 0x747a88;
 /** Cuánto oscurece como mucho (sobre el blanco del mediodía). */
 const SHADE_MAX = 0.46;
 
-/** Lo que alumbra a la sombra: `lit` (directa + cielo) sin la directa. Nunca más claro que `lit` en ningún canal. */
-export function shadeColor(lit: number, sun: Sun, cloud: number): number {
+/** Cuánto lleva cada barrio la sombra hacia su color; el resto sigue siendo el de la hora. */
+const SHADE_OWN = 0.6;
+
+/**
+ * Lo que alumbra a la sombra: `lit` (directa + cielo) sin la directa. Nunca más claro que `lit` en ningún canal.
+ * `own`: color y peso de la sombra del barrio (data/colorGrading.ts).
+ */
+export function shadeColor(lit: number, sun: Sun, cloud: number, own?: readonly [number, number]): number {
   const low = Math.min(1, sun.elevation * 2.5);
-  const tint = mix(mix(SHADE_LOW, SHADE_HIGH, low), SHADE_GREY, clamp(cloud, 0, 1));
-  const shade = mix(lit, tint, SHADE_MAX * (1.25 - 0.25 * low) * sun.strength);
+  const hour = mix(SHADE_LOW, SHADE_HIGH, low);
+  const tint = mix(own ? mix(hour, own[0], SHADE_OWN) : hour, SHADE_GREY, clamp(cloud, 0, 1));
+  const shade = mix(lit, tint, SHADE_MAX * (own?.[1] ?? 1) * (1.25 - 0.25 * low) * sun.strength);
   const ch = (s: number): number => Math.min((lit >> s) & 255, (shade >> s) & 255) << s;
   return ch(16) | ch(8) | ch(0);
 }

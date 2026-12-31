@@ -1,11 +1,11 @@
 import Phaser from 'phaser';
 import type { TrainSystem } from '../systems/TrainSystem';
 import { CAR_H, CAR_W, DOOR_CENTERS, DOOR_LEAF_W, DOOR_TOP } from '../world/TextureFactory';
-import { METRO_SHADOW } from '../data/stationLighting.ts';
+import { METRO_GRADE, METRO_SHADOW } from '../data/stationLighting.ts';
 
 export const TRAIN_CARS = 3;
-/** El tono de sombra de world/LocationBuilder. */
-const SHADOW = 0x140f1c;
+/** El tono de sombra del andén, el mismo que hornea world/LocationBuilder. */
+const SHADOW = METRO_GRADE.shadow;
 export const TRAIN_LENGTH = CAR_W * TRAIN_CARS;
 
 /** Desplazamiento de cada puerta respecto al borde izquierdo del tren. */
