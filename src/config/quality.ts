@@ -3,9 +3,10 @@
  * de valor: los scripts de node lo cargan tal cual.
  *
  *   high   → mapa de luz a resolución completa (sombras del sol nítidas),
- *            luz de farola en tres capas, polillas en las farolas, reflejos.
- *   medium → mapa de luz a media resolución, farola en capas, reflejos.
- *   low    → lo mínimo para un móvil lento: sin capas extra ni reflejos.
+ *            luz de farola en tres capas, polillas en las farolas, reflejos,
+ *            halos y el muro teñido alrededor de cada rótulo.
+ *   medium → mapa de luz a media resolución, farola en capas, reflejos, halos.
+ *   low    → lo mínimo para un móvil lento: sin capas extra, halos ni reflejos.
  *
  * Por defecto, high en escritorio y medium en pantallas táctiles. Se fuerza con
  * `?quality=low|medium|high` o `lifesim.quality('low')` en la consola (se
@@ -25,12 +26,14 @@ export interface QualityFlags {
   moths: boolean;
   /** Sombras del sol: 0, edificios y lo alto; 1, además mobiliario, vuelos de fachada y vehículos; 2, con borde de penumbra. */
   shadowDetail: 0 | 1 | 2;
+  /** GFX-06 · Lo que brilla: 0, sólo el núcleo y su charco; 1, además el halo pegado a la fuente; 2, y lo que tiñe el muro de alrededor. */
+  halos: 0 | 1 | 2;
 }
 
 const FLAGS: Readonly<Record<QualityLevel, Omit<QualityFlags, 'level'>>> = {
-  high: { lightmapScale: 1, layeredLamps: true, reflections: true, moths: true, shadowDetail: 2 },
-  medium: { lightmapScale: 2, layeredLamps: true, reflections: true, moths: false, shadowDetail: 1 },
-  low: { lightmapScale: 2, layeredLamps: false, reflections: false, moths: false, shadowDetail: 0 },
+  high: { lightmapScale: 1, layeredLamps: true, reflections: true, moths: true, shadowDetail: 2, halos: 2 },
+  medium: { lightmapScale: 2, layeredLamps: true, reflections: true, moths: false, shadowDetail: 1, halos: 1 },
+  low: { lightmapScale: 2, layeredLamps: false, reflections: false, moths: false, shadowDetail: 0, halos: 0 },
 };
 
 const KEY = 'lifesim.quality';

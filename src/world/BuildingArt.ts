@@ -7,6 +7,7 @@ import { glow, make, px, shade, sprinkle, type Ctx } from './paint';
 import { batch, hash as noise, mix } from './Surfaces';
 import { backRows, facadeRows, idHash as hash, rowWidths, STOREY_ROWS } from '../systems/LocationSystem';
 import type { MaterialId } from '../systems/Materials';
+import type { EmissionKind } from '../data/emission';
 import { volumeGeometry } from './BuildingProjection';
 import { ARENA_CLUB } from '../data/cityEvents';
 import { drawResidentialFacade, drawResidentialRoof, type FacadeBay } from './ResidentialArt';
@@ -2036,6 +2037,10 @@ export interface GlowSpot {
   cast?: false;
   /** Rótulo de un local: sólo brilla con el local abierto. Sin él, siempre (la boca de metro). */
   building?: string;
+  /** La placa de un local (16 × 16): lleva halo y tiñe su muro, según la clase del local (data/emission.ts). */
+  sign?: true;
+  /** Lo que alumbra la acera sin ser de un local con horario: la boca de metro si no se dice. */
+  emission?: EmissionKind;
   /** En una pieza volumétrica, la luz pertenece a su fachada y no al suelo. */
   depth?: number;
 }
@@ -2156,7 +2161,7 @@ export function bakeBuildings(rt: BuildingPaintTarget, buildings: readonly Build
       make(rt.scene, `bs-hospital-${b.id}`, w, h, (ctx) => (wing ? drawEmergencyWing(ctx, w, h, col) : drawHospital(ctx, w, h, col)));
       make(rt.scene, `bs-hospital-${b.id}-glow`, w, h, (ctx) => drawHospitalGlow(ctx, w, h, col, wing));
       rt.batchDraw(`bs-hospital-${b.id}`, b.tx * TILE, b.ty * TILE);
-      glows.push(wing ? { key: `bs-hospital-${b.id}-glow`, x: b.tx * TILE, y: b.ty * TILE } : { key: `bs-hospital-${b.id}-glow`, x: b.tx * TILE, y: b.ty * TILE, building: b.id });
+      glows.push(wing ? { key: `bs-hospital-${b.id}-glow`, x: b.tx * TILE, y: b.ty * TILE, emission: 'hospital' } : { key: `bs-hospital-${b.id}-glow`, x: b.tx * TILE, y: b.ty * TILE, building: b.id });
       continue;
     }
     const look = LOOKS[b.style];
@@ -2199,7 +2204,7 @@ export function bakeBuildings(rt: BuildingPaintTarget, buildings: readonly Build
       if (look.sign && b.doorX !== undefined) {
         const side = b.doorX + 1 < b.tx + b.w ? b.doorX + 1 : b.doorX - 1;
         draw(`bs-sign-${look.sign}`, side, groundTop);
-        glows.push({ key: `bs-sign-${look.sign}`, x: side * TILE, y: groundTop * TILE, building: b.id });
+        glows.push({ key: `bs-sign-${look.sign}`, x: side * TILE, y: groundTop * TILE, building: b.id, sign: true });
       }
       const roofRowsHD = b.h - rows;
       if (roofRowsHD > 0) {
@@ -2380,7 +2385,7 @@ export function bakeBuildings(rt: BuildingPaintTarget, buildings: readonly Build
       const [sx, sy] = b.front === 's' ? [side, groundTop] : [side, frontRow];
       draw(`bs-sign-${look.sign}`, sx, sy);
       // De noche, el rótulo de un local abierto se enciende: la misma placa, encima de la oscuridad.
-      glows.push({ key: `bs-sign-${look.sign}`, x: sx * TILE, y: sy * TILE, building: b.id });
+      glows.push({ key: `bs-sign-${look.sign}`, x: sx * TILE, y: sy * TILE, building: b.id, sign: true });
     }
     if (b.style === 'bank' && b.doorX !== undefined && b.doorX - 1 >= b.tx) draw('bs-atm', b.doorX - 1, frontRow);
   }

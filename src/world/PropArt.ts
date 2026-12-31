@@ -500,6 +500,15 @@ function drawVending(ctx: Ctx): void {
   glow(ctx, 7, 14, 7, 0.12, PALETTE.glassLit);
 }
 
+/** Lo que brilla de la expendedora: el tubo de arriba, las latas a contraluz y el teclado. */
+function drawVendingGlow(ctx: Ctx): void {
+  px(ctx, '#2f5a72', 3, 7, 8, 14);
+  px(ctx, '#e8f8ff', 3, 7, 8, 1);
+  const cans = [PALETTE.glassLit, PALETTE.amber, PALETTE.white, '#a898e0'];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) px(ctx, cans[(r + c) % 4], 4 + c * 2, 8 + r * 4, 1, 3);
+  px(ctx, PALETTE.glassLit, 12, 8, 2, 4);
+}
+
 /** Máquina de billetes del metro: pantalla, ranura de tarjeta y el azul de la línea. */
 function drawTicketMachine(ctx: Ctx): void {
   px(ctx, 'rgba(0,0,0,0.35)', 2, 29, 12, 3);
@@ -1193,6 +1202,7 @@ export function buildPropTextures(scene: Phaser.Scene): void {
   make(scene, 'prop-bin-pair', TILE * 2, TILE * 2, drawBinPair);
   make(scene, 'prop-bin-post', TILE, TILE * 2, drawBinPost);
   make(scene, 'prop-vending', TILE, TILE * 2, drawVending);
+  make(scene, 'glow-vending', TILE, TILE * 2, drawVendingGlow);
   make(scene, 'prop-produce', TILE, TILE, drawProduce);
   make(scene, 'prop-menu-board', TILE, TILE, drawMenuBoard);
   make(scene, 'prop-hoop', TILE, TILE * 2, drawHoop);

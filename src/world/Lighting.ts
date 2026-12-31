@@ -5,14 +5,18 @@ import type { GameState } from '../state/GameState';
 import { PROPS } from './tiles';
 import { ledgesOf, type GlowSpot, type Ledge, type WindowSpot } from './BuildingArt';
 import { materialAt, streak, type MaterialId } from '../systems/Materials';
-import { inShade, mix, perceptible, shadeColor, shadowTip, sunAt, TIP_HEIGHT, type Caster, type LightLook, type Sun } from '../systems/Sunlight';
+import { inShade, mix, multiply, perceptible, shadeColor, shadowTip, sunAt, TIP_HEIGHT, type Caster, type LightLook, type Sun } from '../systems/Sunlight';
 import { make } from './paint';
 import { isOpen, placeForInterior, placesOfType, type PlaceInfo } from '../systems/Places';
-import { weatherAt, type Weather } from '../systems/Weather';
+import { weatherAt } from '../systems/Weather';
 import { gradeAt, hex, profileAt, zonesOf } from '../systems/Districts';
+import { districtLamp, districtReflection, gradingOf, NIGHT, skyAt, streetSky, wetGround, type Grading } from '../systems/ColorGrading';
+import { emissionHalo, emissionLight, emissionOf, emissionPool } from '../systems/Emission';
+import { EMISSION, type EmissionKind } from '../data/emission';
 import { every, wave } from './Motion';
 import { backRows, facadeRows } from '../systems/LocationSystem';
 import { DISTRICTS, type DistrictProfile } from '../data/districts';
+import { METRO_GRADE, METRO_LIGHT_KIND } from '../data/stationLighting';
 import { QUALITY } from '../config/quality';
 import { comfortNow } from '../config/comfort';
 import { windowKind, windowRank } from './Detail';
@@ -21,24 +25,6 @@ import { LAYER } from './Layers';
 import { finished } from './UrbanFinish';
 import { LightDepth } from './LightDepth';
 import { outskirtsTiles } from './LocationBuilder';
-
-/** Canal a canal: `a` por `b` (0xffffff no cambia nada). */
-function multiply(a: number, b: number): number {
-  const ch = (s: number): number => Math.round((((a >> s) & 255) * ((b >> s) & 255)) / 255);
-  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
-}
-
-/** El cielo con el tiempo que hace: las nubes y la lluvia lo agrisan y lo enfrían, de día y de noche. */
-export function weatherSky(sky: number, w: Weather): number {
-  const grey = multiply(sky, mix(0xffffff, 0x8a93aa, Math.min(1, w.cloud * 0.42 + w.rain * 0.3)));
-  // MAP-08: la tormenta oscurece un poco más y la niebla apaga el color hacia un gris claro. Leve: el velo de
-  // world/WeatherView pone el resto. skyAt (la noche, QA-06) no se toca; el andén del metro tampoco pasa por aquí.
-  const storm = multiply(grey, mix(0xffffff, 0x6a7088, (w.gust ?? 0) * 0.18));
-  return mix(storm, 0xc4c8cf, (w.fog ?? 0) * 0.22);
-}
-
-/** Suelo mojado: más oscuro y algo más frío que el seco; los tejados, no (ya los agrisa el cielo). */
-const wetGround = (sky: number, wet: number): number => multiply(sky, mix(0xffffff, 0xa9b1c2, wet * 0.55));
 
 /**
  * La hora se ve en la calle, y el estado de cada sitio también.
@@ -50,40 +36,14 @@ const wetGround = (sky: number, wet: number): number => multiply(sky, mix(0xffff
  * con el cielo: ni el sol les pone sombra ni una farola los alumbra. Dentro, la
  * luz es la del local: su color, sus lámparas, y a oscuras si ha cerrado.
  *
- * Sin bloom ni degradados sobre los sprites: el mapa de luz es lo único suave
+ * Lo que brilla (GFX-06, data/emission.ts) tiene núcleo, halo, muro teñido, charco y, en mojado, reflejo: cada parte
+ * en su capa. Sin bloom de pantalla ni degradados sobre los sprites: el mapa de luz es lo único suave
  * (y va por debajo de lo que brilla por sí mismo), así que los bordes del pixel
  * art quedan limpios. Se repinta sólo cuando cambia algo que se ve (el cielo,
  * el sol cuando su sombra se mueve dos píxeles, qué locales están abiertos, cuántas casas
  * tienen luz); entre medias, el coste por frame es nulo.
  */
 
-/** [hora, color del cielo]. Entre dos puntos se interpola. */
-/** Noche azul pizarra, no añil: la sombra deja leer el suelo y la gente (design/visual-reference). */
-// HD-03: un punto más clara que antes (0x4c5686): de noche se juega, la calle y la gente se leen sin linterna.
-const NIGHT = 0x56609a;
-/**
- * HD-03: cinco tramos con carácter propio. Hora azul y amanecer rosado; mañana cálida que se
- * neutraliza hacia el mediodía (blanco: el arte con sus colores); tarde que se dora; la puesta
- * en naranja y rosa; malva y hora azul antes de la noche. El verde manda en nightAt: las
- * farolas se siguen encendiendo hacia las 18 h, como antes (verde ≤ 247).
- */
-const SKY: readonly (readonly [number, number])[] = [
-  [0, NIGHT],
-  [5.3, NIGHT],
-  [6.2, 0x7c7aa8],
-  [7.0, 0xe8b9a6],
-  [8.0, 0xffe6cf],
-  [10, 0xfffaf0],
-  [14, 0xffffff],
-  [17, 0xfffbe6],
-  [18.6, 0xffe8b8],
-  [19.6, 0xffc488],
-  [20.3, 0xe8977a],
-  [20.9, 0xa07896],
-  [21.5, 0x6c6aa2],
-  [22.3, NIGHT],
-  [24, NIGHT],
-];
 /** Focos de la pista de baile: rosa, cian, violeta y ámbar de neón. */
 const STROBE_COLORS = [0xff5ab0, 0x5ad8ff, 0xb07aff, 0xffd05a] as const;
 
@@ -96,15 +56,6 @@ export const EMISSIVE_DEPTH = LAYER.emissive;
 export function nightAt(hour: number): number {
   const green = (skyAt(hour) >> 8) & 255;
   return Phaser.Math.Clamp((255 - green) / (255 - ((NIGHT >> 8) & 255)), 0, 1);
-}
-
-export function skyAt(hour: number): number {
-  for (let i = 1; i < SKY.length; i++) {
-    const [h1, c1] = SKY[i];
-    const [h0, c0] = SKY[i - 1];
-    if (hour <= h1) return mix(c0, c1, (hour - h0) / (h1 - h0));
-  }
-  return SKY[SKY.length - 1][1];
 }
 
 // ------------------------------------------------------------ las casas
@@ -160,7 +111,18 @@ interface LightSource {
   h: number;
   color: number;
   strength: number;
+  /** Cuánto de ella se repite en el mojado (1 si no se dice; 0, nada). */
+  reflect?: number;
+  /** Dónde nace el reflejo, si no es en la propia luz: ante una fachada al norte, en la acera y no en su muro. */
+  reflectY?: number;
 }
+
+/** El halo de una fuente y su fuerza a noche cerrada. */
+interface Halo { img: Phaser.GameObjects.Image; strength: number }
+
+/** Un rótulo de local, en px de mundo: con él abierto, tiñe su muro y se repite en el charco de delante. */
+interface SignLight { x: number; y: number; place: PlaceInfo; building: string; kind: EmissionKind }
+const SIGN_HALO = 33;
 
 /**
  * Las luces no se suman al cielo: lo sustituyen (fusión normal con el alfa de
@@ -171,12 +133,12 @@ const WARM = 0xffc27a;
 const COOL = 0xa8d4ff;
 
 /**
- * HD-03, paleta de la noche (en los sitios con LocationDef.finish). Una familia por fuente:
+ * HD-03, paleta de la noche (en los sitios con LocationDef.finish). Una familia por fuente (locales y casas, en data/emission.ts):
  * el cielo azul violeta (NIGHT); la farola, blanco cálido; la casa, ámbar, un paso más naranja y más bajo que la
  * farola (se distingue quién alumbra); la tele y lo de neón, frío; el escaparate, el color de su local templado por
  * la farola. Nada blanco puro salvo el filo de la tira de luz.
  */
-const NIGHT_PALETTE = { lamp: 0xffc98a, lampHalo: 0xffd49a, home: 0xe09848, homeDim: 0xa86a30, tv: 0x8fb4e8 } as const;
+const NIGHT_PALETTE = { lamp: 0xffc98a, lampHalo: 0xffd49a, homeDim: 0xa86a30, tv: 0x8fb4e8 } as const;
 const LIGHT_MASK = 'fx-lightmask';
 const MASK_SIZE = 64;
 
@@ -188,7 +150,7 @@ const MASK_SIZE = 64;
  */
 const LIGHT_LEVELS = 7;
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5] as const;
-function steppedMask(scene: Phaser.Scene, w: number, h: number): string {
+export function steppedMask(scene: Phaser.Scene, w: number, h: number): string {
   const W = Math.max(4, Math.round(w / 2) * 2);
   const H = Math.max(4, Math.round(h / 2) * 2);
   const key = `fx-lm-${W}x${H}`;
@@ -210,8 +172,8 @@ function steppedMask(scene: Phaser.Scene, w: number, h: number): string {
   return key;
 }
 
-/** Halo de linterna a su tamaño exacto, en anillos: el brillo del cristal, no un círculo borroso. */
-function haloTexture(scene: Phaser.Scene, size: number): string {
+/** Halo a su tamaño exacto, en anillos: el brillo de la fuente, no un círculo borroso. Una textura blanca por tamaño: el color lo pone cada una. */
+export function haloTexture(scene: Phaser.Scene, size: number): string {
   const key = `fx-halo-${size}`;
   make(scene, key, size, size, (ctx) => {
     const r = size / 2;
@@ -264,7 +226,10 @@ export class Lighting {
   private readonly volumeWindows = new Map<string, { brush: Phaser.GameObjects.Graphics; owner: Phaser.GameObjects.Image }>();
   /** Lo que brilla (rótulos, pantallas, apliques): encima de la sombra de la hora, sin oscurecerse. */
   /** `flicker`: semilla del tartamudeo ocasional de ese rótulo (sin ella, luz fija). */
-  private readonly emissives: { img: Phaser.GameObjects.Image; place?: PlaceInfo; flicker?: number }[] = [];
+  private readonly emissives: { img: Phaser.GameObjects.Image; place?: PlaceInfo; flicker?: number; halo?: Halo }[] = [];
+  private readonly signs: SignLight[] = [];
+  /** La clase de luz de cada edificio (data/emission.ts). */
+  private readonly kindOf = new Map<string, EmissionKind>();
   /** Cuánto de noche era en el último repintado: la base del tartamudeo y del brillo del mojado. */
   private night = 0;
   private readonly state: GameState;
@@ -297,7 +262,9 @@ export class Lighting {
   private offY = 0;
   /** Zonas con identidad (data/districts.ts), en px de mundo: su guion de color tiñe la luz del cielo. */
   private readonly zones: { x: number; y: number; w: number; h: number; profile: DistrictProfile }[];
-  /** Color y fuerza de farola y escaparate donde cae (px de mundo): la temperatura de cada zona. */
+  /** GFX-08: el color del barrio entero (data/colorGrading.ts): su luz, su sombra, su farola y su reflejo. */
+  private readonly grading: Grading;
+  /** Color y fuerza de farola y escaparate donde cae (px de mundo): la temperatura de cada zona, llevada a la del barrio. */
   private readonly lampAt: (x: number, y: number) => readonly [number, number];
   /**
    * Píxeles de mundo por píxel del mapa de luz (config/quality.ts): a 1, las sombras
@@ -341,16 +308,21 @@ export class Lighting {
     this.materialUnder = (x, y) => materialAt(def, x, y);
     this.camera = scene.cameras.main;
     this.scene = scene;
-    for (const b of def.buildings ?? []) this.footOf.set(b.id, { top: b.ty * TILE, bottom: (b.ty + b.h) * TILE, north: b.front === 'n' });
+    for (const b of def.buildings ?? []) {
+      this.footOf.set(b.id, { top: b.ty * TILE, bottom: (b.ty + b.h) * TILE, north: b.front === 'n' });
+      this.kindOf.set(b.id, emissionOf(b.style));
+    }
     this.indoor = def.kind === 'interior';
     this.fine = finished(def);
     this.ambient = def.ambient ? Number.parseInt(def.ambient.slice(1), 16) : 0xffffff;
     this.room = placeForInterior(def.id);
     this.windowSpots = built.windows;
     this.zones = zonesOf(def).map((z) => ({ x: z.tx * TILE, y: z.ty * TILE, w: z.w * TILE, h: z.h * TILE, profile: DISTRICTS[z.profile] }));
+    const grading = gradingOf(def);
+    this.grading = grading;
     this.lampAt = (x, y) => {
       const lamp = profileAt(def, Math.floor(x / TILE), Math.floor(y / TILE))?.lamp;
-      return lamp ? [hex(lamp[0]), lamp[1]] : [WARM, 1];
+      return lamp ? [districtLamp(grading, hex(lamp[0])), lamp[1]] : [districtLamp(grading, WARM), 1];
     };
     // Con margen: la cámara puede enseñar algo más allá del borde del mapa (hasta WIDEST_VIEW, lo que se pinta alrededor).
     const m = Math.max(WIDEST_VIEW.width, WIDEST_VIEW.height);
@@ -375,7 +347,7 @@ export class Lighting {
       const x = p.tx * TILE + ((prop.tilesWide ?? 1) * TILE) / 2;
       if (!prop.light) continue;
       const y = (p.ty + 1) * TILE - prop.light.dy;
-      const tint = prop.light.cool ? 0x9fd8ff : this.fine ? NIGHT_PALETTE.lampHalo : 0xf0b46a;
+      const tint = p.kind === METRO_LIGHT_KIND ? METRO_GRADE.tube : prop.light.cool ? 0x9fd8ff : this.fine ? NIGHT_PALETTE.lampHalo : 0xf0b46a;
       // Con charco, el halo es sólo el brillo de la linterna: la luz de verdad está en el suelo.
       // Fuera pasa lo mismo sin charco: el mapa de luz alumbra el suelo; un halo entero sería un círculo amarillo.
       // HD-03: fuera, el halo a su tamaño exacto (antes, el de 56 px escalado a 0,6 o 0,45, con anillos irregulares).
@@ -421,9 +393,11 @@ export class Lighting {
       if (!prop.emissive) continue;
       const x = p.tx * TILE + ((prop.tilesWide ?? 1) * TILE) / 2;
       const img = scene.add.image(x, (p.ty + 1) * TILE, prop.emissive).setOrigin(0.5, 1).setDepth(LAYER.emissive);
-      if (!this.indoor) depth.light(img, (p.ty + 1) * TILE);
-      this.emissives.push({ img });
-      this.fixedSources.push({ x, y: (p.ty + 1) * TILE - 2, w: 56, h: 30, color: COOL, strength: 0.45 });
+      const foot = (p.ty + 1) * TILE;
+      if (!this.indoor) depth.light(img, foot);
+      const kind = prop.emission?.kind ?? 'screen';
+      this.emissives.push({ img, halo: prop.emission && this.halo(x, foot - prop.emission.dy, kind, foot) });
+      this.fixedSources.push({ x, y: foot - 2, w: 56, h: 30, color: emissionLight(kind), strength: 0.5, reflect: EMISSION[kind].reflect });
     }
     for (const g of built.glows) {
       const place = g.building ? PLACE_OF_BUILDING.get(g.building) : undefined;
@@ -434,13 +408,16 @@ export class Lighting {
       if (!this.indoor) depth.light(img, g.depth ?? -Infinity);
       // Neón de la noche y rótulos del Carmen: fijos casi siempre y, de higos a brevas, un tartamudeo (tick). Con movimiento reducido, fijos.
       const flickers = !!place && (place.tags.includes('nightlife') || place.tags.includes('carmen')) && !(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false) && comfortNow().flashes !== 'reduced';
-      this.emissives.push({ img, place, flicker: flickers ? this.emissives.length + 1 : undefined });
+      const kind = g.emission ?? (g.building ? this.kindOf.get(g.building) : undefined) ?? 'metro';
+      const halo = g.sign && this.halo(g.x + TILE / 2, g.y + TILE / 2, kind, g.depth ?? -Infinity);
+      this.emissives.push({ img, place, flicker: flickers ? this.emissives.length + 1 : undefined, halo });
+      if (g.sign && place && EMISSION[kind].spill > 0) this.signs.push({ x: g.x + TILE / 2, y: g.y + TILE / 2, place, building: g.building!, kind });
       if (!place && g.cast !== false) {
-        // La boca de metro, siempre encendida, alumbra la acera de delante.
+        // La boca de metro y las urgencias, siempre encendidas, alumbran la acera de delante.
         const src = scene.textures.get(g.key).getSourceImage();
-        this.fixedSources.push({ x: g.x + src.width / 2, y: g.y + src.height, w: src.width * 1.8, h: src.height * 1.4, color: WARM, strength: 0.75 });
+        this.fixedSources.push({ x: g.x + src.width / 2, y: g.y + src.height, w: src.width * 1.8, h: src.height * 1.4, color: emissionPool(kind, WARM), strength: 0.75, reflect: EMISSION[kind].reflect });
         // Y por la escalera sube la luz fría de los tubos de abajo: el hueco se ve encendido, no un agujero.
-        this.fixedSources.push({ x: g.x + src.width / 2, y: g.y + src.height * 0.62, w: src.width * 0.55, h: src.height * 0.55, color: 0xdcecff, strength: 0.55 });
+        this.fixedSources.push({ x: g.x + src.width / 2, y: g.y + src.height * 0.62, w: src.width * 0.55, h: src.height * 0.55, color: emissionLight(kind), strength: 0.55, reflect: 0 });
       }
     }
 
@@ -463,7 +440,7 @@ export class Lighting {
         const floors = b.front === 's' ? (b.floors ?? 1) : b.front === 'n' ? 1 : 0;
         houses.push({ x: b.tx * TILE, y: b.ty * TILE, w: b.w * TILE, h: b.h * TILE, height: TILE * (floors === 0 ? 2.2 : 1.6 + (floors - 1) * 1.1) + (b.volume?.rise ?? 0) });
         const place = PLACE_OF_BUILDING.get(b.id);
-        if (place && b.doorX !== undefined && b.front && place.type === 'business') this.doors.push({ b, place });
+        if (place && b.doorX !== undefined && b.front && (place.type === 'business' || emissionOf(b.style) !== 'home')) this.doors.push({ b, place });
       }
       this.casters.push(...houses);
       // Quien ya está a la sombra de un edificio no echa otra (world/LampShadows).
@@ -552,6 +529,15 @@ export class Lighting {
     });
   }
 
+  /** El halo de lo que brilla en la calle, detrás de quien pasa por delante. Dentro, con calidad baja o en una placa sin neón, ninguno. */
+  private halo(x: number, y: number, kind: EmissionKind, foot: number): Halo | undefined {
+    const [color, strength] = emissionHalo(kind);
+    if (this.indoor || !QUALITY.halos || strength === 0) return undefined;
+    const img = this.scene.add.image(Math.round(x), Math.round(y), haloTexture(this.scene, SIGN_HALO)).setDepth(LAYER.glow).setBlendMode(Phaser.BlendModes.ADD).setTint(color).setVisible(false);
+    LightDepth.of(this.scene).light(img, foot);
+    return { img, strength };
+  }
+
   private opened(place: PlaceInfo): boolean {
     const { day, hour, minute } = this.state;
     return isOpen(place, day, hour, minute);
@@ -574,9 +560,10 @@ export class Lighting {
       if (!lit) return;
       // El local abierto se ve de lejos: su color, más fuerte que una casa.
       const [body, top, pool] = w.shop ? [0.7, 0.45, 0.6] : [0.5, 0.3, 0.35];
-      if (w.shop && this.fine) this.shopWindow(g, w, i);
+      const kind = this.kindOf.get(w.building) ?? 'home';
+      if (w.shop && this.fine) this.shopWindow(g, w, i, kind);
       else if (w.shop) {
-        g.fillStyle(w.tone, body).fillRect(w.x, w.y, w.w, w.h);
+        g.fillStyle(emissionLight(kind, i), body).fillRect(w.x, w.y, w.w, w.h);
         g.fillStyle(0xffffff, top).fillRect(w.x, w.y, w.w, 1);
       } else this.homeWindow(g, w, i);
       // HD-03: la luz sale por el hueco y cae al suelo de delante. Una ventana alta no echa un charco en su
@@ -586,16 +573,25 @@ export class Lighting {
       if (!foot || foot.bottom - (w.y + w.h) > 16) return;
       const py = foot.north ? foot.top - 6 : foot.bottom + 6;
       const warm = this.lampAt(w.x + w.w / 2, py)[0];
-      sources.push({ x: w.x + w.w / 2, y: py, w: w.w * 2 + 18, h: 22, color: w.shop ? mix(warm, w.tone, 0.6) : warm, strength: pool });
+      sources.push({ x: w.x + w.w / 2, y: py, w: w.w * 2 + 18, h: 22, color: w.shop ? emissionPool(kind, warm, i, this.grading.accent) : warm, strength: pool, reflect: EMISSION[kind].reflect, reflectY: foot.north ? py - 14 : py });
     });
     // La puerta de un local abierto: un charco en el umbral, del color de dentro.
     for (const { b, place } of this.doors) {
       if (!this.opened(place)) continue;
-      const pane = this.windowSpots.find((w) => w.building === b.id && w.shop);
+      const kind = emissionOf(b.style);
       const x = b.doorX! * TILE + TILE / 2;
       const y = b.front === 'n' ? b.ty * TILE - 4 : (b.ty + b.h) * TILE + 6;
       const warm = this.lampAt(x, y)[0];
-      sources.push({ x, y, w: 46, h: 28, color: pane ? mix(warm, pane.tone, 0.7) : warm, strength: 0.7 });
+      sources.push({ x, y, w: 46, h: 28, color: emissionPool(kind, warm, 0, this.grading.accent), strength: 0.7, reflect: EMISSION[kind].reflect, reflectY: b.front === 'n' ? y - 14 : y });
+    }
+    // El rótulo encendido tiñe el muro que lo rodea y, si es de color, se ve en el charco de la acera.
+    const mirrored: LightSource[] = [];
+    for (const s of this.signs) {
+      if (!this.opened(s.place)) continue;
+      const foot = this.footOf.get(s.building)!;
+      const [color, strength] = emissionHalo(s.kind);
+      if (QUALITY.halos >= 2) sources.push({ x: s.x, y: s.y, w: 52, h: foot.north ? 28 : 40, color, strength: EMISSION[s.kind].spill, reflect: 0 });
+      mirrored.push({ x: s.x, y: foot.north ? foot.top - 20 : foot.bottom + 4, w: 0, h: 0, color, strength, reflect: EMISSION[s.kind].reflect });
     }
     this.dynamicSources = sources;
     if (this.windowsBaked) {
@@ -607,16 +603,19 @@ export class Lighting {
     // Con el suelo mojado, cada luz fuerte se repite debajo en una raya vertical: el reflejo, falso y barato.
     const r = this.reflections?.clear();
     if (r && QUALITY.reflections && wet > 0.15 && night > 0.05) {
-      for (const l of [...this.fixedSources, ...sources]) {
-        if (l.strength < 0.5) continue;
-        const m = this.materialUnder(l.x, l.y + 6);
+      for (const l of [...this.fixedSources, ...sources, ...mirrored]) {
+        const strength = Math.min(1, l.strength * (l.reflect ?? 1));
+        if (strength < 0.5) continue;
+        const y = l.reflectY ?? l.y;
+        const color = districtReflection(this.grading, l.color);
+        const m = this.materialUnder(l.x, y + 6);
         if (m) {
           // En una zona con materiales, el reflejo es el del suelo que hay: largo y quebrado en el asfalto, corto en el hormigón.
-          for (const s of streak(m, Math.round(l.x))) r.fillStyle(l.color, 0.4 * wet * l.strength * s.a).fillRect(Math.round(l.x - s.w / 2), Math.round(l.y) + s.dy, s.w, 3);
+          for (const s of streak(m, Math.round(l.x))) r.fillStyle(color, 0.4 * wet * strength * s.a).fillRect(Math.round(l.x - s.w / 2), Math.round(y) + s.dy, s.w, 3);
           continue;
         }
-        r.fillStyle(l.color, 0.18 * wet * l.strength).fillRect(Math.round(l.x) - 1, Math.round(l.y) + 3, 3, 14);
-        r.fillStyle(l.color, 0.1 * wet * l.strength).fillRect(Math.round(l.x) - 2, Math.round(l.y) + 6, 5, 6);
+        r.fillStyle(color, 0.18 * wet * strength).fillRect(Math.round(l.x) - 1, Math.round(y) + 3, 3, 14);
+        r.fillStyle(color, 0.1 * wet * strength).fillRect(Math.round(l.x) - 2, Math.round(y) + 6, 5, 6);
       }
     }
   }
@@ -629,7 +628,7 @@ export class Lighting {
    */
   private homeWindow(g: Phaser.GameObjects.Graphics, w: WindowSpot, i: number): void {
     const kind = windowKind(i);
-    const color = this.fine ? (kind === 'tv' ? NIGHT_PALETTE.tv : kind === 'dim' ? NIGHT_PALETTE.homeDim : NIGHT_PALETTE.home) : kind === 'tv' ? 0x7fa8d8 : kind === 'dim' ? 0xa86a30 : 0xd08a3a;
+    const color = this.fine ? (kind === 'tv' ? NIGHT_PALETTE.tv : kind === 'dim' ? NIGHT_PALETTE.homeDim : emissionLight('home', Math.floor(windowRank(i * 11 + 2) * 4))) : kind === 'tv' ? 0x7fa8d8 : kind === 'dim' ? 0xa86a30 : 0xd08a3a;
     const alpha = kind === 'dim' ? 0.34 : kind === 'tv' ? 0.42 : 0.5;
     // HD-03: la luz es de dentro. El muro de fuera no se ilumina (antes, un marco tenue alrededor del hueco);
     // la carpintería (parteluz y travesaño) queda a contraluz, el dintel deja en penumbra la parte de arriba y
@@ -679,8 +678,8 @@ export class Lighting {
    * abajo el género contra el cristal: bultos que tapan la luz del mostrador. Por bandas, no por píxel: pocos
    * rectángulos aunque haya muchos locales abiertos.
    */
-  private shopWindow(g: Phaser.GameObjects.Graphics, w: WindowSpot, i: number): void {
-    const color = mix(w.tone, NIGHT_PALETTE.lamp, 0.25);
+  private shopWindow(g: Phaser.GameObjects.Graphics, w: WindowSpot, i: number, kind: EmissionKind): void {
+    const color = mix(emissionLight(kind, i), NIGHT_PALETTE.lamp, (1 - EMISSION[kind].purity) / 2);
     const panes: [number, number][] = [];
     let x0 = w.x;
     if (w.w > 14) for (let x = w.x + 11; x < w.x + w.w - 2; x += 12) { panes.push([x0, x]); x0 = x + 1; }
@@ -700,11 +699,11 @@ export class Lighting {
     const t1 = w.y + 1 + Math.round((h - 1) / 3);
     const t2 = w.y + 1 + Math.round(((h - 1) * 2) / 3);
     const gy = w.y + h - Math.min(3, Math.max(1, Math.floor(h / 4)));
-    this.fill(g, 0xffffff, 0.45, w.x, w.y, w.w, 1);
-    band(w.y + 1, t1, 0.8);
-    band(t1, t2, 0.68);
-    band(t2, gy, 0.56);
-    band(gy, w.y + h, 0.56, h >= 6 ? (x) => windowRank(i * 31 + (x >> 2)) < 0.4 : undefined);
+    this.fill(g, 0xffffff, 0.3, w.x, w.y, w.w, 1);
+    band(w.y + 1, t1, 0.54);
+    band(t1, t2, 0.45);
+    band(t2, gy, 0.36);
+    band(gy, w.y + h, 0.36, h >= 6 ? (x) => windowRank(i * 31 + (x >> 2)) < 0.4 : undefined);
   }
 
   /** Lo que se ve de la luz de las ventanas: la textura horneada (HD-03) o la capa de siempre. */
@@ -837,12 +836,13 @@ export class Lighting {
       this.windowLayer.setVisible(false);
       LAMP_LIGHT.night = 0;
       LAMP_LIGHT.sun = null;
+      LAMP_LIGHT.wet = 0;
       LAMP_LIGHT.sky = 0xffffff;
       return;
     }
     const hour = this.state.hour + this.state.minute / 60;
     const w = weatherAt(this.state.day, hour);
-    const sky = weatherSky(skyAt(hour), w);
+    const sky = streetSky(this.grading, this.state.day, hour, w);
     const night = nightAt(hour);
     const sun = sunAt(hour, w);
     const wet = Math.round(w.wet * 20) / 20;
@@ -851,7 +851,7 @@ export class Lighting {
     const open = [...PLACE_OF_BUILDING.values()].filter((p) => p.hours && this.opened(p)).map((p) => p.id).join(',');
     const key = `${homes}|${open}|${night > 0.05}|${sun.strength > 0.02}|${wet}`;
     const ground = wetGround(sky, wet);
-    const shade = shadeColor(ground, sun, w.cloud);
+    const shade = shadeColor(ground, sun, w.cloud, this.grading.shade);
     // El sol y el cielo cambian cada minuto; el mapa sólo se repinta cuando se nota (systems/Sunlight.perceptible).
     const look: LightLook = { colors: [sky, ground, shade, ...this.zones.map((z) => multiply(ground, gradeAt(z.profile, hour)))], tip: sun.strength > 0.02 ? shadowTip(TIP_HEIGHT, sun) : [0, 0] };
     // PERF-01: al atardecer el cielo y las zonas cambian casi cada minuto, pero las ventanas no; no se rehornean.
@@ -867,14 +867,16 @@ export class Lighting {
       this.ownCapture(this.lightmap, () => this.paintLightmap(sky, ground, shade, night, sun));
     }
     this.windowLayer.setAlpha(night).setVisible(night > 0.05);
-    for (const light of this.lights) light.setAlpha(night).setVisible(night > 0.05);
+    for (const light of this.lights) light.setAlpha(night * 0.6).setVisible(night > 0.05);
     for (const { brush, owner } of this.volumeWindows.values()) brush.setAlpha(night * owner.alpha).setVisible(night > 0.05);
     this.night = night;
     LAMP_LIGHT.night = night;
     LAMP_LIGHT.sky = sky;
+    LAMP_LIGHT.wet = w.wet;
     for (const e of this.emissives) {
       const on = night > 0.05 && (!e.place || this.opened(e.place));
       e.img.setAlpha(night).setVisible(on);
+      e.halo?.img.setAlpha(night * e.halo.strength).setVisible(on);
     }
   }
 
@@ -890,7 +892,9 @@ export class Lighting {
       if (!e.flicker || !e.img.visible) continue;
       const period = 12_000 + (e.flicker * 2711) % 8000;
       const stutter = every(time, e.flicker, period, 420);
-      e.img.setAlpha(this.night * (stutter && Math.floor(time / 70) % 3 === 0 ? 0.25 : 1));
+      const level = this.night * (stutter && Math.floor(time / 70) % 3 === 0 ? 0.25 : 1);
+      e.img.setAlpha(level);
+      e.halo?.img.setAlpha(level * e.halo.strength);
     }
     if (this.reflections?.visible) this.reflections.setAlpha(0.7 + 0.3 * wave(time, 1900));
     this.animateLight(time);

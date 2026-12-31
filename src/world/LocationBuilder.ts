@@ -7,6 +7,8 @@ import { solidMask } from '../systems/LocationSystem';
 import { bakeBuildings, type GlowSpot, type WindowSpot } from './BuildingArt';
 import { painted, paintSurfaces } from './Surfaces';
 import { hex, zonesOf } from '../systems/Districts';
+import { gradingOf } from '../systems/ColorGrading';
+import { METRO_GRADE } from '../data/stationLighting';
 import { DISTRICTS } from '../data/districts';
 import { bakeDetail } from './Detail';
 import { finishKey, finished } from './UrbanFinish';
@@ -129,6 +131,8 @@ const BORDER_OK = new Set(['P', '~', 'T']);
  */
 function bakeKerbsAndShadows(scene: Phaser.Scene, rt: Phaser.GameObjects.RenderTexture, def: LocationDef): void {
   const g = scene.make.graphics({}, false);
+  // GFX-08: bajo los tubos del metro la sombra tira a verde; en el resto, la de siempre.
+  const shadow = def.metro ? METRO_GRADE.shadow : SHADOW;
   const kerb = Phaser.Display.Color.HexStringToColor(PALETTE.kerb).color;
   const at = (x: number, y: number): string => def.ground[y]?.[x] ?? '';
   def.ground.forEach((row, y) => {
@@ -138,16 +142,16 @@ function bakeKerbsAndShadows(scene: Phaser.Scene, rt: Phaser.GameObjects.RenderT
       const py = y * TILE;
       if (ROADWAY.has(at(x, y + 1))) {
         g.fillStyle(kerb, 1).fillRect(px, py + TILE - 2, TILE, 2);
-        g.fillStyle(SHADOW, 0.35).fillRect(px, py + TILE, TILE, 1);
+        g.fillStyle(shadow, 0.35).fillRect(px, py + TILE, TILE, 1);
       }
       if (ROADWAY.has(at(x, y - 1))) {
         g.fillStyle(kerb, 1).fillRect(px, py, TILE, 2);
-        g.fillStyle(SHADOW, 0.18).fillRect(px, py + 2, TILE, 1);
+        g.fillStyle(shadow, 0.18).fillRect(px, py + 2, TILE, 1);
       }
       if (ROADWAY.has(at(x - 1, y))) g.fillStyle(kerb, 1).fillRect(px, py, 2, TILE);
       if (ROADWAY.has(at(x + 1, y))) {
         g.fillStyle(kerb, 1).fillRect(px + TILE - 2, py, 2, TILE);
-        g.fillStyle(SHADOW, 0.3).fillRect(px + TILE, py, 1, TILE);
+        g.fillStyle(shadow, 0.3).fillRect(px + TILE, py, 1, TILE);
       }
     }
   });
@@ -179,11 +183,11 @@ function bakeKerbsAndShadows(scene: Phaser.Scene, rt: Phaser.GameObjects.RenderT
       // MET-01: un muro que pinta world/Surfaces (el del andén) trae su cara; aquí sólo la sombra.
       if (!painted(row[x])) {
         g.fillStyle(face, 1).fillRect(x * TILE, top, TILE, 13);
-        g.fillStyle(SHADOW, 0.06);
+        g.fillStyle(shadow, 0.06);
         for (let k = top + 4; k < top + 12; k += 4) g.fillRect(x * TILE, k, TILE, 1);
       }
-      g.fillStyle(SHADOW, 0.25).fillRect(x * TILE, (y + 1) * TILE - 2, TILE, 2);
-      if (!TILES[below].solid) g.fillStyle(SHADOW, 0.3).fillRect(x * TILE, (y + 1) * TILE, TILE, 2);
+      g.fillStyle(shadow, 0.25).fillRect(x * TILE, (y + 1) * TILE - 2, TILE, 2);
+      if (!TILES[below].solid) g.fillStyle(shadow, 0.3).fillRect(x * TILE, (y + 1) * TILE, TILE, 2);
     }
   });
 
@@ -200,11 +204,11 @@ function bakeKerbsAndShadows(scene: Phaser.Scene, rt: Phaser.GameObjects.RenderT
         if (!floor(x, y)) continue;
         const px = x * TILE;
         const py = y * TILE;
-        if (wall(x - 1, y)) FALL.forEach((a, i) => g.fillStyle(SHADOW, a).fillRect(px + i, py, 1, TILE));
-        if (wall(x + 1, y)) FALL.forEach((a, i) => g.fillStyle(SHADOW, a).fillRect(px + TILE - 1 - i, py, 1, TILE));
-        if (wall(x, y - 1)) [0.12, 0.08, 0.05, 0.025].forEach((a, i) => g.fillStyle(SHADOW, a).fillRect(px, py + 2 + i, TILE, 1));
-        else if (solid(x, y - 1)) [0.28, 0.14, 0.07, 0.03].forEach((a, i) => g.fillStyle(SHADOW, a).fillRect(px, py + i, TILE, 1));
-        if (wall(x, y + 1)) [0.03, 0.06, 0.09].forEach((a, i) => g.fillStyle(SHADOW, a).fillRect(px, py + TILE - 3 + i, TILE, 1));
+        if (wall(x - 1, y)) FALL.forEach((a, i) => g.fillStyle(shadow, a).fillRect(px + i, py, 1, TILE));
+        if (wall(x + 1, y)) FALL.forEach((a, i) => g.fillStyle(shadow, a).fillRect(px + TILE - 1 - i, py, 1, TILE));
+        if (wall(x, y - 1)) [0.12, 0.08, 0.05, 0.025].forEach((a, i) => g.fillStyle(shadow, a).fillRect(px, py + 2 + i, TILE, 1));
+        else if (solid(x, y - 1)) [0.28, 0.14, 0.07, 0.03].forEach((a, i) => g.fillStyle(shadow, a).fillRect(px, py + i, TILE, 1));
+        if (wall(x, y + 1)) [0.03, 0.06, 0.09].forEach((a, i) => g.fillStyle(shadow, a).fillRect(px, py + TILE - 3 + i, TILE, 1));
       }
     });
   }
@@ -214,8 +218,8 @@ function bakeKerbsAndShadows(scene: Phaser.Scene, rt: Phaser.GameObjects.RenderT
   for (const b of def.buildings ?? []) {
     const y = (b.ty + b.h) * TILE;
     // HD-02: el pie del muro asienta el edificio (antes 0,30 → 0,04 y no se leía a zoom de juego).
-    g.fillStyle(SHADOW, 0.42).fillRect(b.tx * TILE, y, b.w * TILE, 1);
-    [0.26, 0.17, 0.1, 0.05].forEach((a, i) => g.fillStyle(SHADOW, a).fillRect(b.tx * TILE + 1, y + 1 + i, b.w * TILE, 1));
+    g.fillStyle(shadow, 0.42).fillRect(b.tx * TILE, y, b.w * TILE, 1);
+    [0.26, 0.17, 0.1, 0.05].forEach((a, i) => g.fillStyle(shadow, a).fillRect(b.tx * TILE + 1, y + 1 + i, b.w * TILE, 1));
   }
 
   for (const p of def.props) {
@@ -226,7 +230,7 @@ function bakeKerbsAndShadows(scene: Phaser.Scene, rt: Phaser.GameObjects.RenderT
     // Lo alto echa además la sombra del sol, que cambia con la hora: la pinta Lighting.
     // Aquí sólo el contacto con el suelo, que no depende del sol.
     // Bajo una copa siempre hay penumbra, haga sol o no: el árbol no parece pegado encima del suelo.
-    if (prop.castBlob) g.fillStyle(SHADOW, 0.16).fillEllipse(p.tx * TILE + width / 2, (p.ty + 1) * TILE - 5, prop.castBlob[0] * 0.75, prop.castBlob[1] * 0.8);
+    if (prop.castBlob) g.fillStyle(shadow, 0.16).fillEllipse(p.tx * TILE + width / 2, (p.ty + 1) * TILE - 5, prop.castBlob[0] * 0.75, prop.castBlob[1] * 0.8);
     // Sin medida propia, la del dibujo: lo que apoya de verdad, no el tile entero.
     const foot = footOf(scene, placedKey(scene, def, p));
     const [w, h] = prop.shadow ?? [Math.max(4, foot.right - foot.left), 4];
@@ -234,18 +238,18 @@ function bakeKerbsAndShadows(scene: Phaser.Scene, rt: Phaser.GameObjects.RenderT
     const cy = (p.ty + 1) * TILE - 2;
     // Penumbra abierta y núcleo de oclusión pegado a la base: el borde se funde en vez de cortar.
     // HD-02: más honda y corrida un píxel al sureste, del lado contrario a la luz del noroeste.
-    g.fillStyle(SHADOW, 0.14).fillEllipse(cx + 2, cy + 1, w + 5, h + 3);
-    g.fillStyle(SHADOW, 0.24).fillEllipse(cx + 1, cy, w, h);
-    g.fillStyle(SHADOW, 0.26).fillEllipse(cx, cy - 1, Math.max(2, w - 6), Math.max(1, h - 2));
+    g.fillStyle(shadow, 0.14).fillEllipse(cx + 2, cy + 1, w + 5, h + 3);
+    g.fillStyle(shadow, 0.24).fillEllipse(cx + 1, cy, w, h);
+    g.fillStyle(shadow, 0.26).fillEllipse(cx, cy - 1, Math.max(2, w - 6), Math.max(1, h - 2));
     // VIS-01: fuera, con el acabado, el contacto justo en la base (la penumbra de arriba queda casi toda tapada
     // por el pie del dibujo): una franja de 3 px corrida un píxel al sureste que asoma bajo la pieza.
-    if (finished(def) && !prop.castBlob) g.fillStyle(SHADOW, 0.3).fillEllipse(p.tx * TILE + width / 2 + 1, (p.ty + 1) * TILE, Math.max(4, w - 2), 3);
+    if (finished(def) && !prop.castBlob) g.fillStyle(shadow, 0.3).fillEllipse(p.tx * TILE + width / 2 + 1, (p.ty + 1) * TILE, Math.max(4, w - 2), 3);
     // Muebles y mostradores: el canto recto donde la caja toca el suelo, y su costado del este.
-    else if (!prop.castBlob && !prop.shadow) g.fillStyle(SHADOW, 0.26).fillRect(p.tx * TILE + foot.left, (p.ty + 1) * TILE, foot.right - foot.left, 1).fillStyle(SHADOW, 0.16).fillRect(p.tx * TILE + foot.right, (p.ty + 1) * TILE - 5, 1, 5);
+    else if (!prop.castBlob && !prop.shadow) g.fillStyle(shadow, 0.26).fillRect(p.tx * TILE + foot.left, (p.ty + 1) * TILE, foot.right - foot.left, 1).fillStyle(shadow, 0.16).fillRect(p.tx * TILE + foot.right, (p.ty + 1) * TILE - 5, 1, 5);
   }
 
   // Encuentros entre superficies: costados, espaldas, rincones y puertas. Fijo, cacheado por sitio y horneado aquí.
-  for (const r of ambientOcclusion(def, (ch) => !ch || !TILES[ch] || TILES[ch].solid)) g.fillStyle(SHADOW, r.a).fillRect(r.x, r.y, r.w, r.h);
+  for (const r of ambientOcclusion(def, (ch) => !ch || !TILES[ch] || TILES[ch].solid)) g.fillStyle(shadow, r.a).fillRect(r.x, r.y, r.w, r.h);
 
   rt.draw(g);
   g.destroy();
@@ -319,8 +323,11 @@ export function buildLocation(scene: Phaser.Scene, def: LocationDef): BuiltLocat
   }
   // Velo de cada zona (data/districts.ts) sobre el suelo, debajo de edificios y props; el borde, fundido en tres tiles.
   ground.endDraw();
-  for (const z of zonesOf(def)) {
-    const [color, alpha] = DISTRICTS[z.profile].wash;
+  // GFX-08: primero el del barrio entero (data/colorGrading.ts) o el del andén.
+  const own = def.metro ? METRO_GRADE.wash : gradingOf(def).wash;
+  const washes = [...(own ? [{ wash: own, tx: 0, ty: 0, w: cols, h: rows }] : []), ...zonesOf(def).map((z) => ({ ...z, wash: DISTRICTS[z.profile].wash }))];
+  for (const z of washes) {
+    const [color, alpha] = z.wash;
     // Tres capas de un tercio: en el centro, el velo entero.
     for (const inset of [0, 1, 2]) {
       ground.fill(hex(color), alpha / 3,(z.tx + inset) * TILE, (z.ty + inset) * TILE, (z.w - inset * 2) * TILE, (z.h - inset * 2) * TILE);

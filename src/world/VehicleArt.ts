@@ -516,6 +516,23 @@ export function buildVehicleTextures(scene: Phaser.Scene): void {
   }
   // Luces encendidas: van encima de la sombra de la noche.
   make(scene, 'veh-head', 1, 2, (ctx) => px(ctx, '#fff6d8', 0, 0, 1, 2));
+  // El haz en el asfalto: un cono que se abre y se apaga en escalones tramados, como la luz de las farolas.
+  make(scene, 'fx-beam', 46, 16, (ctx) => {
+    ctx.fillStyle = '#ffffff';
+    for (let x = 0; x < 46; x++) {
+      const half = 2.5 + (x / 46) * 5.5;
+      for (let y = 0; y < 16; y++) {
+        const off = Math.abs(y - 7.5) / half;
+        if (off >= 1) continue;
+        const a = (1 - x / 46) ** 1.2 * (1 - off * off);
+        const q = Math.floor(a * 5 + ((x + y * 2) % 4) / 4) / 5;
+        if (q <= 0) continue;
+        ctx.globalAlpha = Math.min(1, q) * 0.62;
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+    ctx.globalAlpha = 1;
+  });
   make(scene, 'veh-tail', 1, 2, (ctx) => px(ctx, '#ff5a44', 0, 0, 1, 2));
   make(scene, 'veh-roof-taxi', 2, 1, (ctx) => px(ctx, '#7cff8a', 0, 0, 2, 1));
   make(scene, 'veh-roof-beacon', 2, 1, (ctx) => px(ctx, '#ffb13a', 0, 0, 2, 1));
