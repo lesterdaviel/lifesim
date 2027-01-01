@@ -391,7 +391,7 @@ function render(): void {
     body = `<ul class="title__slots" aria-label="Biografías">${all.map((b, i) => `<li class="title__slot"><p class="title__save"><strong>${esc(b.name || DEFAULT_NAME)}</strong> · ${b.age} años · ${formatDate(b.endedDay)}</p>${button(`bio:${i}`, 'Leer', `aria-label="Leer la biografía de ${esc(b.name || DEFAULT_NAME)}"`)}</li>`).reverse().join('')}</ul>
       <nav class="title__menu">${back}</nav>`;
   } else {
-    body = `<p class="title__save" role="status" aria-live="polite">${message || 'Cargando la ciudad…'}</p>`;
+    body = `<p class="title__save" role="status" aria-live="polite">${message || loadingText(0)}</p>`;
   }
   const said = view === 'loading' ? '' : `${notice ? `<p class="title__ok" role="status">${notice}</p>` : ''}${message ? `<p class="title__warn" role="alert">${message}</p>` : ''}`;
   panel.innerHTML = `<div class="title__panel">${head}${body}${said}</div>`;
@@ -401,6 +401,9 @@ function render(): void {
   focusNext = '';
   (wanted ?? panel.querySelector<HTMLButtonElement>('button:not([disabled])'))?.focus();
 }
+
+/** Cuánto hay descargado de la ciudad: son dos archivos, el motor con sus texturas (algo más de la mitad) y el juego. */
+const loadingText = (percent: number): string => `Cargando la ciudad: ${percent} %`;
 
 let booting = false;
 async function boot(): Promise<void> {
@@ -412,7 +415,14 @@ async function boot(): Promise<void> {
   message = '';
   render();
   try {
+    const say = (percent: number): void => {
+      const line = panel.querySelector('.title__save');
+      if (line && view === 'loading') line.textContent = loadingText(percent);
+    };
+    // Las dos descargas van a la vez; la primera solo se mira para contar. Si falla, lo dice la de main.ts.
+    void import('./world/TextureFactory').then(() => say(55), () => undefined);
     const { game } = await import('./main');
+    say(95); // falta levantar la calle
     // Se quita cuando la calle ya está montada (BootScene → World), no antes: así no se ve un lienzo negro.
     const hide = (): void => {
       root.hidden = true;

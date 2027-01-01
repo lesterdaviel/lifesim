@@ -2,6 +2,12 @@
 
 Vertical slice 0.1 — base jugable de un simulador de vida 2D cenital.
 
+**[Abrir demo](https://lesterdaviel.github.io/lifesim/)** · **[Ficha en el portfolio](https://lesterdaviel.github.io/lstr-lab-portfolio/es/work/lifesim/)**
+
+## Cómo se hizo
+
+Lester Gutiérrez diseña el juego y dirige el desarrollo: reglas, economía, barrios, tono y prioridades. El código se escribe con ayuda de IA, bajo su dirección. `.claude/`, `CLAUDE.md` y `AGENTS.md` están a la vista porque son las instrucciones y los límites con los que trabajan esas herramientas.
+
 ## Concepto
 
 El jugador controla físicamente a su personaje dentro de una ciudad. El mapa no
